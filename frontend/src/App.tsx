@@ -20,7 +20,6 @@ const AdminDeletedUserDetailPage = lazy(() => import('./pages/AdminDeletedUserDe
 const ReviewLocationPage = lazy(() => import('./pages/ReviewLocationPage'))
 import { CookieConsentBanner } from './components/CookieConsentBanner'
 import { RotateToPortraitOverlay } from './components/RotateToPortraitOverlay'
-import { formatLocalDateTime } from './utils/extractExif'
 import { FilterPanel } from './components/FilterPanel'
 import type { FilterConditions } from './components/FilterPanel'
 import { PlaceSearchDialog } from './components/PlaceSearchDialog'
@@ -549,7 +548,9 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
     categories: string[]
     position: { lat: number; lng: number }
     weather?: number
-    takenAt?: string
+    takenAt: string
+    takenAtOffsetMinutes?: number
+    takenAtOffsetSource?: number
     deviceType: number
     cropCenterX?: number
     cropCenterY?: number
@@ -612,7 +613,9 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
       const photoResponse = await createPhoto({
         placeName: data.placeName,
         s3ObjectKey: objectKey,
-        takenAt: data.takenAt || formatLocalDateTime(new Date()),
+        takenAt: data.takenAt,
+        takenAtOffsetMinutes: data.takenAtOffsetMinutes,
+        takenAtOffsetSource: data.takenAtOffsetSource,
         latitude: data.position.lat,
         longitude: data.position.lng,
         categories: data.categories,

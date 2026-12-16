@@ -63,6 +63,7 @@ export function PrivacyContentEn() {
         <h3 className="text-sm font-semibold text-gray-800 mt-3 mb-1">(4) Photo Metadata (EXIF Information)</h3>
         <ul className="list-disc list-inside space-y-1 text-sm text-gray-700">
           <li>Date and time of capture</li>
+          <li>UTC offset of the date and time of capture (e.g., +09:00)</li>
           <li>GPS coordinates (latitude and longitude)</li>
           <li>Camera body name</li>
           <li>Lens name</li>
@@ -497,7 +498,7 @@ export function PrivacyContentEn() {
       <section className="pt-6 border-t">
         <p className="text-sm text-gray-500">
           Enacted: February 16, 2026<br />
-          Last revised: May 1, 2026 (Updated to international version: minimum age requirement, retention disclosure, data portability process clarification, Do Not Sell declaration, international user notice)
+          Last revised: December 17, 2026 (Added the UTC offset of the date and time of capture to photo metadata)
         </p>
       </section>
     </div>

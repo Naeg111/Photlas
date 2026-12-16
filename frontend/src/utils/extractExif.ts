@@ -3,23 +3,21 @@
  * Spec#41: EXIF情報の自動抽出（フロントエンド）
  *
  * exifrライブラリを使用して、画像ファイルからEXIF情報を抽出する。
- * JPEG/HEIC形式に対応。PNG等EXIF非対応の形式ではnullを返す。
+ * JPEG/HEIC に加えて、EXIF が入っていれば PNG も読み取れる。
  *
  * Spec#130: exifr (≈数十KB) は写真投稿時にしか使われないため、initial bundle から
- * 除外するために動的 import に変更。`formatLocalDateTime` は同期で使えるよう同モジュールに残す。
+ * 除外するために動的 import に変更。
  */
-
-/** DateオブジェクトをローカルISO形式の文字列に変換（UTC変換しない） */
-export function formatLocalDateTime(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
-}
+import { isTakenAtInRange, parseExifDateTime, parseExifOffsetMinutes } from './takenAt'
 
 /**
  * 抽出されたEXIF情報の型定義
  */
 export interface ExifData {
-  takenAt?: string
+  /** 撮影日時（カメラの時計の時刻。`YYYY-MM-DDTHH:mm:ss`）。撮影日時のない写真は投稿できないため、必ずある */
+  takenAt: string
+  /** Spec#161: takenAt の UTC オフセット（分）。カメラが記録していない写真にはない */
+  takenAtOffsetMinutes?: number
   latitude?: number
   longitude?: number
   cameraBody?: string
@@ -36,6 +34,20 @@ export interface ExifData {
   imageHeight?: number
   isSmartphone?: boolean
 }
+
+/**
+ * Spec#161: 写真を投稿に使えない理由（計測の `photo_select_rejected` の値としても送る）
+ * - no_taken_at: 撮影日時がない・読めない
+ * - invalid_taken_at: 撮影日時が未来、または1990年より前
+ * - read_failed: 通信が切れたなどで、読み取り用の部品（exifr）を取れなかった
+ * - broken_file: 写真ファイルが壊れている
+ */
+export type PhotoRejectReason = 'no_taken_at' | 'invalid_taken_at' | 'read_failed' | 'broken_file'
+
+/** 写真の EXIF を読み取った結果 */
+export type ExifReadResult =
+  | { status: 'accepted'; exif: ExifData }
+  | { status: 'rejected'; reason: PhotoRejectReason }
 
 /**
  * Spec#46: スマートフォンメーカーの判定リスト
@@ -89,24 +101,14 @@ function formatFValue(fNumber?: number): string | undefined {
 }
 
 /**
- * 画像ファイルからEXIF情報を抽出する
- * @param file 画像ファイル
- * @returns EXIF情報（取得できない場合はnull）
- */
-/**
  * exifrの生データからExifDataに変換する
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapRawToExif(raw: any): ExifData {
-  const result: ExifData = {}
+function mapRawToExif(raw: any, takenAt: string): ExifData {
+  const result: ExifData = { takenAt }
 
-  // 撮影日時
-  if (raw.DateTimeOriginal) {
-    const date = raw.DateTimeOriginal instanceof Date
-      ? raw.DateTimeOriginal
-      : new Date(raw.DateTimeOriginal)
-    result.takenAt = formatLocalDateTime(date)
-  }
+  const takenAtOffsetMinutes = parseExifOffsetMinutes(raw.OffsetTimeOriginal)
+  if (takenAtOffsetMinutes !== undefined) result.takenAtOffsetMinutes = takenAtOffsetMinutes
 
   // GPS座標
   if (raw.latitude != null) result.latitude = raw.latitude
@@ -123,7 +125,8 @@ function mapRawToExif(raw: any): ExifData {
   if (raw.LensModel) result.cameraLens = raw.LensModel
 
   // 焦点距離・F値・ISO・シャッタースピード
-  if (raw.FocalLengthIn35mmFilm != null) result.focalLength35mm = raw.FocalLengthIn35mmFilm
+  // Spec#161: exifr での項目名は、EXIF の規格の名前（FocalLengthIn35mmFilm）と違う。0 は「不明」を表す
+  if (raw.FocalLengthIn35mmFormat) result.focalLength35mm = raw.FocalLengthIn35mmFormat
   const fValue = formatFValue(raw.FNumber)
   if (fValue) result.fValue = fValue
   if (raw.ISO != null) result.iso = raw.ISO
@@ -141,25 +144,52 @@ function mapRawToExif(raw: any): ExifData {
   return result
 }
 
-export async function extractExif(file: File): Promise<ExifData | null> {
+const EXIF_TAGS = [
+  'DateTimeOriginal', 'OffsetTimeOriginal',
+  'GPSLatitude', 'GPSLongitude', 'latitude', 'longitude',
+  'Make', 'Model', 'LensModel',
+  'FocalLengthIn35mmFormat', 'FNumber', 'ISO',
+  'ExposureTime', 'GPSAltitude', 'ImageWidth', 'ImageHeight',
+]
+
+/** 読み取り用の部品（exifr）を取ってくる。取れなければ undefined */
+async function loadExifr() {
   try {
     // Spec#130: exifr は写真投稿時のみ必要なため動的 import で initial bundle から除外
     const { default: exifr } = await import('exifr')
-    const raw = await exifr.parse(file, {
-      pick: [
-        'DateTimeOriginal',
-        'GPSLatitude', 'GPSLongitude', 'latitude', 'longitude',
-        'Make', 'Model', 'LensModel',
-        'FocalLengthIn35mmFilm', 'FNumber', 'ISO',
-        'ExposureTime', 'GPSAltitude', 'ImageWidth', 'ImageHeight',
-      ],
-    })
-
-    if (!raw) return null
-
-    const result = mapRawToExif(raw)
-    return Object.keys(result).length > 0 ? result : null
+    return exifr
   } catch {
-    return null
+    return undefined
+  }
+}
+
+/**
+ * exifr の読み取り結果を、投稿に使えるかどうかに直す。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toExifReadResult(raw: any): ExifReadResult {
+  const takenAt = parseExifDateTime(raw?.DateTimeOriginal)
+  if (!takenAt) {
+    // exifr は EXIF の一部が壊れていても例外にせず、errors に入れて返す
+    return { status: 'rejected', reason: raw?.errors && !raw.DateTimeOriginal ? 'broken_file' : 'no_taken_at' }
+  }
+  if (!isTakenAtInRange(takenAt)) return { status: 'rejected', reason: 'invalid_taken_at' }
+  return { status: 'accepted', exif: mapRawToExif(raw, takenAt) }
+}
+
+/**
+ * 画像ファイルからEXIF情報を抽出する
+ * @param file 画像ファイル
+ * @returns EXIF情報。撮影日時がないなど、投稿に使えない写真ならその理由（Spec#161）
+ */
+export async function extractExif(file: File): Promise<ExifReadResult> {
+  const exifr = await loadExifr()
+  if (!exifr) return { status: 'rejected', reason: 'read_failed' }
+  try {
+    // reviveValues: 撮影日時を Date に変換させず、EXIF の文字列のまま受け取る（理由は takenAt.ts）
+    const raw = await exifr.parse(file, { pick: EXIF_TAGS, reviveValues: false })
+    return toExifReadResult(raw)
+  } catch {
+    return { status: 'rejected', reason: 'broken_file' }
   }
 }

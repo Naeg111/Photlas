@@ -45,8 +45,11 @@ import {
   DEVICE_TYPE_COMPACT,
   DEVICE_TYPE_FILM,
   DEVICE_TYPE_OTHER,
+  SHOT_AT_OFFSET_SOURCE_EXIF,
 } from '../utils/codeConstants'
-import { extractExif, type ExifData } from '../utils/extractExif'
+import { extractExif, type ExifData, type PhotoRejectReason } from '../utils/extractExif'
+import { trackPhotoSelectRejected } from '../utils/photoSelectAnalytics'
+import { formatShotAt } from '../utils/formatShotAt'
 import { geoDistance, MAX_GPS_DISTANCE_METERS } from '../utils/geoDistance'
 import { SearchBoxCore, SessionToken } from '@mapbox/search-js-core'
 import { MAPBOX_ACCESS_TOKEN } from '../config/mapbox'
@@ -85,6 +88,14 @@ const DEVICE_TYPE_I18N_KEYS: Record<number, string> = {
   [DEVICE_TYPE_OTHER]: 'deviceType.other',
 }
 
+/** Spec#161: 投稿に使えない写真を選んだときのメッセージ */
+const PHOTO_REJECT_I18N_KEYS: Record<PhotoRejectReason, string> = {
+  no_taken_at: 'photo.takenAtMissingError',
+  invalid_taken_at: 'photo.takenAtInvalidError',
+  read_failed: 'photo.exifReadFailedError',
+  broken_file: 'photo.brokenFileError',
+}
+
 // 施設名・店名の検索候補型
 interface PlaceNameSuggestion {
   name: string
@@ -104,7 +115,11 @@ interface PhotoContributionDialogProps {
     categories: string[]
     position: { lat: number; lng: number }
     weather?: number
-    takenAt?: string
+    takenAt: string
+    /** Spec#161: takenAt の UTC オフセット（分）。読み取れなかった写真では、出どころと一緒に undefined になる */
+    takenAtOffsetMinutes?: number
+    /** Spec#161: オフセットの出どころのコード */
+    takenAtOffsetSource?: number
     deviceType: number
     exif?: {
       cameraBody?: string
@@ -189,6 +204,8 @@ export function PhotoContributionDialog({
   // Spec#142: applyAiPrefill の sortOrder タイブレーク用に最新の allTags を ref で参照する。
   const allTagsRef = useRef<KeywordTag[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // Spec#161: 読み取り中に別の写真を選んだり画面を閉じたりしたら、前の写真の結果を捨てるための通し番号
+  const fileSelectionIdRef = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Spec#119: AI analyze の AbortController
@@ -216,6 +233,13 @@ export function PhotoContributionDialog({
   const placeNameSessionTokenRef = useRef(new SessionToken())
   const placeNameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Spec#161: アンマウント後に届いた読み取り結果で、メッセージや計測を出さない
+  useEffect(() => {
+    return () => {
+      fileSelectionIdRef.current += 1
+    }
+  }, [])
+
   // アンマウント時にステータスタイマーをクリア
   useEffect(() => {
     return () => {
@@ -238,6 +262,7 @@ export function PhotoContributionDialog({
   // ダイアログが閉じたら入力内容を全てリセット
   useEffect(() => {
     if (!open) {
+      fileSelectionIdRef.current += 1
       setSelectedFile(null)
       setPreviewUrl('')
       setSelectedCategories([])
@@ -424,45 +449,72 @@ export function PhotoContributionDialog({
     setCroppedArea(croppedArea)
   }, [])
 
+  /** 選んだ写真を使えないときに、メッセージを出して選択を取り消す。 */
+  const rejectFile = (message: string) => {
+    toast.error(message)
+    // 空に戻さないと、同じ写真を選び直したときに change イベントが起きず、何も反応しない
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
+  /** 大きさと形式を確かめる。問題があればメッセージを、なければ null を返す。 */
+  const findFileError = (file: File): string | null => {
+    if (file.size > PHOTO_UPLOAD.MAX_FILE_SIZE) {
+      return t('photo.fileSizeError', { maxSize: PHOTO_UPLOAD.MAX_FILE_SIZE_DISPLAY })
+    }
+    if (!PHOTO_UPLOAD.ALLOWED_FILE_TYPES.includes(file.type as typeof PHOTO_UPLOAD.ALLOWED_FILE_TYPES[number])) {
+      return t('photo.fileFormatError')
+    }
+    return null
+  }
+
+  /** 投稿に使える写真を画面に入れる。 */
+  const applySelectedPhoto = (file: File, exif: ExifData) => {
+    setSelectedFile(file)
+    setExifData(exif)
+    // Spec#142: 解析に EXIF を渡すため、preview を出す前に ref に保持する。
+    // （runAnalyze は previewUrl 変化で発火するため、state 経由だと未設定のまま走る恐れがある）
+    exifForAnalyzeRef.current = exif
+
+    // Spec#46: スマートフォン判定時に機材種別を自動選択
+    if (exif.isSmartphone) {
+      setSelectedDeviceType(DEVICE_TYPE_SMARTPHONE)
+    }
+
+    // GPS座標がEXIFに含まれる場合はピンを自動配置
+    if (exif.latitude != null && exif.longitude != null) {
+      setPinPosition({ lat: exif.latitude, lng: exif.longitude })
+    } else if (!pinPosition) {
+      setPinPosition({ lat: 35.6812, lng: 139.7671 })
+    }
+
+    // 最後に preview を設定 → runAnalyze が発火し exifForAnalyzeRef を読む
+    setPreviewUrl(URL.createObjectURL(file))
+  }
+
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) {
-      // ファイルサイズチェック
-      if (file.size > PHOTO_UPLOAD.MAX_FILE_SIZE) {
-        toast.error(t('photo.fileSizeError', { maxSize: PHOTO_UPLOAD.MAX_FILE_SIZE_DISPLAY }))
-        return
-      }
+    if (!file) return
 
-      // ファイル形式チェック
-      if (!PHOTO_UPLOAD.ALLOWED_FILE_TYPES.includes(file.type as typeof PHOTO_UPLOAD.ALLOWED_FILE_TYPES[number])) {
-        toast.error(t('photo.fileFormatError'))
-        return
-      }
+    fileSelectionIdRef.current += 1
+    const selectionId = fileSelectionIdRef.current
 
-      setSelectedFile(file)
-
-      // Spec#142: 解析に EXIF を渡すため、preview を出す前に抽出して ref に保持する。
-      // （runAnalyze は previewUrl 変化で発火するため、state 経由だと未設定のまま走る恐れがある）
-      const exif = await extractExif(file)
-      setExifData(exif)
-      exifForAnalyzeRef.current = exif
-
-      // Spec#46: スマートフォン判定時に機材種別を自動選択
-      if (exif?.isSmartphone) {
-        setSelectedDeviceType(DEVICE_TYPE_SMARTPHONE)
-      }
-
-      // GPS座標がEXIFに含まれる場合はピンを自動配置
-      if (exif?.latitude != null && exif?.longitude != null) {
-        setPinPosition({ lat: exif.latitude, lng: exif.longitude })
-      } else if (!pinPosition) {
-        setPinPosition({ lat: 35.6812, lng: 139.7671 })
-      }
-
-      // EXIF 抽出後に preview を設定 → runAnalyze が発火し exifForAnalyzeRef を読む
-      const url = URL.createObjectURL(file)
-      setPreviewUrl(url)
+    const fileError = findFileError(file)
+    if (fileError) {
+      rejectFile(fileError)
+      return
     }
+
+    const result = await extractExif(file)
+    if (selectionId !== fileSelectionIdRef.current) return
+
+    if (result.status === 'rejected') {
+      rejectFile(t(PHOTO_REJECT_I18N_KEYS[result.reason]))
+      trackPhotoSelectRejected(result.reason, file.type)
+      return
+    }
+    applySelectedPhoto(file, result.exif)
   }
 
   // Spec#159 ②: カテゴリーは単一選択（ラジオ相当）。選んだ1つに置き換える。
@@ -529,7 +581,7 @@ export function PhotoContributionDialog({
 
   const handleSubmit = async () => {
     // バリデーション
-    if (!selectedFile) {
+    if (!selectedFile || !exifData) {
       toast.error(t('photo.photoRequiredError'))
       return
     }
@@ -588,9 +640,11 @@ export function PhotoContributionDialog({
           categories: selectedCategories,
           position: pinPosition,
           weather: selectedWeather || undefined,
-          takenAt: exifData?.takenAt,
+          takenAt: exifData.takenAt,
+          takenAtOffsetMinutes: exifData.takenAtOffsetMinutes,
+          takenAtOffsetSource: exifData.takenAtOffsetMinutes === undefined ? undefined : SHOT_AT_OFFSET_SOURCE_EXIF,
           deviceType: selectedDeviceType as number,
-          exif: exifData ? {
+          exif: {
             cameraBody: exifData.cameraBody,
             cameraLens: exifData.cameraLens,
             focalLength35mm: exifData.focalLength35mm,
@@ -599,7 +653,7 @@ export function PhotoContributionDialog({
             shutterSpeed: exifData.shutterSpeed,
             imageWidth: exifData.imageWidth,
             imageHeight: exifData.imageHeight,
-          } : undefined,
+          },
           cropCenterX: croppedArea ? (croppedArea.x + croppedArea.width / 2) / 100 : 0.5,
           cropCenterY: croppedArea ? (croppedArea.y + croppedArea.height / 2) / 100 : 0.5,
           cropZoom,
@@ -694,12 +748,6 @@ export function PhotoContributionDialog({
 
   const canSubmit = selectedFile && pinPosition && selectedCategories.length > 0
     && selectedDeviceType !== '' && !tooFarFromGps
-
-  const hasExifInfo = exifData && (
-    exifData.cameraBody || exifData.cameraLens || exifData.focalLength35mm ||
-    exifData.fValue || exifData.iso || exifData.shutterSpeed ||
-    exifData.imageWidth || exifData.imageHeight
-  )
 
   return (
     <Dialog open={open} onOpenChange={uploadStatus === 'uploading' ? undefined : onOpenChange}>
@@ -843,7 +891,7 @@ export function PhotoContributionDialog({
             </div>
 
             {/* EXIF情報表示 */}
-            {hasExifInfo && (
+            {exifData && (
               <div className="space-y-3">
                 <Label className="text-base flex items-center gap-2">
                   <Camera className="w-4 h-4" />
@@ -851,6 +899,11 @@ export function PhotoContributionDialog({
                 </Label>
                 <div className="bg-gray-50 rounded-lg p-4">
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                    {/* Spec#161: 撮影日時はあとから直せないため、カメラの時計の狂いに投稿の前に気づけるようにする */}
+                    <div>
+                      <span className="text-gray-500">{t('photo.takenAt')}</span>
+                      <p className="font-medium">{formatShotAt(exifData.takenAt, i18n.language)}</p>
+                    </div>
                     {exifData.cameraBody && (
                       <div>
                         <span className="text-gray-500">{t('photo.camera')}</span>

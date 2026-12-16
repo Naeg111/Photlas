@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { FilterPanel } from './FilterPanel'
+import i18n from '../i18n'
 
 /**
  * Spec#63: フィルター機能の見直し
@@ -70,11 +71,38 @@ describe('FilterPanel', () => {
       render(<FilterPanel open={true} onOpenChange={mockOnOpenChange} />)
 
       expect(screen.getByText('カテゴリー')).toBeInTheDocument()
-      expect(screen.getByText('投稿時期')).toBeInTheDocument()
       expect(screen.getByText('撮影時期')).toBeInTheDocument()
+      expect(screen.getByText('撮影月')).toBeInTheDocument()
       expect(screen.getByText('撮影された時間帯')).toBeInTheDocument()
       expect(screen.getByText('撮影時の天候')).toBeInTheDocument()
       expect(screen.getByText('撮影の向き')).toBeInTheDocument()
+    })
+  })
+
+  describe('Spec#161: 撮影時期と撮影月の名前', () => {
+    it.each([
+      ['ja', '撮影時期', '1週間以内', '撮影月', '1月', '投稿時期'],
+      ['en', 'Date Taken', 'Within 1 Week', 'Month Taken', 'Jan', 'Post Date'],
+      ['ko', '촬영 시기', '1주일 이내', '촬영 월', '1월', '게시 날짜'],
+      ['zh-CN', '拍摄时期', '1周内', '拍摄月份', '1月', '发布日期'],
+      ['zh-TW', '拍攝時期', '1週內', '拍攝月份', '1月', '發布日期'],
+    ])('%s: 「%s」の下に「%s」などの期間、「%s」の下に「%s」などの月が並ぶ', async (
+      language, periodLabel, periodOption, monthLabel, monthOption, oldLabel,
+    ) => {
+      await i18n.changeLanguage(language)
+      try {
+        render(<FilterPanel open={true} onOpenChange={mockOnOpenChange} />)
+
+        // 見出しと選択肢の組み合わせが入れ替わっていないことも確かめる
+        const period = screen.getByText(periodLabel).parentElement
+        const month = screen.getByText(monthLabel).parentElement
+        expect(period).toHaveTextContent(periodOption)
+        expect(month).toHaveTextContent(monthOption)
+        expect(month).not.toHaveTextContent(periodOption)
+        expect(screen.queryByText(oldLabel)).not.toBeInTheDocument()
+      } finally {
+        await i18n.changeLanguage('ja')
+      }
     })
   })
 
@@ -167,8 +195,8 @@ describe('FilterPanel', () => {
       // 上級者向けフィルターを開いても、投稿の新しさのラベルは上級者セクションにない
       await user.click(screen.getByRole('button', { name: /上級者向け/ }))
 
-      // 投稿時期のラベルは通常フィルターにのみ存在する（1つだけ）
-      const periodLabels = screen.getAllByText('投稿時期')
+      // 撮影時期のラベルは通常フィルターにのみ存在する（1つだけ）
+      const periodLabels = screen.getAllByText('撮影時期')
       expect(periodLabels).toHaveLength(1)
     })
 

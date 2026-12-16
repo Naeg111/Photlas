@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { PhotoContributionDialog } from './PhotoContributionDialog'
 import type { ExifData } from '../utils/extractExif'
+import { acceptedExif } from '../test/exifResult'
 
 /**
  * Spec#146: アップロード時の GPS 1km 制限
@@ -100,12 +101,12 @@ const WITHIN_1KM = { lat: GPS.lat + 500 / METERS_PER_DEGREE, lng: GPS.lng } // �
 const BEYOND_1KM = { lat: GPS.lat + 2000 / METERS_PER_DEGREE, lng: GPS.lng } // 約2000m
 
 const gpsExif: ExifData = {
-  takenAt: '2024-12-25T15:30:00.000Z',
+  takenAt: '2024-12-25T15:30:00',
   latitude: GPS.lat,
   longitude: GPS.lng,
 }
 const noGpsExif: ExifData = {
-  takenAt: '2024-12-25T15:30:00.000Z',
+  takenAt: '2024-12-25T15:30:00',
   cameraBody: 'Canon EOS R5',
 }
 
@@ -131,13 +132,13 @@ const submitButton = () => screen.getByRole('button', { name: '投稿する' })
 describe('PhotoContributionDialog GPS 1km 制限 (Spec#146)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockExtractExif.mockResolvedValue(null)
+    mockExtractExif.mockResolvedValue(acceptedExif())
     mapPicker.onPositionChange = null
     mapPicker.position = null
   })
 
   it('GPS写真でピンをGPSから1km超に動かすとエラー表示＋投稿ボタン非活性', async () => {
-    mockExtractExif.mockResolvedValue(gpsExif)
+    mockExtractExif.mockResolvedValue(acceptedExif(gpsExif))
     const user = userEvent.setup()
     render(<PhotoContributionDialog {...defaultProps} />)
     await selectFileAndRequiredFields(user)
@@ -152,7 +153,7 @@ describe('PhotoContributionDialog GPS 1km 制限 (Spec#146)', () => {
   })
 
   it('GPS写真でも1km以内なら投稿ボタンが活性', async () => {
-    mockExtractExif.mockResolvedValue(gpsExif)
+    mockExtractExif.mockResolvedValue(acceptedExif(gpsExif))
     const user = userEvent.setup()
     render(<PhotoContributionDialog {...defaultProps} />)
     await selectFileAndRequiredFields(user)
@@ -166,7 +167,7 @@ describe('PhotoContributionDialog GPS 1km 制限 (Spec#146)', () => {
   })
 
   it('GPS写真は locationFromExif=true で送信される', async () => {
-    mockExtractExif.mockResolvedValue(gpsExif)
+    mockExtractExif.mockResolvedValue(acceptedExif(gpsExif))
     const mockSubmit = vi.fn(() => Promise.resolve())
     const user = userEvent.setup()
     render(<PhotoContributionDialog {...defaultProps} onSubmit={mockSubmit} />)
@@ -183,7 +184,7 @@ describe('PhotoContributionDialog GPS 1km 制限 (Spec#146)', () => {
   })
 
   it('GPSなし写真は locationFromExif=false で送信され距離制限がかからない', async () => {
-    mockExtractExif.mockResolvedValue(noGpsExif)
+    mockExtractExif.mockResolvedValue(acceptedExif(noGpsExif))
     const mockSubmit = vi.fn(() => Promise.resolve())
     const user = userEvent.setup()
     render(<PhotoContributionDialog {...defaultProps} onSubmit={mockSubmit} />)
@@ -201,7 +202,7 @@ describe('PhotoContributionDialog GPS 1km 制限 (Spec#146)', () => {
   })
 
   it('GPS写真では微調整の注記が表示される', async () => {
-    mockExtractExif.mockResolvedValue(gpsExif)
+    mockExtractExif.mockResolvedValue(acceptedExif(gpsExif))
     const user = userEvent.setup()
     render(<PhotoContributionDialog {...defaultProps} />)
     await selectFileAndRequiredFields(user)

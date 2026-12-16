@@ -116,10 +116,10 @@ describe('PrivacyContentEn - Spec#105 International upgrade', () => {
     expect(text).toMatch(/country of residence|country where you reside/i)
   })
 
-  // Last revised: international version update
-  it('Last revised note indicates international version update', () => {
+  it('Spec#161: EXIF の項目に撮影日時の UTC オフセットがあり、最終改定日が更新されている', () => {
     const { container } = render(<PrivacyContentEn />)
-    const text = container.textContent ?? ''
-    expect(text).toMatch(/international version|international upgrade/i)
+    const offsetItem = [...container.querySelectorAll('li')].find((li) => li.textContent?.includes('UTC offset of the date and time of capture'))
+    expect(offsetItem).toHaveTextContent('+09:00')
+    expect(container.textContent).toContain('Last revised: December 17, 2026')
   })
 })

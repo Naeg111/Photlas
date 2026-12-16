@@ -44,6 +44,7 @@ import {
   CATEGORY_NAME_TO_ID,
   categoryNameI18nKey,
 } from '../utils/codeConstants'
+import { formatShotAt } from '../utils/formatShotAt'
 import { MAPBOX_LANGUAGE_MAP, type SupportedLanguage } from '../i18n'
 import { useSwipeDirectionHistory } from '../hooks/useSwipeDirectionHistory'
 
@@ -200,21 +201,6 @@ interface PhotoDetail {
     latitude: number
     longitude: number
   }
-}
-
-/**
- * 撮影日時を表示言語の書式にする（例: ja「2026年1月15日 18:30」、en「January 15, 2026 at 18:30」）
- * Spec#93 追加対応: 以前は日本語の書式を直書きしていた。
- */
-function formatShotAt(shotAt: string, language: string): string {
-  return new Intl.DateTimeFormat(language, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(shotAt))
 }
 
 // Mapbox アクセストークン
