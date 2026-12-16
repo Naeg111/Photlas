@@ -388,7 +388,7 @@ public class ModerationStatusTest {
     private CreatePhotoRequest createPhotoRequest(String s3Key) {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey(s3Key);
-        request.setTakenAt("2026-03-01T12:00:00Z");
+        request.setTakenAt("2026-03-01T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));

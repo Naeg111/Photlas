@@ -39,6 +39,17 @@ public class Photo {
     @Column(name = "shot_at")
     private LocalDateTime shotAt;
 
+    /**
+     * Spec#161: shot_at に入っている時刻の UTC オフセット（分。例: +09:00 なら 540）。
+     * shot_at からこの値を引くと、撮影した瞬間の UTC になる。オフセットが分からない写真は null。
+     */
+    @Column(name = "shot_at_offset_minutes")
+    private Integer shotAtOffsetMinutes;
+
+    /** Spec#161: オフセットの出どころ（CodeConstants.SHOT_AT_OFFSET_SOURCE_*）。 */
+    @Column(name = "shot_at_offset_source")
+    private Integer shotAtOffsetSource;
+
     @Column(name = "weather")
     private Integer weather;
 
@@ -177,6 +188,22 @@ public class Photo {
 
     public void setShotAt(LocalDateTime shotAt) {
         this.shotAt = shotAt;
+    }
+
+    public Integer getShotAtOffsetMinutes() {
+        return shotAtOffsetMinutes;
+    }
+
+    public void setShotAtOffsetMinutes(Integer shotAtOffsetMinutes) {
+        this.shotAtOffsetMinutes = shotAtOffsetMinutes;
+    }
+
+    public Integer getShotAtOffsetSource() {
+        return shotAtOffsetSource;
+    }
+
+    public void setShotAtOffsetSource(Integer shotAtOffsetSource) {
+        this.shotAtOffsetSource = shotAtOffsetSource;
     }
 
     public Integer getWeather() {

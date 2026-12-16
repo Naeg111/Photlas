@@ -142,8 +142,8 @@ public class PhotoControllerTest {
     private static final String S3_PRESIGNED_URL_SUFFIX = "?signature=test";
 
     // テストデータ定数 - 日時
-    private static final String ISO_DATETIME_1 = "2025-08-15T18:30:00Z";
-    private static final String ISO_DATETIME_2 = "2025-08-16T19:00:00Z";
+    private static final String ISO_DATETIME_1 = "2025-08-15T18:30:00";
+    private static final String ISO_DATETIME_2 = "2025-08-16T19:00:00";
     private static final String FORMATTED_DATETIME_1 = "2025-08-15T18:30:00";
 
     // テストデータ定数 - 座標（東京タワー付近）
@@ -684,7 +684,7 @@ public class PhotoControllerTest {
         String requestJson = """
                 {
                     "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000001.jpg",
-                    "takenAt": "2026-01-15T17:30:00Z",
+                    "takenAt": "2026-01-15T17:30:00",
                     "latitude": 35.658581,
                     "longitude": 139.745433,
                     "categories": ["風景"],
@@ -776,7 +776,7 @@ public class PhotoControllerTest {
         String requestJson = """
                 {
                     "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000002.jpg",
-                    "takenAt": "2026-02-08T10:00:00Z",
+                    "takenAt": "2026-02-08T10:00:00",
                     "latitude": 35.658581,
                     "longitude": 139.745433,
                     "categories": ["風景"],
@@ -926,7 +926,7 @@ public class PhotoControllerTest {
                 {
                     "placeName": "%s",
                     "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000003.jpg",
-                    "takenAt": "2026-01-15T10:00:00Z",
+                    "takenAt": "2026-01-15T10:00:00",
                     "latitude": 35.658581,
                     "longitude": 139.745433,
                     "categories": ["風景"]
@@ -949,7 +949,7 @@ public class PhotoControllerTest {
         String requestJson = """
                 {
                     "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000004.jpg",
-                    "takenAt": "2026-01-15T10:00:00Z",
+                    "takenAt": "2026-01-15T10:00:00",
                     "latitude": 91.0,
                     "longitude": 139.745433,
                     "categories": ["風景"]
@@ -970,7 +970,7 @@ public class PhotoControllerTest {
         String requestJson = """
                 {
                     "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000005.jpg",
-                    "takenAt": "2026-01-15T10:00:00Z",
+                    "takenAt": "2026-01-15T10:00:00",
                     "latitude": 35.658581,
                     "longitude": 181.0,
                     "categories": ["風景"]
@@ -991,7 +991,7 @@ public class PhotoControllerTest {
         String requestJson = """
                 {
                     "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000006.jpg",
-                    "takenAt": "2026-01-15T10:00:00Z",
+                    "takenAt": "2026-01-15T10:00:00",
                     "latitude": -91.0,
                     "longitude": 139.745433,
                     "categories": ["風景"]
@@ -1014,7 +1014,7 @@ public class PhotoControllerTest {
         String requestJson = """
                 {
                     "s3ObjectKey": "../../../etc/passwd",
-                    "takenAt": "2026-01-15T10:00:00Z",
+                    "takenAt": "2026-01-15T10:00:00",
                     "latitude": 35.658581,
                     "longitude": 139.745433,
                     "categories": ["風景"]
@@ -1035,7 +1035,7 @@ public class PhotoControllerTest {
         String requestJson = """
                 {
                     "s3ObjectKey": "malicious/1/photo.jpg",
-                    "takenAt": "2026-01-15T10:00:00Z",
+                    "takenAt": "2026-01-15T10:00:00",
                     "latitude": 35.658581,
                     "longitude": 139.745433,
                     "categories": ["風景"]

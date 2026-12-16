@@ -36,7 +36,9 @@ fulfillment of the right to data portability under Article 20 of the GDPR.
 
 ### Date format
 - All timestamps in the JSON files are **UTC** ISO 8601 (ending with `Z`, e.g. `2026-03-10T05:30:00Z`).
-- Exception: `shotAt` (date taken) in `photos.json` is not converted to UTC. It is the time shown on the camera's clock when the photo was taken, as is (no `Z`, e.g. `2026-11-11T14:30:00`), and carries no time zone information.
+- Exception: `shotAt` (date taken) in `photos.json` is not converted to UTC. It is the time shown on the camera's clock when the photo was taken, as is (for photos posted from the mobile app, the local time at the place where the photo was taken). It has no `Z`, e.g. `2026-11-11T14:30:00`.
+- `shotAtOffsetMinutes` is how many minutes the `shotAt` time is ahead of UTC (e.g. `540` for `+09:00`). Subtract it from `shotAt` to get the UTC time at which the photo was taken. It is `null` when unknown.
+- `shotAtOffsetSource` shows how `shotAtOffsetMinutes` was determined (`1601` = EXIF data of the photo, `1602` = matching in the mobile app). It is `null` when unknown.
 - Only this file and the notification email show times in the local time zone derived from your registered language.
 
 ## Important notes

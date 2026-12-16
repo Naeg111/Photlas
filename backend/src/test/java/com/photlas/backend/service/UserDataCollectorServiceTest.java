@@ -113,6 +113,22 @@ class UserDataCollectorServiceTest {
     }
 
     @Test
+    @DisplayName("Spec#161 - 撮影日時の UTC オフセットと出どころを返す（分からない写真は null）")
+    void shotAtOffsetIsReturned() {
+        Spot spot = newSpot();
+        Photo withOffset = newPhoto(spot, "key-offset.jpg", LocalDateTime.of(2026, 11, 11, 14, 30, 0));
+        withOffset.setShotAtOffsetMinutes(540);
+        withOffset.setShotAtOffsetSource(1601);
+        photoRepository.save(withOffset);
+        photoRepository.save(newPhoto(spot, "key-no-offset.jpg", LocalDateTime.of(2026, 11, 10, 14, 30, 0)));
+
+        UserExportData data = userDataCollectorService.collectFor(user.getId());
+
+        assertThat(data.photos()).extracting(PhotoInfo::shotAtOffsetMinutes).containsExactly(540, null);
+        assertThat(data.photos()).extracting(PhotoInfo::shotAtOffsetSource).containsExactly(1601, null);
+    }
+
+    @Test
     @DisplayName("Spec#108 - LocationSuggestion は本人が出したもののみ含まれる")
     void locationSuggestionsOnlyOwnSuggestions() {
         Spot spot = newSpot();

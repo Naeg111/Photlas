@@ -1,47 +1,49 @@
-# Photlas 导出数据
+# Photlas 資料匯出
 
-用户: {{username}}
-导出时间: {{exportedAt}}
+使用者: {{username}}
+匯出時間: {{exportedAt}}
 
-此压缩包包含 Photlas 保存的关于您的数据，作为 GDPR（欧盟通用数据保护条例）
-第 20 条所规定的数据可携带权行使结果而提供。
+本壓縮檔包含 Photlas 所保存的您的資料，依據 GDPR（歐盟一般資料保護規則）
+第 20 條所規定的資料可攜權提供。
 
-## 文件结构
+## 檔案結構
 
-| 文件 / 目录                  | 内容 |
+| 檔案 / 資料夾                | 內容 |
 |------------------------------|------|
-| `README.md`                  | 本文件（压缩包结构与字段说明） |
-| `user.json`                  | 个人资料（昵称、邮箱、语言等） |
-| `profile_image.*`            | 头像（已设置时） |
-| `photos.json`                | 上传照片的元数据 |
-| `photos/`                    | 原始照片文件（`{photoId}.{扩展名}`） |
+| `README.md`                  | 本檔案（壓縮檔的結構與欄位說明） |
+| `user.json`                  | 個人資料（暱稱、電子郵件、語言等） |
+| `profile_image.*`            | 大頭貼（已設定時） |
+| `photos.json`                | 已上傳照片的中繼資料 |
+| `photos/`                    | 原始照片檔案（`{photoId}.{副檔名}`） |
 | `favorites.json`             | 收藏的照片 |
-| `sns_links.json`             | 个人资料中的社交链接 |
-| `oauth.json`                 | OAuth 关联（Google / LINE 等） |
-| `reports.json`               | 您提交的举报记录 |
-| `sanctions.json`             | 账号处分记录（已剔除管理员自由备注） |
-| `violations.json`            | 违规记录（已剔除管理员自由备注） |
-| `location_suggestions.json`  | 您提交的地点纠正建议 |
-| `spots.json`                 | 您创建的拍摄地点 |
-| `errors.json`                | 下载错误日志（无错误时为空数组） |
-| `_complete.flag`             | 压缩包完整性标记（存在即视为完整） |
+| `sns_links.json`             | 個人資料中的社群連結 |
+| `oauth.json`                 | OAuth 連結（Google / LINE 等） |
+| `reports.json`               | 您提交的檢舉紀錄 |
+| `sanctions.json`             | 帳號處分紀錄（已移除管理員的自由備註） |
+| `violations.json`            | 違規紀錄（已移除管理員的自由備註） |
+| `location_suggestions.json`  | 您提交的拍攝地點修正建議 |
+| `spots.json`                 | 您建立的拍攝地點 |
+| `errors.json`                | 下載錯誤紀錄（沒有錯誤時為空陣列） |
+| `_complete.flag`             | 壓縮檔完整性標記（存在即表示完整） |
 
-## 主要字段说明
+## 主要欄位說明
 
 ### `photos.json` 的 `moderationStatus`
-- `1001` = PENDING_REVIEW（待审）
-- `1002` = PUBLISHED（已发布）
-- `1003` = QUARANTINED（隔离）
-- `1004` = REMOVED（已删除）— 不包含图像本体
+- `1001` = PENDING_REVIEW（待審核）
+- `1002` = PUBLISHED（已公開）
+- `1003` = QUARANTINED（隔離中）
+- `1004` = REMOVED（已刪除）— 不包含圖片檔案
 
-### 时间格式
-- 所有 JSON 文件中的时间均为 **UTC** ISO 8601 格式（结尾为 `Z`，例如 `2026-03-10T05:30:00Z`）。
-- 例外：`photos.json` 中的 `shotAt`（拍摄时间）不转换为 UTC，而是原样记录拍摄时相机时钟显示的时间（结尾没有 `Z`，例如 `2026-11-11T14:30:00`），不包含时区信息。
-- 仅此文件与通知邮件按您注册语言对应的本地时区显示时间。
+### 時間格式
+- 所有 JSON 檔案中的時間皆為 **UTC** 的 ISO 8601 格式（結尾為 `Z`，例如 `2026-03-10T05:30:00Z`）。
+- 例外：`photos.json` 中的 `shotAt`（拍攝時間）不轉換為 UTC，而是原樣記錄拍攝時相機時鐘顯示的時間（透過手機應用程式發布的照片為拍攝地點的當地時間。結尾沒有 `Z`，例如 `2026-11-11T14:30:00`）。
+- `shotAtOffsetMinutes` 表示 `shotAt` 的時間比 UTC 快多少分鐘（例如 `+09:00` 為 `540`）。將 `shotAt` 減去該分鐘數，即為拍攝瞬間的 UTC 時間。無法確定的照片為 `null`。
+- `shotAtOffsetSource` 表示 `shotAtOffsetMinutes` 的判定依據（`1601` = 照片的 EXIF，`1602` = 手機應用程式中的比對）。無法確定的照片為 `null`。
+- 只有本檔案與通知郵件會依您註冊的語言，以對應的當地時間顯示。
 
-## 重要提示
+## 重要提醒
 
-- 此压缩包包含个人信息（邮箱、拍摄位置、设备信息等），与他人共享时请务必谨慎。
-- 若压缩包中缺少 `_complete.flag`，下载可能在中途中断，请重新申请。
-- REMOVED 状态的照片仅保留元数据，不再重新分发图像本体。
-- 如有疑问或需要追加披露信息，请联系 support@photlas.jp。
+- 本壓縮檔包含個人資料（電子郵件、拍攝位置、裝置資訊等），與他人分享時請務必小心。
+- 若壓縮檔中沒有 `_complete.flag`，下載可能中途中斷，請重新申請。
+- REMOVED 狀態的照片僅保留中繼資料，不會再次提供圖片檔案。
+- 如有疑問或需要進一步的資料揭露，請聯絡 support@photlas.jp。

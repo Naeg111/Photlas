@@ -80,7 +80,7 @@ public class PhotoS3ValidationTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey(fakeS3Key);
-        request.setTakenAt("2025-08-22T12:00:00Z");
+        request.setTakenAt("2025-08-22T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("自然風景"));
@@ -100,7 +100,7 @@ public class PhotoS3ValidationTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey(validS3Key);
-        request.setTakenAt("2025-08-22T12:00:00Z");
+        request.setTakenAt("2025-08-22T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("自然風景"));
