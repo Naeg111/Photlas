@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test'
 import { createAccountAndLogin, initCookieConsent, waitForSplash } from './helpers/auth'
 import { createPhotoFile } from './helpers/test-image'
-import { mockPhotoPostingApis, openPhotoContributionDialog } from './helpers/photo-contribution'
+import { expectMessageOnTop, mockPhotoPostingApis, openPhotoContributionDialog } from './helpers/photo-contribution'
 
 /**
  * Spec#161: 撮影日時と UTC オフセットの E2E テスト（期待値は spec の 3.2・3.3・3.8 から）
@@ -16,29 +16,6 @@ const cropArea = (page: Page) => page.getByTestId('photo-crop-area')
 
 async function selectPhoto(page: Page, file: ReturnType<typeof createPhotoFile>): Promise<void> {
   await page.locator('input[type="file"]').setInputFiles(file)
-}
-
-/**
- * メッセージ（トースト）が、ダイアログの裏に隠れずに一番手前に見えていることを確かめる。
- * toBeVisible は、ほかの要素の裏に隠れていても通るため、メッセージの中心にある一番手前の要素を調べる。
- */
-async function expectMessageOnTop(page: Page, message: string): Promise<void> {
-  const locator = page.getByText(message)
-  await expect(locator).toBeVisible()
-  await expect
-    .poll(() =>
-      locator.evaluate((element) => {
-        // ダイアログを開いているあいだは、ダイアログの外の要素がクリックを受けず、調べる対象から外れてしまう
-        const style = document.createElement('style')
-        style.textContent = '* { pointer-events: auto !important; }'
-        document.head.append(style)
-        const { x, y, width, height } = element.getBoundingClientRect()
-        const front = document.elementFromPoint(x + width / 2, y + height / 2)
-        style.remove()
-        return front !== null && (front === element || element.contains(front))
-      })
-    )
-    .toBe(true)
 }
 
 /** 必須項目を選んで投稿し、投稿の API に送られた中身を返す */
