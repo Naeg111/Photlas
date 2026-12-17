@@ -260,6 +260,7 @@
     "imageLoadFailed": "Failed to load image. Please close and open it again.",
     "notSet": "Not set",
     "imageAlt": "Image",
+    "lightboxTitle": "Enlarged photo view",
     "fullSizeAlt": "Full-size photo",
     "zoomLevel": "Zoom: {{percent}}%"
   },
