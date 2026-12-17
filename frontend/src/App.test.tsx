@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { render, screen, cleanup, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
@@ -54,10 +55,14 @@ const { mockMap, MapMock } = vi.hoisted(() => {
     touchZoomRotate: { enableRotation: vi.fn(), disableRotation: vi.fn() },
   }
 
+  // 本物の Mapbox と同じく、load はマウント後に1回だけ出す。
+  // 描画のたびに呼ぶと「onLoad → ピン取得 → setSpots → 再描画 → onLoad …」と再描画が終わらず、
+  // React の更新回数の上限に当たって、たまに Maximum update depth exceeded で失敗する。
   const MapMock = ({ children, onLoad }: any) => {
-    if (onLoad) {
-      onLoad({ target: mockMap })
-    }
+    useEffect(() => {
+      onLoad?.({ target: mockMap })
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
     return <div data-testid="mapbox-map">{children}</div>
   }
 
@@ -203,7 +208,7 @@ describe('App - Spec#28: App.tsx再構築', () => {
       global.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch
 
       renderApp()
-      // 最低表示時間(2秒)だけ進める。地図ロード完了(mapReady)は onLoad で同期的に立つが、
+      // 最低表示時間(2秒)だけ進める。地図ロード完了(mapReady)は renderApp の中で立つが、
       // ピン取得が未完了なのでゲートは解除されない。
       act(() => {
         vi.advanceTimersByTime(SPLASH_SCREEN_DURATION_MS)
@@ -226,7 +231,7 @@ describe('App - Spec#28: App.tsx再構築', () => {
         vi.advanceTimersByTime(SPLASH_SCREEN_DURATION_MS)
       })
 
-      // mapReady(同期) + 2秒経過 + ピン取得完了 の3条件が揃い解除される
+      // mapReady + 2秒経過 + ピン取得完了 の3条件が揃い解除される
       await waitFor(() => {
         expect(screen.queryByTestId('splash-screen')).not.toBeInTheDocument()
       })
@@ -241,6 +246,20 @@ describe('App - Spec#28: App.tsx再構築', () => {
       })
 
       expect(screen.queryByTestId('splash-screen')).not.toBeInTheDocument()
+    })
+
+    it('スプラッシュ表示中、初回ピン取得は1回だけ呼ばれる（地図の再描画で取得が繰り返されない）', async () => {
+      const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: async () => [] }))
+      global.fetch = fetchMock as unknown as typeof fetch
+      const spotsFetchCount = () =>
+        (fetchMock.mock.calls as unknown[][]).filter(([url]) => String(url).includes('/spots?')).length
+
+      renderApp()
+      // waitFor を抜けるまでに、取得結果の反映（setSpots）とそれに続く再描画も進む
+      await waitFor(() => expect(spotsFetchCount()).toBeGreaterThan(0))
+
+      expect(screen.getByTestId('splash-screen')).toBeInTheDocument()
+      expect(spotsFetchCount()).toBe(1)
     })
   })
 
