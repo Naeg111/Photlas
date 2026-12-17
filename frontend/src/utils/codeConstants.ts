@@ -17,6 +17,7 @@
  * 1100番台: Report.target_type
  * 1200番台: LocationSuggestion.status
  * 1300番台: Violation.action_taken
+ * 1600番台: Photo.shot_at_offset_source
  */
 
 // ========== 100番台: User.role ==========
@@ -97,6 +98,10 @@ export const TARGET_TYPE_PROFILE = 1102
 
 // ========== 1300番台: Violation.action_taken ==========
 export const ACTION_TAKEN_REMOVED = 1301
+
+// ========== 1600番台: Photo.shot_at_offset_source（Spec#161） ==========
+/** 写真の EXIF の OffsetTimeOriginal */
+export const SHOT_AT_OFFSET_SOURCE_EXIF = 1601
 
 // ========== 表示文字列マッピング ==========
 

@@ -52,6 +52,7 @@ export function PrivacyContentZhCN() {
         <h3 className="text-sm font-semibold text-gray-800 mt-3 mb-1">(4) 照片元数据 (EXIF 信息)</h3>
         <ul className="list-disc list-inside space-y-1 text-sm text-gray-700">
           <li>拍摄日期时间</li>
+          <li>拍摄日期时间的 UTC 偏移量(例如 +09:00)</li>
           <li>GPS 坐标(经度/纬度)</li>
           <li>相机机身名称</li>
           <li>镜头名称</li>
@@ -426,7 +427,7 @@ export function PrivacyContentZhCN() {
       <section className="pt-6 border-t">
         <p className="text-sm text-gray-500">
           制定日: 2026年2月16日<br />
-          最近修订日: 2026年5月1日 (更新为国际版)
+          最近修订日: 2026年12月17日 (在照片元数据中新增拍摄日期时间的 UTC 偏移量)
         </p>
       </section>
     </div>

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import i18n from '../i18n'
 import { PhotoContributionDialog } from './PhotoContributionDialog'
 import type { ExifData } from '../utils/extractExif'
+import { acceptedExif } from '../test/exifResult'
 import { ApiError } from '../utils/apiClient'
 import { _resetRateLimitNotifyDebounce } from '../utils/notifyIfRateLimited'
 import { getLastPickedLocation, setLastPickedLocation, clearLastPickedLocation } from '../utils/lastPickedLocation'
@@ -161,7 +162,7 @@ describe('PhotoContributionDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockExtractExif.mockResolvedValue(null)
+    mockExtractExif.mockResolvedValue(acceptedExif())
     _resetRateLimitNotifyDebounce()
     // Spec#158: モジュールレベルの記憶がテスト間で漏れないよう毎回クリア
     clearLastPickedLocation()
@@ -540,7 +541,7 @@ describe('PhotoContributionDialog', () => {
 
   describe('EXIF Auto-Extraction - EXIF自動抽出 (Spec#41)', () => {
     const fullExifData: ExifData = {
-      takenAt: '2024-12-25T15:30:00.000Z',
+      takenAt: '2024-12-25T15:30:00',
       latitude: 34.6937,
       longitude: 135.5023,
       cameraBody: 'Canon EOS R5',
@@ -554,7 +555,7 @@ describe('PhotoContributionDialog', () => {
     }
 
     it('should display EXIF info section when EXIF data is extracted', async () => {
-      mockExtractExif.mockResolvedValue(fullExifData)
+      mockExtractExif.mockResolvedValue(acceptedExif(fullExifData))
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} />)
 
@@ -573,30 +574,28 @@ describe('PhotoContributionDialog', () => {
       })
     })
 
-    it('should not display EXIF info section when no EXIF data available', async () => {
-      mockExtractExif.mockResolvedValue(null)
+    it('Spec#161 - 撮影日時しか読み取れない写真では、撮影日時だけを表示する', async () => {
+      mockExtractExif.mockResolvedValue(acceptedExif())
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} />)
 
-      const file = new File(['test'], 'screenshot.png', { type: 'image/png' })
+      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
       const input = document.querySelector('input[type="file"]') as HTMLInputElement
       await user.upload(input, file)
 
-      await waitFor(() => {
-        expect(screen.getByTestId('photo-crop-area')).toBeInTheDocument()
-      })
-
-      // EXIF表示エリアが存在しないことを確認
-      expect(screen.queryByText('カメラ情報')).not.toBeInTheDocument()
+      expect(await screen.findByText('2024年12月25日 15:30')).toBeInTheDocument()
+      for (const label of ['カメラ', 'レンズ', '焦点距離', '絞り', 'シャッタースピード', 'ISO']) {
+        expect(screen.queryByText(label)).not.toBeInTheDocument()
+      }
     })
 
     it('should only display available EXIF fields', async () => {
-      const partialExif: ExifData = {
+      const partialExif: Partial<ExifData> = {
         cameraBody: 'Sony ILCE-7M4',
         fValue: 'f/4',
         iso: 800,
       }
-      mockExtractExif.mockResolvedValue(partialExif)
+      mockExtractExif.mockResolvedValue(acceptedExif(partialExif))
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} />)
 
@@ -616,7 +615,7 @@ describe('PhotoContributionDialog', () => {
     })
 
     it('should pass EXIF GPS data to onSubmit as position', async () => {
-      mockExtractExif.mockResolvedValue(fullExifData)
+      mockExtractExif.mockResolvedValue(acceptedExif(fullExifData))
       const mockSubmit = vi.fn(() => Promise.resolve())
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} onSubmit={mockSubmit} />)
@@ -661,7 +660,7 @@ describe('PhotoContributionDialog', () => {
         cameraBody: 'Canon EOS R5',
         fValue: 'f/2.8',
       }
-      mockExtractExif.mockResolvedValue(noGpsExif)
+      mockExtractExif.mockResolvedValue(acceptedExif(noGpsExif))
       const mockSubmit = vi.fn(() => Promise.resolve())
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} onSubmit={mockSubmit} />)
@@ -702,7 +701,7 @@ describe('PhotoContributionDialog', () => {
     })
 
     it('should pass EXIF data to onSubmit callback', async () => {
-      mockExtractExif.mockResolvedValue(fullExifData)
+      mockExtractExif.mockResolvedValue(acceptedExif(fullExifData))
       const mockSubmit = vi.fn(() => Promise.resolve())
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} onSubmit={mockSubmit} />)
@@ -746,14 +745,14 @@ describe('PhotoContributionDialog', () => {
               imageWidth: 8192,
               imageHeight: 5464,
             }),
-            takenAt: '2024-12-25T15:30:00.000Z',
+            takenAt: '2024-12-25T15:30:00',
           })
         )
       })
     })
 
-    it('should submit without EXIF data when not available', async () => {
-      mockExtractExif.mockResolvedValue(null)
+    it('Spec#161 - 撮影日時しか読み取れない写真も投稿でき、カメラの情報は空で渡す', async () => {
+      mockExtractExif.mockResolvedValue(acceptedExif())
       const mockSubmit = vi.fn(() => Promise.resolve())
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} onSubmit={mockSubmit} />)
@@ -787,8 +786,8 @@ describe('PhotoContributionDialog', () => {
       await waitFor(() => {
         expect(mockSubmit).toHaveBeenCalledWith(
           expect.objectContaining({
-            exif: undefined,
-            takenAt: undefined,
+            exif: expect.objectContaining({ cameraBody: undefined, fValue: undefined }),
+            takenAt: '2024-12-25T15:30:00',
           })
         )
       })
@@ -798,7 +797,7 @@ describe('PhotoContributionDialog', () => {
   // ===== Spec#49: 写真クロップ機能テスト =====
   describe('Spec#49: 写真クロップ機能', () => {
     it('写真選択後にクロップUIが表示される', async () => {
-      mockExtractExif.mockResolvedValue(null)
+      mockExtractExif.mockResolvedValue(acceptedExif())
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} />)
 
@@ -812,7 +811,7 @@ describe('PhotoContributionDialog', () => {
     })
 
     it('クロップデータがonSubmitに渡される', async () => {
-      mockExtractExif.mockResolvedValue(null)
+      mockExtractExif.mockResolvedValue(acceptedExif())
       const mockSubmit = vi.fn(() => Promise.resolve())
       const user = userEvent.setup()
       render(<PhotoContributionDialog {...defaultProps} onSubmit={mockSubmit} />)

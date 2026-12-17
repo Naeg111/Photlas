@@ -19,6 +19,7 @@ package com.photlas.backend.entity;
  * 1100番台: Report.target_type / Violation.target_type / ModerationDetail.target_type
  * 1200番台: LocationSuggestion.status
  * 1300番台: Violation.action_taken
+ * 1600番台: Photo.shot_at_offset_source
  */
 public final class CodeConstants {
 
@@ -121,6 +122,12 @@ public final class CodeConstants {
 
     // ========== 1300番台: Violation.action_taken ==========
     public static final int ACTION_TAKEN_REMOVED = 1301;
+
+    // ========== 1600番台: Photo.shot_at_offset_source（Spec#161） ==========
+    /** 写真の EXIF の OffsetTimeOriginal */
+    public static final int SHOT_AT_OFFSET_SOURCE_EXIF = 1601;
+    /** スマホアプリの照合（時刻合わせ QR など。Spec#165） */
+    public static final int SHOT_AT_OFFSET_SOURCE_APP_MATCHING = 1602;
 
     // ========== JWT用role文字列変換 ==========
 

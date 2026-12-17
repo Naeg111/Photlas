@@ -102,6 +102,7 @@ export function HowToUseDialog({ open, onOpenChange }: Readonly<HowToUseDialogPr
               <h4 className="font-semibold">{t('howToUse.postPhotos')}</h4>
               <p>{t('howToUse.postPhotosText1')}</p>
               <p>{t('howToUse.postPhotosText2')}</p>
+              <p>{t('howToUse.postPhotosText3')}</p>
             </div>
           </AccordionContent>
         </AccordionItem>

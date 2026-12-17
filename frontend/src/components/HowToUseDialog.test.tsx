@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { HowToUseDialog } from './HowToUseDialog'
+import i18n from '../i18n'
 
 /**
  * Spec#114: 操作方法ダイアログ
@@ -47,6 +48,27 @@ describe('HowToUseDialog', () => {
     it('「その他の機能」カテゴリが表示される', () => {
       render(<HowToUseDialog open={true} onOpenChange={mockOnOpenChange} />)
       expect(screen.getByText('その他の機能')).toBeInTheDocument()
+    })
+  })
+
+  describe('Spec#161: 撮影日時の情報がある写真だけ投稿できることの案内', () => {
+    it.each([
+      ['ja', '写真の投稿', /投稿できるのは、撮影日時の情報が含まれている写真だけです/],
+      ['en', 'Post Photos', /Only photos that contain the date and time taken can be posted/],
+      ['ko', '사진 게시', /촬영 일시 정보가 포함된 사진만 게시할 수 있습니다/],
+      ['zh-CN', '发布照片', /只能发布包含拍摄时间信息的照片/],
+      ['zh-TW', '發布照片', /只能發布包含拍攝時間資訊的照片/],
+    ])('%s: 「%s」を開くと案内が表示される', async (language, category, guide) => {
+      await i18n.changeLanguage(language)
+      try {
+        render(<HowToUseDialog open={true} onOpenChange={mockOnOpenChange} />)
+
+        fireEvent.click(screen.getByRole('button', { name: category }))
+
+        expect(screen.getByText(guide)).toBeInTheDocument()
+      } finally {
+        await i18n.changeLanguage('ja')
+      }
     })
   })
 

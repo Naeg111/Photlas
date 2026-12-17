@@ -55,6 +55,7 @@ export function PrivacyContentZhTW() {
         <h3 className="text-sm font-semibold text-gray-800 mt-3 mb-1">(4) 照片中繼資料 (EXIF 資訊)</h3>
         <ul className="list-disc list-inside space-y-1 text-sm text-gray-700">
           <li>拍攝日期時間</li>
+          <li>拍攝日期時間的 UTC 時差(例如 +09:00)</li>
           <li>GPS 座標(經度/緯度)</li>
           <li>相機機身名稱</li>
           <li>鏡頭名稱</li>
@@ -429,7 +430,7 @@ export function PrivacyContentZhTW() {
       <section className="pt-6 border-t">
         <p className="text-sm text-gray-500">
           制定日: 2026年2月16日<br />
-          最近修訂日: 2026年5月1日 (更新為國際版)
+          最近修訂日: 2026年12月17日 (在照片中繼資料中新增拍攝日期時間的 UTC 時差)
         </p>
       </section>
     </div>

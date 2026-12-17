@@ -52,6 +52,7 @@ export function PrivacyContentKo() {
         <h3 className="text-sm font-semibold text-gray-800 mt-3 mb-1">(4) 사진 메타데이터 (EXIF 정보)</h3>
         <ul className="list-disc list-inside space-y-1 text-sm text-gray-700">
           <li>촬영 일시</li>
+          <li>촬영 일시의 UTC 오프셋 (예: +09:00)</li>
           <li>GPS 좌표 (위도/경도)</li>
           <li>카메라 본체명</li>
           <li>렌즈명</li>
@@ -429,7 +430,7 @@ export function PrivacyContentKo() {
       <section className="pt-6 border-t">
         <p className="text-sm text-gray-500">
           제정일: 2026년 2월 16일<br />
-          최종 개정일: 2026년 5월 1일 (국제 대응판으로 갱신)
+          최종 개정일: 2026년 12월 17일 (사진 메타데이터에 촬영 일시의 UTC 오프셋 추가)
         </p>
       </section>
     </div>

@@ -41,4 +41,11 @@ describe('PrivacyContentZhCN - 基本構造', () => {
     // 簡体字「出售」または「贩售」
     expect(container.textContent).toMatch(/出售|贩售|不会出售/)
   })
+
+  it('Spec#161: EXIF の項目に撮影日時の UTC オフセットがあり、最終改定日が更新されている', () => {
+    const { container } = render(<PrivacyContentZhCN />)
+    const offsetItem = [...container.querySelectorAll('li')].find((li) => li.textContent?.includes('拍摄日期时间的 UTC 偏移量'))
+    expect(offsetItem).toHaveTextContent('+09:00')
+    expect(container.textContent).toContain('最近修订日: 2026年12月17日')
+  })
 })

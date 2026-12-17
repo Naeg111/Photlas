@@ -1,6 +1,8 @@
 package com.photlas.backend.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.photlas.backend.validation.ValidTakenAt;
+import com.photlas.backend.validation.ValidTakenAtOffset;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
@@ -10,6 +12,7 @@ import java.util.List;
  * 写真投稿リクエストDTO
  * 写真の投稿に必要な情報を格納します。
  */
+@ValidTakenAtOffset
 public class CreatePhotoRequest {
 
     @Size(max = 100, message = "施設名・店名は100文字以内で入力してください")
@@ -20,8 +23,16 @@ public class CreatePhotoRequest {
             message = "S3オブジェクトキーの形式が不正です")
     private String s3ObjectKey;
 
+    /** 撮影日時。カメラの時計の時刻を {@code 2026-11-11T14:30:00} の形で送る（末尾の Z や +09:00 は不可）。 */
     @NotBlank(message = "撮影日時は必須です")
+    @ValidTakenAt
     private String takenAt;
+
+    /** Spec#161: {@code takenAt} の UTC オフセット（分。任意）。送るときは出どころも必須。 */
+    private Integer takenAtOffsetMinutes;
+
+    /** Spec#161: オフセットの出どころ（1601: EXIF、1602: アプリの照合。任意）。送るときはオフセットも必須。 */
+    private Integer takenAtOffsetSource;
 
     @NotNull(message = "緯度は必須です")
     @DecimalMin(value = "-90.0", message = "緯度は-90以上である必要があります")
@@ -117,6 +128,22 @@ public class CreatePhotoRequest {
 
     public void setTakenAt(String takenAt) {
         this.takenAt = takenAt;
+    }
+
+    public Integer getTakenAtOffsetMinutes() {
+        return takenAtOffsetMinutes;
+    }
+
+    public void setTakenAtOffsetMinutes(Integer takenAtOffsetMinutes) {
+        this.takenAtOffsetMinutes = takenAtOffsetMinutes;
+    }
+
+    public Integer getTakenAtOffsetSource() {
+        return takenAtOffsetSource;
+    }
+
+    public void setTakenAtOffsetSource(Integer takenAtOffsetSource) {
+        this.takenAtOffsetSource = takenAtOffsetSource;
     }
 
     public BigDecimal getLatitude() {
