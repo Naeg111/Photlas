@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { PhotoLightbox } from './PhotoLightbox'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 
 /**
- * PhotoLightbox の、閉じるアニメーションの途中の動きのテスト
+ * PhotoLightbox の、閉じるアニメーションの途中と、その後の動きのテスト
  *
  * アニメーションの途中を確かめるため、PhotoLightbox.test.tsx と違って motion/react をモックにしない。
  */
@@ -101,5 +101,59 @@ describe('PhotoLightbox を閉じるアニメーションの途中', () => {
     await user.keyboard('{Escape}')
     expect(screen.getByText('写真を開く')).toHaveFocus()
     expect(onDetailOpenChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('PhotoLightbox のドラッグの途中で閉じた後', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('fake-image')))
+    // jsdom は URL.createObjectURL をサポートしないため、置き換える
+    URL.createObjectURL = () => 'blob:http://localhost/mock'
+    URL.revokeObjectURL = () => {}
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  /** 画像の表示を待ってホイールで拡大し、ドラッグできる状態にする */
+  async function zoomIn(): Promise<HTMLElement> {
+    const image = await screen.findByAltText('フルサイズ写真')
+    fireEvent.wheel(image, { deltaY: -100 })
+    expect(screen.getByRole('presentation')).toHaveStyle({ cursor: 'grab' })
+    return image
+  }
+
+  /** ライトボックスが消えるのを待ってから、押していたボタンを離す */
+  async function releaseAfterClosed(user: ReturnType<typeof userEvent.setup>, lightbox: HTMLElement) {
+    await waitFor(() => expect(lightbox).not.toBeInTheDocument())
+    await user.pointer({ keys: '[/MouseLeft]', target: document.body })
+  }
+
+  it('画像を押したまま閉じても、開き直したときにドラッグ中のままにならない', async () => {
+    const user = userEvent.setup()
+    const lightbox = await openLightbox(user)
+    await user.pointer({ keys: '[MouseLeft>]', target: await zoomIn() })
+    expect(screen.getByRole('presentation')).toHaveStyle({ cursor: 'grabbing' })
+
+    await user.keyboard('{Escape}')
+    await releaseAfterClosed(user, lightbox)
+
+    await user.click(screen.getByText('写真を開く'))
+    await zoomIn()
+  })
+
+  it('消えかけの画像を押しても、開き直したときにドラッグ中のままにならない', async () => {
+    const user = userEvent.setup()
+    const lightbox = await openLightbox(user)
+    const image = await zoomIn()
+
+    await user.keyboard('{Escape}')
+    await user.pointer({ keys: '[MouseLeft>]', target: image })
+    await releaseAfterClosed(user, lightbox)
+
+    await user.click(screen.getByText('写真を開く'))
+    await zoomIn()
   })
 })

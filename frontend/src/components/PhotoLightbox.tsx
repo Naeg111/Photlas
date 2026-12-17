@@ -153,6 +153,9 @@ export function PhotoLightbox({ open, onOpenChange, imageUrl }: PhotoLightboxPro
       return
     }
 
+    // 画像を押したまま閉じると、離したことを検知できず、ドラッグ中のまま残る。消えかけの間にも押せるので、開くときに戻す
+    setIsDragging(false)
+
     // open時にfetch開始
     if (imageUrl) {
       fetchImage(imageUrl)
