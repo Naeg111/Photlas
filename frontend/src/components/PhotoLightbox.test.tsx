@@ -44,9 +44,25 @@ vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
  */
 function mockFetchImmediate() {
   const blob = new Blob(['fake-image'], { type: 'image/jpeg' })
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+  // Response の本文は1度しか読めないので、呼び出しごとに新しい Response を返す
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () =>
     new Response(blob, { headers: { 'Content-Length': String(blob.size) } })
   ))
+}
+
+/**
+ * fetch をモックして、画像ごとに好きな順番で読み込みを終わらせるヘルパー。
+ * 本物の fetch と同じく、中断されると AbortError で失敗する。
+ */
+function mockFetchManual() {
+  const requests = new Map<string, { signal: AbortSignal; finish: () => void }>()
+  vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string, { signal }: { signal: AbortSignal }) =>
+    new Promise<Response>((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+      requests.set(url, { signal, finish: () => resolve(new Response('fake-image')) })
+    })
+  ))
+  return requests
 }
 
 describe('PhotoLightbox', () => {
@@ -94,6 +110,112 @@ describe('PhotoLightbox', () => {
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith('Failed to load image. Please close and open it again.')
       )
+    })
+  })
+
+  describe('親コンポーネントの再描画', () => {
+    it('開いている間に onOpenChange が新しい関数に変わっても、画像を取り直さない', async () => {
+      const { rerender } = render(<PhotoLightbox {...defaultProps} onOpenChange={() => {}} />)
+      await screen.findByAltText('フルサイズ写真')
+
+      for (let i = 0; i < 5; i++) {
+        rerender(<PhotoLightbox {...defaultProps} onOpenChange={() => {}} />)
+      }
+
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('onOpenChange が変わった後に Escape キーを押すと、新しい関数だけを onOpenChange(false) で呼ぶ', async () => {
+      const oldOnOpenChange = vi.fn()
+      const newOnOpenChange = vi.fn()
+      const { rerender } = render(<PhotoLightbox {...defaultProps} onOpenChange={oldOnOpenChange} />)
+      await screen.findByAltText('フルサイズ写真')
+      rerender(<PhotoLightbox {...defaultProps} onOpenChange={newOnOpenChange} />)
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+
+      expect(newOnOpenChange).toHaveBeenCalledTimes(1)
+      expect(newOnOpenChange).toHaveBeenCalledWith(false)
+      expect(oldOnOpenChange).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('開閉と画像の切り替え', () => {
+    it('閉じている間に Escape キーを押しても、onOpenChange を呼ばない', () => {
+      render(<PhotoLightbox {...defaultProps} open={false} />)
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+
+      expect(defaultProps.onOpenChange).not.toHaveBeenCalled()
+    })
+
+    it('閉じて開き直すと、拡大率が100%に戻り、画像を読み込み直す', async () => {
+      const { rerender } = render(<PhotoLightbox {...defaultProps} />)
+      const image = await screen.findByAltText('フルサイズ写真')
+      const firstBlobUrl = image.getAttribute('src')
+      fireEvent.wheel(image, { deltaY: -100 })
+      expect(screen.getByText('拡大: 110%')).toBeInTheDocument()
+
+      rerender(<PhotoLightbox {...defaultProps} open={false} />)
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith(firstBlobUrl)
+
+      rerender(<PhotoLightbox {...defaultProps} />)
+      expect(screen.getByText('拡大: 100%')).toBeInTheDocument()
+      const reopenedImage = await screen.findByAltText('フルサイズ写真')
+      expect(reopenedImage.getAttribute('src')).not.toBe(firstBlobUrl)
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('読み込みの途中で閉じると、読み込みを中断する', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockImplementation(() => new Promise(() => {})))
+      const { rerender } = render(<PhotoLightbox {...defaultProps} />)
+      const { signal } = vi.mocked(fetch).mock.calls[0][1] as RequestInit
+      expect(signal?.aborted).toBe(false)
+
+      rerender(<PhotoLightbox {...defaultProps} open={false} />)
+
+      expect(signal?.aborted).toBe(true)
+    })
+
+    it('開いている間に imageUrl が変わると、新しい画像を読み込む', async () => {
+      const { rerender } = render(<PhotoLightbox {...defaultProps} />)
+      const firstBlobUrl = (await screen.findByAltText('フルサイズ写真')).getAttribute('src')
+
+      rerender(<PhotoLightbox {...defaultProps} imageUrl="https://example.com/other.jpg" />)
+
+      await waitFor(() =>
+        expect(screen.getByAltText('フルサイズ写真').getAttribute('src')).not.toBe(firstBlobUrl)
+      )
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(fetch).toHaveBeenLastCalledWith('https://example.com/other.jpg', expect.anything())
+    })
+
+    it('読み込みの途中で imageUrl が変わると、前の読み込みを中断し、後から終わっても前の画像を表示しない', async () => {
+      const requests = mockFetchManual()
+      const { rerender } = render(<PhotoLightbox {...defaultProps} imageUrl="https://example.com/a.jpg" />)
+      rerender(<PhotoLightbox {...defaultProps} imageUrl="https://example.com/b.jpg" />)
+
+      requests.get('https://example.com/b.jpg')!.finish()
+      const blobUrlOfB = (await screen.findByAltText('フルサイズ写真')).getAttribute('src')
+      await act(async () => {
+        requests.get('https://example.com/a.jpg')!.finish()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+
+      expect(screen.getByAltText('フルサイズ写真')).toHaveAttribute('src', blobUrlOfB)
+      expect(requests.get('https://example.com/a.jpg')!.signal.aborted).toBe(true)
+      expect(requests.get('https://example.com/b.jpg')!.signal.aborted).toBe(false)
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('読み込みの途中で画面を離れると、読み込みを中断する', () => {
+      const requests = mockFetchManual()
+      const { unmount } = render(<PhotoLightbox {...defaultProps} />)
+      expect(requests.get(defaultProps.imageUrl)!.signal.aborted).toBe(false)
+
+      unmount()
+
+      expect(requests.get(defaultProps.imageUrl)!.signal.aborted).toBe(true)
     })
   })
 

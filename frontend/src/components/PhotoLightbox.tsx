@@ -146,10 +146,6 @@ export function PhotoLightbox({ open, onOpenChange, imageUrl }: PhotoLightboxPro
       setShowLoading(false)
       setProgress(0)
       setLoadError(false)
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort()
-        abortControllerRef.current = null
-      }
       return
     }
 
@@ -157,6 +153,19 @@ export function PhotoLightbox({ open, onOpenChange, imageUrl }: PhotoLightboxPro
     if (imageUrl) {
       fetchImage(imageUrl)
     }
+
+    // 閉じたとき・imageUrl が変わったとき・画面を離れたときに、途中の読み込みを中断する。
+    // 中断しないと、前の画像が後から読み終わったときに、今の画像と置き換わってしまう。
+    // onOpenChange は親の再描画のたびに新しい関数になりうるので、この effect の依存に入れない（画像を取り直してしまう）
+    return () => {
+      abortControllerRef.current?.abort()
+      abortControllerRef.current = null
+    }
+  }, [open, imageUrl, fetchImage])
+
+  // Escape キーで閉じる
+  useEffect(() => {
+    if (!open) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -167,7 +176,7 @@ export function PhotoLightbox({ open, onOpenChange, imageUrl }: PhotoLightboxPro
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, onOpenChange, imageUrl, fetchImage])
+  }, [open, onOpenChange])
 
   // Blob URL のクリーンアップ（アンマウント時）
   useEffect(() => {
