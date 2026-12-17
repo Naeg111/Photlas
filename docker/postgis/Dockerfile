@@ -8,12 +8,19 @@
 # - 本番は RDS のため、このイメージは本番では使われない
 FROM postgres:17.9-bookworm
 
-# PostgreSQL 公式 apt リポジトリ（ベースイメージで設定済み）から入れる。
-# 3.5 系は配布が終了しているため 3.6 系に固定する。配布が終わってビルドできなくなったら、
-# 本番 RDS の PostGIS バージョンを確認したうえで更新する。
+# PostGIS は本番 RDS のバージョンを確認したうえで更新するため、3.6 系に固定する。
+# 通常の公式 apt リポジトリ（ベースイメージで設定済み）は、新しい系列が出ると古い系列の配布をやめてしまい、
+# 固定したバージョンを入れられなくなる（3.5 系・3.6 系で発生）。そのため、過去のバージョンも残っている
+# 公式の apt-archive を追加して、そこから入れる。
 ENV POSTGIS_VERSION=3.6.*
 
-RUN apt-get update \
+# apt-archive は https でしか配布していないので、先に ca-certificates（証明書）を入れる。
+RUN . /etc/os-release \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && echo "deb [ signed-by=/usr/local/share/keyrings/postgres.gpg.asc ] https://apt-archive.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg-archive main" \
+      > /etc/apt/sources.list.d/pgdg-archive.list \
+ && apt-get update \
  && apt-get install -y --no-install-recommends \
       "postgresql-${PG_MAJOR}-postgis-3=${POSTGIS_VERSION}" \
       "postgresql-${PG_MAJOR}-postgis-3-scripts=${POSTGIS_VERSION}" \
