@@ -4,6 +4,7 @@ import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
+import { isToastTarget } from "../../utils/isToastTarget";
 import { cn } from "./utils";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -46,19 +47,29 @@ const SheetOverlay = React.forwardRef<
 });
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
+type InteractOutsideHandler = NonNullable<React.ComponentProps<typeof SheetPrimitive.Content>["onInteractOutside"]>;
+
 function SheetContent({
   className,
   children,
+  onInteractOutside,
   side = "right",
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
 }) {
+  // Spec#161: メッセージを押しただけで「外側を押した」とみなされ、閉じてしまうのを防ぐ
+  const handleInteractOutside: InteractOutsideHandler = (event) => {
+    if (isToastTarget(event.target)) event.preventDefault();
+    onInteractOutside?.(event);
+  };
+
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        onInteractOutside={handleInteractOutside}
         className={cn(
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex flex-col gap-4 shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500",
           side === "right" &&

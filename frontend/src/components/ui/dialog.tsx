@@ -4,6 +4,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
+import { isToastTarget } from "../../utils/isToastTarget";
 import { cn } from "./utils";
 
 function Dialog({
@@ -49,11 +50,6 @@ const DialogOverlay = React.forwardRef<
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 type InteractOutsideHandler = NonNullable<React.ComponentProps<typeof DialogPrimitive.Content>["onInteractOutside"]>;
-
-/** 押されたのがメッセージ（トースト）かどうか。メッセージはダイアログの手前に出るが、ダイアログの中にはない。 */
-function isToastTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("[data-sonner-toaster]") !== null;
-}
 
 function DialogContent({
   className,
