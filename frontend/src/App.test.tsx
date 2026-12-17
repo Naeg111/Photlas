@@ -208,7 +208,7 @@ describe('App - Spec#28: App.tsx再構築', () => {
       global.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch
 
       renderApp()
-      // 最低表示時間(2秒)だけ進める。地図ロード完了(mapReady)は renderApp の中で立つが、
+      // 最低表示時間(2秒)だけ進める。地図ロード完了(mapReady)は、描画後の effect が onLoad を呼んだ時点で立つが、
       // ピン取得が未完了なのでゲートは解除されない。
       act(() => {
         vi.advanceTimersByTime(SPLASH_SCREEN_DURATION_MS)
@@ -248,17 +248,21 @@ describe('App - Spec#28: App.tsx再構築', () => {
       expect(screen.queryByTestId('splash-screen')).not.toBeInTheDocument()
     })
 
-    it('スプラッシュ表示中、初回ピン取得は1回だけ呼ばれる（地図の再描画で取得が繰り返されない）', async () => {
+    it('スプラッシュが解除されるまでに、初回ピン取得は1回だけ呼ばれる（地図の再描画で取得が繰り返されない）', async () => {
       const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: async () => [] }))
       global.fetch = fetchMock as unknown as typeof fetch
       const spotsFetchCount = () =>
         (fetchMock.mock.calls as unknown[][]).filter(([url]) => String(url).includes('/spots?')).length
 
       renderApp()
-      // waitFor を抜けるまでに、取得結果の反映（setSpots）とそれに続く再描画も進む
-      await waitFor(() => expect(spotsFetchCount()).toBeGreaterThan(0))
+      act(() => {
+        vi.advanceTimersByTime(SPLASH_SCREEN_DURATION_MS)
+      })
 
-      expect(screen.getByTestId('splash-screen')).toBeInTheDocument()
+      // 解除はピン取得の完了後なので、解除された時点で取得結果の反映（setSpots）と再描画も済んでいる
+      await waitFor(() => {
+        expect(screen.queryByTestId('splash-screen')).not.toBeInTheDocument()
+      })
       expect(spotsFetchCount()).toBe(1)
     })
   })
