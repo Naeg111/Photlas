@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { X } from 'lucide-react'
 import { Button } from './ui/button'
 import { LIGHTBOX } from '../utils/constants'
-import { isToastTarget } from '../utils/isToastTarget'
+import { isFrontLayerTarget } from '../utils/isFrontLayerTarget'
 import { clampLightboxPan, type Point } from '../utils/lightboxPan'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
@@ -273,9 +273,9 @@ export function PhotoLightbox({ open, onOpenChange, imageUrl }: PhotoLightboxPro
     if (!openRef.current) e.preventDefault()
   }
 
-  // Spec#161: 手前に出たメッセージ（トースト）を押しただけで「外側を押した」とみなされ、閉じてしまうのを防ぐ
+  // 手前に出たメッセージ（トースト。Spec#161）や縦向きの案内を押しただけで「外側を押した」とみなされ、閉じてしまうのを防ぐ
   const handleInteractOutside = (e: Event) => {
-    if (isToastTarget(e.target)) e.preventDefault()
+    if (isFrontLayerTarget(e.target)) e.preventDefault()
   }
 
   // 表示する画像URL: BlobURL → フォールバック(エラー時はimageUrl直接) → なし

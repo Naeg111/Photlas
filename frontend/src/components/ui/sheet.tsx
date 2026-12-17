@@ -4,7 +4,7 @@ import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
-import { isToastTarget } from "../../utils/isToastTarget";
+import { isFrontLayerTarget } from "../../utils/isFrontLayerTarget";
 import { cn } from "./utils";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -58,9 +58,9 @@ function SheetContent({
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
 }) {
-  // Spec#161: メッセージを押しただけで「外側を押した」とみなされ、閉じてしまうのを防ぐ
+  // 手前に出たメッセージ（Spec#161）や縦向きの案内を押しただけで「外側を押した」とみなされ、閉じてしまうのを防ぐ
   const handleInteractOutside: InteractOutsideHandler = (event) => {
-    if (isToastTarget(event.target)) event.preventDefault();
+    if (isFrontLayerTarget(event.target)) event.preventDefault();
     onInteractOutside?.(event);
   };
 

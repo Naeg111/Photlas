@@ -4,7 +4,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
-import { isToastTarget } from "../../utils/isToastTarget";
+import { isFrontLayerTarget } from "../../utils/isFrontLayerTarget";
 import { cn } from "./utils";
 
 function Dialog({
@@ -59,9 +59,9 @@ function DialogContent({
   overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { hideCloseButton?: boolean; overlayClassName?: string }) {
-  // Spec#161: メッセージを押しただけで「外側を押した」とみなされ、入力の途中で閉じてしまうのを防ぐ
+  // 手前に出たメッセージ（Spec#161）や縦向きの案内を押しただけで「外側を押した」とみなされ、入力の途中で閉じてしまうのを防ぐ
   const handleInteractOutside: InteractOutsideHandler = (event) => {
-    if (isToastTarget(event.target)) event.preventDefault();
+    if (isFrontLayerTarget(event.target)) event.preventDefault();
     onInteractOutside?.(event);
   };
 

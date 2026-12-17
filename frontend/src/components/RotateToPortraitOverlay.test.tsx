@@ -71,6 +71,18 @@ describe('RotateToPortraitOverlay', () => {
     expect(screen.queryByTestId('rotate-to-portrait-overlay')).not.toBeInTheDocument()
   })
 
+  it('アプリの要素（#root）の中ではなく、body の直下に描画する', () => {
+    // #root は position: fixed で、中の重なり順がその中に閉じ込められる。
+    // ダイアログは body の直下に出るため、#root の中にあるとダイアログの裏に隠れてしまう
+    mockMatchMedia(true)
+
+    const { container } = render(<RotateToPortraitOverlay />)
+
+    const overlay = screen.getByTestId('rotate-to-portrait-overlay')
+    expect(container).not.toContainElement(overlay)
+    expect(overlay.parentElement).toBe(document.body)
+  })
+
   it('判定条件は「横向き」かつ「高さ 600px 以下」である（タブレットを巻き込まない）', () => {
     // iPhone の横向き時の高さは最大 440px 程度、iPad mini は 744px のため 600px で分かれる
     expect(COMPACT_LANDSCAPE_QUERY).toBe('(orientation: landscape) and (max-height: 600px)')
