@@ -265,6 +265,7 @@
     "imageLoadFailed": "이미지를 불러오지 못했습니다. 다시 열어 주세요",
     "notSet": "설정 안 함",
     "imageAlt": "이미지",
+    "lightboxTitle": "사진 확대 보기",
     "fullSizeAlt": "원본 크기 사진",
     "zoomLevel": "확대: {{percent}}%"
   },

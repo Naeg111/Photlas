@@ -1226,7 +1226,6 @@ function MainApp() {
         onInitialSpotsLoaded={handleInitialSpotsLoaded}
         isSplashClosed={!isLoading}
       />
-      <Toaster />
     </>
   )
 }
@@ -1259,6 +1258,8 @@ function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
+      {/* お知らせの表示部品は全ページ共通でここに 1 つだけ置く。ページ側にも置くと、同じお知らせが二重に出る */}
+      <Toaster />
     </AuthProvider>
   )
 }

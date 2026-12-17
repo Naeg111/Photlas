@@ -10,7 +10,6 @@ import { notifyIfRateLimited } from '../utils/notifyIfRateLimited'
 import { Button } from '../components/ui/button'
 import { ArrowLeft, Check, X, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
-import { Toaster } from '../components/ui/sonner'
 import { REPORT_REASON_I18N_KEYS, ROLE_ADMIN } from '../utils/codeConstants'
 import { PhotoLightbox } from '../components/PhotoLightbox'
 
@@ -143,7 +142,6 @@ export default function AdminModerationPage() {
   if (!isAuthenticated || !isAdmin) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Toaster />
         <div className="text-center">
           <h1 className="text-2xl font-bold text-gray-900 mb-4">{t('admin.accessDenied')}</h1>
           <Button variant="outline" onClick={() => navigate('/')}>
@@ -157,7 +155,6 @@ export default function AdminModerationPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Toaster />
       {/* ヘッダー */}
       <header className="bg-white border-b sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">

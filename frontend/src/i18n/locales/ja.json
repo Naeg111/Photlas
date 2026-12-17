@@ -265,6 +265,7 @@
     "imageLoadFailed": "画像の読み込みに失敗しました。再度開き直してください",
     "notSet": "未設定",
     "imageAlt": "画像",
+    "lightboxTitle": "写真の拡大表示",
     "fullSizeAlt": "フルサイズ写真",
     "zoomLevel": "拡大: {{percent}}%"
   },
