@@ -26,11 +26,6 @@ vi.mock('sonner', () => ({
   },
 }))
 
-// Toasterコンポーネントのモック
-vi.mock('../components/ui/sonner', () => ({
-  Toaster: () => null,
-}))
-
 // Spec#89: PhotoLightboxのモック
 vi.mock('../components/PhotoLightbox', () => ({
   PhotoLightbox: ({ open, imageUrl }: { open: boolean; imageUrl: string }) =>
