@@ -262,7 +262,9 @@ export function PhotoLightbox({ open, onOpenChange, imageUrl }: PhotoLightboxPro
   }
 
   // 閉じた後も、消えるアニメーションが終わるまでライトボックスは残る。その間に押されてフォーカスが入ると、
-  // 後ろの写真詳細が「外にフォーカスが移った」と判断して閉じてしまうので、フォーカスを入れない
+  // 後ろの写真詳細が「外にフォーカスが移った」と判断して閉じてしまうので、フォーカスを入れない。
+  // 指でタップしたときも、フォーカスが移る前に mousedown が起きるので、これで防げる。
+  // pointer-events: none にすると、押した操作が後ろの写真詳細に届いてしまうので使わない
   const handleLightboxMouseDown = (e: React.MouseEvent) => {
     if (!openRef.current) e.preventDefault()
   }
@@ -290,7 +292,7 @@ export function PhotoLightbox({ open, onOpenChange, imageUrl }: PhotoLightboxPro
               onMouseDown={handleLightboxMouseDown}
               onClick={() => onOpenChange(false)}
             >
-              <DialogPrimitive.Title className="sr-only">{t('photo.fullSizeAlt')}</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="sr-only">{t('photo.lightboxTitle')}</DialogPrimitive.Title>
 
               {/* Spec#88: ローディング画面 */}
               {showLoading && isLoading && (

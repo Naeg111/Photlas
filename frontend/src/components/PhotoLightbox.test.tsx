@@ -240,7 +240,7 @@ describe('PhotoLightbox', () => {
 
       await user.click(screen.getByText('写真を開く'))
 
-      expect(screen.getByRole('dialog', { name: 'フルサイズ写真' })).toHaveFocus()
+      expect(screen.getByRole('dialog', { name: '写真の拡大表示' })).toHaveFocus()
     })
 
     it.each([

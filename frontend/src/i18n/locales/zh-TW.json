@@ -260,6 +260,7 @@
     "imageLoadFailed": "圖片載入失敗，請重新開啟",
     "notSet": "未設定",
     "imageAlt": "圖片",
+    "lightboxTitle": "照片放大顯示",
     "fullSizeAlt": "全尺寸照片",
     "zoomLevel": "縮放：{{percent}}%"
   },

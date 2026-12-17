@@ -35,7 +35,7 @@ function DetailWithLightbox() {
 async function openLightbox(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
   render(<DetailWithLightbox />)
   await user.click(screen.getByText('写真を開く'))
-  const lightbox = screen.getByRole('dialog', { name: 'フルサイズ写真' })
+  const lightbox = screen.getByRole('dialog', { name: '写真の拡大表示' })
   // 開くアニメーションが始まる前に閉じると、消えるアニメーションが一瞬で終わってしまうので、開き終わるまで待つ
   await waitFor(() => expect(lightbox).toHaveStyle({ opacity: '1' }))
   return lightbox
