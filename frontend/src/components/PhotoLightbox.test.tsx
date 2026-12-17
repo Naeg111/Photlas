@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { PhotoLightbox } from './PhotoLightbox'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import { toast } from 'sonner'
 import i18n from '../i18n'
 
@@ -63,6 +65,18 @@ function mockFetchManual() {
     })
   ))
   return requests
+}
+
+/** 写真とほかのボタンがある画面の上に、ライトボックスを開くテスト用の部品 */
+function PageWithLightbox() {
+  const [isOpen, setIsOpen] = useState(false)
+  return (
+    <>
+      <button onClick={() => setIsOpen(true)}>写真を開く</button>
+      <button>後ろのボタン</button>
+      <PhotoLightbox open={isOpen} onOpenChange={setIsOpen} imageUrl="https://example.com/photo.jpg" />
+    </>
+  )
 }
 
 describe('PhotoLightbox', () => {
@@ -216,6 +230,78 @@ describe('PhotoLightbox', () => {
       unmount()
 
       expect(requests.get(defaultProps.imageUrl)!.signal.aborted).toBe(true)
+    })
+  })
+
+  describe('キーボード操作', () => {
+    it('開くと、ライトボックス全体にフォーカスが移る', async () => {
+      const user = userEvent.setup()
+      render(<PageWithLightbox />)
+
+      await user.click(screen.getByText('写真を開く'))
+
+      expect(screen.getByRole('dialog', { name: 'フルサイズ写真' })).toHaveFocus()
+    })
+
+    it.each([
+      { name: 'Tab', shift: false },
+      { name: 'Shift+Tab', shift: true },
+    ])('開いた直後から $name を押し続けても、後ろの要素に移らない', async ({ shift }) => {
+      const user = userEvent.setup()
+      render(<PageWithLightbox />)
+      await user.click(screen.getByText('写真を開く'))
+      const lightbox = screen.getByRole('dialog')
+
+      for (let i = 0; i < 4; i++) {
+        await user.tab({ shift })
+        expect(lightbox).toContainElement(document.activeElement as HTMLElement)
+      }
+    })
+
+    it('閉じると、開く前にフォーカスがあった要素に戻る', async () => {
+      const user = userEvent.setup()
+      render(<PageWithLightbox />)
+      const opener = screen.getByText('写真を開く')
+      await user.click(opener)
+      expect(opener).not.toHaveFocus()
+
+      await user.keyboard('{Escape}')
+
+      await waitFor(() => expect(opener).toHaveFocus())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('ほかのダイアログの上で開いているとき、Escape キーはライトボックスだけを閉じる', async () => {
+      const user = userEvent.setup()
+      const onDialogOpenChange = vi.fn()
+      const onLightboxOpenChange = vi.fn()
+      const renderPage = (isLightboxOpen: boolean) => (
+        <>
+          <Dialog open onOpenChange={onDialogOpenChange} modal={false}>
+            {/* PhotoDetailDialog と同じく、ライトボックスへフォーカスが移っただけでは閉じない */}
+            <DialogContent onFocusOutside={(e) => e.preventDefault()}>
+              <DialogTitle>写真詳細</DialogTitle>
+              <DialogDescription>説明</DialogDescription>
+            </DialogContent>
+          </Dialog>
+          <PhotoLightbox {...defaultProps} open={isLightboxOpen} onOpenChange={onLightboxOpenChange} />
+        </>
+      )
+      // 実際の画面と同じく、写真詳細を開いた後にライトボックスを開く
+      const { rerender } = render(renderPage(false))
+      rerender(renderPage(true))
+
+      await user.keyboard('{Escape}')
+
+      expect(onLightboxOpenChange).toHaveBeenCalledTimes(1)
+      expect(onLightboxOpenChange).toHaveBeenCalledWith(false)
+      expect(onDialogOpenChange).not.toHaveBeenCalled()
+    })
+
+    it('閉じるボタンに、読み上げソフト向けの名前がある', () => {
+      render(<PhotoLightbox {...defaultProps} />)
+
+      expect(screen.getByRole('button', { name: '閉じる' })).toBeInTheDocument()
     })
   })
 
