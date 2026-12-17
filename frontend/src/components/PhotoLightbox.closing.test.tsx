@@ -75,6 +75,18 @@ describe('PhotoLightbox を閉じるアニメーションの途中', () => {
     expect(onDetailOpenChange).not.toHaveBeenCalled()
     expect(screen.getByText('写真を開く')).toHaveFocus()
   })
+
+  it('写真詳細は、開いている間だけ読み上げソフトの対象から外れ、消え終わると対象に戻る', async () => {
+    const user = userEvent.setup()
+    const lightbox = await openLightbox(user)
+    expect(screen.queryByRole('dialog', { name: '写真詳細' })).not.toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(lightbox).not.toBeInTheDocument())
+    expect(screen.getByRole('dialog', { name: '写真詳細' })).toBeInTheDocument()
+  })
+
   it('開き直しても、Tab キーで後ろに移らず、閉じると元の要素に戻る', async () => {
     const user = userEvent.setup()
     const lightbox = await openLightbox(user)
