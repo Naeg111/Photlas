@@ -2,6 +2,8 @@ package com.photlas.backend.service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -88,6 +90,31 @@ class DataExportTemplateServiceTest {
         String fallback = dataExportTemplateService.renderReadme("fr", "naegi", EXPORTED_AT_UTC);
         String englishReadme = dataExportTemplateService.renderReadme("en", "naegi", EXPORTED_AT_UTC);
         assertThat(fallback).isEqualTo(englishReadme);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ja", "en", "ko", "zh-CN", "zh-TW", "th"})
+    @DisplayName("Spec#161 - README.md に、撮影日時のオフセットの意味と出どころのコードの説明がある")
+    void readmeExplainsShotAtOffset(String language) {
+        String readme = dataExportTemplateService.renderReadme(language, "naegi", EXPORTED_AT_UTC);
+
+        assertThat(readme)
+                .contains("`shotAt`")
+                .contains("`shotAtOffsetMinutes`")
+                .contains("`shotAtOffsetSource`")
+                .contains("`540`")
+                .contains("`1601`")
+                .contains("`1602`");
+    }
+
+    @Test
+    @DisplayName("Spec#161 - 繁体字の README.md は、簡体字ではなく繁体字で書かれている")
+    void traditionalChineseReadmeIsNotSimplified() {
+        String readme = dataExportTemplateService.renderReadme("zh-TW", "naegi", EXPORTED_AT_UTC);
+
+        assertThat(readme).contains("匯出").contains("檔案").contains("拍攝");
+        // 簡体字にしかない字が残っていないこと
+        assertThat(readme).doesNotContainPattern("[导压缩关据将为这个时间显区实应项说详个户权规还]");
     }
 
     @Test

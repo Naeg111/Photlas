@@ -48,18 +48,33 @@ const DialogOverlay = React.forwardRef<
 });
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+type InteractOutsideHandler = NonNullable<React.ComponentProps<typeof DialogPrimitive.Content>["onInteractOutside"]>;
+
+/** 押されたのがメッセージ（トースト）かどうか。メッセージはダイアログの手前に出るが、ダイアログの中にはない。 */
+function isToastTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("[data-sonner-toaster]") !== null;
+}
+
 function DialogContent({
   className,
   children,
+  onInteractOutside,
   hideCloseButton = false,
   overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { hideCloseButton?: boolean; overlayClassName?: string }) {
+  // Spec#161: メッセージを押しただけで「外側を押した」とみなされ、入力の途中で閉じてしまうのを防ぐ
+  const handleInteractOutside: InteractOutsideHandler = (event) => {
+    if (isToastTarget(event.target)) event.preventDefault();
+    onInteractOutside?.(event);
+  };
+
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        onInteractOutside={handleInteractOutside}
         className={cn(
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-[552px]",
           className,

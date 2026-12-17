@@ -47,4 +47,11 @@ describe('PrivacyContentZhTW - 基本構造', () => {
     // 繁体字特有の語彙: 資訊（情報）/伺服器（サーバー）/網際網路 などのいずれか
     expect(text).toMatch(/資訊|伺服器|網際網路|資料|繁體/)
   })
+
+  it('Spec#161: EXIF の項目に撮影日時の UTC オフセットがあり、最終改定日が更新されている', () => {
+    const { container } = render(<PrivacyContentZhTW />)
+    const offsetItem = [...container.querySelectorAll('li')].find((li) => li.textContent?.includes('拍攝日期時間的 UTC 時差'))
+    expect(offsetItem).toHaveTextContent('+09:00')
+    expect(container.textContent).toContain('最近修訂日: 2026年12月17日')
+  })
 })

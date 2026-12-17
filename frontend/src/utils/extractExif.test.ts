@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { extractExif, ExifData } from './extractExif'
+import { extractExif, type ExifData } from './extractExif'
 
 /**
  * EXIF情報自動抽出ユーティリティのテスト
@@ -17,6 +17,16 @@ import exifr from 'exifr'
 
 const mockParse = vi.mocked(exifr.parse)
 
+const TAKEN_AT_RAW = '2024:12:25 15:30:00'
+
+/** 撮影日時のある写真として exifr の結果を返させ、読み取った EXIF を取り出す */
+async function extractAccepted(raw: object, file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })): Promise<ExifData> {
+  mockParse.mockResolvedValue({ DateTimeOriginal: TAKEN_AT_RAW, ...raw })
+  const result = await extractExif(file)
+  if (result.status !== 'accepted') throw new Error(`弾かれた: ${result.reason}`)
+  return result.exif
+}
+
 describe('extractExif', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -24,195 +34,120 @@ describe('extractExif', () => {
 
   describe('EXIF情報の抽出', () => {
     it('should extract all EXIF fields from a JPEG file', async () => {
-      const takenDate = new Date('2024-12-25T15:30:00Z')
-      const mockExifData = {
-        DateTimeOriginal: takenDate,
+      const exif = await extractAccepted({
+        OffsetTimeOriginal: '+09:00',
         latitude: 35.6762,
         longitude: 139.6503,
         Make: 'Canon',
         Model: 'Canon EOS R5',
         LensModel: 'RF24-70mm F2.8 L IS USM',
-        FocalLengthIn35mmFilm: 50,
+        FocalLengthIn35mmFormat: 50,
         FNumber: 2.8,
         ISO: 400,
         ExposureTime: 0.001,
         ImageWidth: 8192,
         ImageHeight: 5464,
-      }
-      mockParse.mockResolvedValue(mockExifData)
+      })
 
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result).not.toBeNull()
-      // ローカル時刻で保存される（UTCに変換しない）
-      expect(result!.takenAt).not.toContain('Z')
-      expect(result!.takenAt).toContain('2024-12-2') // 年月日がローカル時刻で含まれる
-      expect(result!.latitude).toBe(35.6762)
-      expect(result!.longitude).toBe(139.6503)
-      expect(result!.cameraBody).toBe('Canon EOS R5')
-      expect(result!.cameraLens).toBe('RF24-70mm F2.8 L IS USM')
-      expect(result!.focalLength35mm).toBe(50)
-      expect(result!.fValue).toBe('f/2.8')
-      expect(result!.iso).toBe(400)
-      expect(result!.shutterSpeed).toBe('1/1000')
-      expect(result!.imageWidth).toBe(8192)
-      expect(result!.imageHeight).toBe(5464)
-    })
-
-    it('should return null when EXIF data is not available (e.g., PNG screenshot)', async () => {
-      mockParse.mockResolvedValue(null)
-
-      const file = new File(['test'], 'screenshot.png', { type: 'image/png' })
-      const result = await extractExif(file)
-
-      expect(result).toBeNull()
-    })
-
-    it('should handle EXIF parse error gracefully', async () => {
-      mockParse.mockRejectedValue(new Error('Parse error'))
-
-      const file = new File(['test'], 'corrupted.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result).toBeNull()
+      expect(exif).toEqual({
+        takenAt: '2024-12-25T15:30:00',
+        takenAtOffsetMinutes: 540,
+        latitude: 35.6762,
+        longitude: 139.6503,
+        cameraBody: 'Canon EOS R5',
+        isSmartphone: false,
+        cameraLens: 'RF24-70mm F2.8 L IS USM',
+        focalLength35mm: 50,
+        fValue: 'f/2.8',
+        iso: 400,
+        shutterSpeed: '1/1000',
+        exposureTimeSeconds: 0.001,
+        imageWidth: 8192,
+        imageHeight: 5464,
+      })
     })
 
     it('should return partial EXIF data when some fields are missing', async () => {
-      const mockExifData = {
-        Make: 'Sony',
-        Model: 'ILCE-7M4',
-        FNumber: 4.0,
-        ISO: 800,
-      }
-      mockParse.mockResolvedValue(mockExifData)
+      const exif = await extractAccepted({ Make: 'Sony', Model: 'ILCE-7M4', FNumber: 4.0, ISO: 800 })
 
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
+      expect(exif.cameraBody).toBe('Sony ILCE-7M4')
+      expect(exif.fValue).toBe('f/4')
+      expect(exif.iso).toBe(800)
+      expect(exif.latitude).toBeUndefined()
+      expect(exif.longitude).toBeUndefined()
+      expect(exif.takenAtOffsetMinutes).toBeUndefined()
+      expect(exif.shutterSpeed).toBeUndefined()
+    })
 
-      expect(result).not.toBeNull()
-      expect(result!.cameraBody).toBe('Sony ILCE-7M4')
-      expect(result!.fValue).toBe('f/4')
-      expect(result!.iso).toBe(800)
-      expect(result!.latitude).toBeUndefined()
-      expect(result!.longitude).toBeUndefined()
-      expect(result!.takenAt).toBeUndefined()
-      expect(result!.shutterSpeed).toBeUndefined()
+    it('Spec#161 - 焦点距離の 0 は「不明」を表すため、読み取らない', async () => {
+      expect((await extractAccepted({ FocalLengthIn35mmFormat: 0 })).focalLength35mm).toBeUndefined()
+    })
+  })
+
+  describe('Spec#161: 投稿に使えない写真', () => {
+    const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
+
+    it('EXIF がない写真は no_taken_at で弾く', async () => {
+      mockParse.mockResolvedValue(undefined)
+
+      expect(await extractExif(file)).toEqual({ status: 'rejected', reason: 'no_taken_at' })
+    })
+
+    it('読み取りが例外になった写真は broken_file で弾く', async () => {
+      mockParse.mockRejectedValue(new Error('Unknown file format'))
+
+      expect(await extractExif(file)).toEqual({ status: 'rejected', reason: 'broken_file' })
+    })
+
+    it('EXIF の一部が壊れていても、撮影日時を読めれば使える', async () => {
+      expect((await extractAccepted({ errors: [new Error('broken')] })).takenAt).toBe('2024-12-25T15:30:00')
+    })
+
+    it('EXIF の一部が壊れていて、撮影日時が日時として読めない写真は no_taken_at で弾く', async () => {
+      mockParse.mockResolvedValue({ DateTimeOriginal: '0000:00:00 00:00:00', errors: [new Error('broken')] })
+
+      expect(await extractExif(file)).toEqual({ status: 'rejected', reason: 'no_taken_at' })
     })
   })
 
   describe('カメラ機種名の組み立て', () => {
-    it('should use Model only when Model already contains Make', async () => {
-      mockParse.mockResolvedValue({
-        Make: 'Canon',
-        Model: 'Canon EOS R5',
-      })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.cameraBody).toBe('Canon EOS R5')
-    })
-
-    it('should combine Make and Model when Model does not contain Make', async () => {
-      mockParse.mockResolvedValue({
-        Make: 'Sony',
-        Model: 'ILCE-7M4',
-      })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.cameraBody).toBe('Sony ILCE-7M4')
-    })
-
-    it('should return Model only when Make is not available', async () => {
-      mockParse.mockResolvedValue({
-        Model: 'iPhone 15 Pro',
-      })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.cameraBody).toBe('iPhone 15 Pro')
+    it.each([
+      ['Model に Make が含まれていれば Model だけ', { Make: 'Canon', Model: 'Canon EOS R5' }, 'Canon EOS R5'],
+      ['含まれていなければ Make と Model', { Make: 'Sony', Model: 'ILCE-7M4' }, 'Sony ILCE-7M4'],
+      ['Make がなければ Model だけ', { Model: 'iPhone 15 Pro' }, 'iPhone 15 Pro'],
+    ])('%s', async (_name, raw, expected) => {
+      expect((await extractAccepted(raw)).cameraBody).toBe(expected)
     })
   })
 
   describe('シャッタースピードの変換', () => {
-    it('should convert ExposureTime to fraction format for fast speeds', async () => {
-      mockParse.mockResolvedValue({ ExposureTime: 0.001 })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.shutterSpeed).toBe('1/1000')
-    })
-
-    it('should convert ExposureTime to fraction format for moderate speeds', async () => {
-      mockParse.mockResolvedValue({ ExposureTime: 1 / 250 })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.shutterSpeed).toBe('1/250')
-    })
-
-    it('should show seconds for long exposures', async () => {
-      mockParse.mockResolvedValue({ ExposureTime: 2 })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.shutterSpeed).toBe('2"')
-    })
-
-    it('should handle 1 second exposure', async () => {
-      mockParse.mockResolvedValue({ ExposureTime: 1 })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.shutterSpeed).toBe('1"')
+    it.each([
+      [0.001, '1/1000'],
+      [1 / 250, '1/250'],
+      [2, '2"'],
+      [1, '1"'],
+    ])('%s 秒を %s にする', async (exposureTime, expected) => {
+      expect((await extractAccepted({ ExposureTime: exposureTime })).shutterSpeed).toBe(expected)
     })
   })
 
   describe('F値の変換', () => {
-    it('should format FNumber with f/ prefix', async () => {
-      mockParse.mockResolvedValue({ FNumber: 2.8 })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.fValue).toBe('f/2.8')
-    })
-
-    it('should format integer FNumber without decimal', async () => {
-      mockParse.mockResolvedValue({ FNumber: 4 })
-
-      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' })
-      const result = await extractExif(file)
-
-      expect(result!.fValue).toBe('f/4')
+    it.each([
+      [2.8, 'f/2.8'],
+      [4, 'f/4'],
+    ])('%s を %s にする', async (fNumber, expected) => {
+      expect((await extractAccepted({ FNumber: fNumber })).fValue).toBe(expected)
     })
   })
 
   describe('HEIC対応', () => {
     it('should extract EXIF from HEIC files', async () => {
-      const mockExifData = {
-        Make: 'Apple',
-        Model: 'iPhone 15 Pro',
-        FNumber: 1.78,
-        ISO: 50,
-        ExposureTime: 1 / 500,
-      }
-      mockParse.mockResolvedValue(mockExifData)
-
       const file = new File(['test'], 'photo.heic', { type: 'image/heic' })
-      const result = await extractExif(file)
 
-      expect(result).not.toBeNull()
-      expect(result!.cameraBody).toBe('Apple iPhone 15 Pro')
-      expect(result!.iso).toBe(50)
+      const exif = await extractAccepted({ Make: 'Apple', Model: 'iPhone 15 Pro', FNumber: 1.78, ISO: 50 }, file)
+
+      expect(exif.cameraBody).toBe('Apple iPhone 15 Pro')
+      expect(exif.iso).toBe(50)
     })
   })
 })

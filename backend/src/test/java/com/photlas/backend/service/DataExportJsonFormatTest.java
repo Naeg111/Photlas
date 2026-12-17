@@ -66,10 +66,38 @@ class DataExportJsonFormatTest {
         assertThat(json.get("shotAt").isNull()).isTrue();
     }
 
+    @Test
+    @DisplayName("Spec#161 - オフセットと出どころを数値で出力し、shotAt には影響しない")
+    void shotAtOffsetIsWrittenAsNumber() throws Exception {
+        PhotoInfo photo = photoInfo(LocalDateTime.of(2026, 11, 11, 14, 30, 0), 540, 1601, null);
+
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(photo));
+
+        assertThat(json.get("shotAt").asText()).isEqualTo("2026-11-11T14:30:00");
+        assertThat(json.get("shotAtOffsetMinutes").intValue()).isEqualTo(540);
+        assertThat(json.get("shotAtOffsetSource").intValue()).isEqualTo(1601);
+    }
+
+    @Test
+    @DisplayName("Spec#161 - オフセットが分からない写真は、項目を省かず null を出力する")
+    void unknownShotAtOffsetIsWrittenAsNull() throws Exception {
+        PhotoInfo photo = photoInfo(LocalDateTime.of(2026, 11, 11, 14, 30, 0), null);
+
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(photo));
+
+        assertThat(json.get("shotAtOffsetMinutes").isNull()).isTrue();
+        assertThat(json.get("shotAtOffsetSource").isNull()).isTrue();
+    }
+
     private static PhotoInfo photoInfo(LocalDateTime shotAt, Instant createdAt) {
+        return photoInfo(shotAt, null, null, createdAt);
+    }
+
+    private static PhotoInfo photoInfo(
+            LocalDateTime shotAt, Integer offsetMinutes, Integer offsetSource, Instant createdAt) {
         return new PhotoInfo(
                 1L, "1.jpg", "uploads/1/a.jpg", 1001, "東京タワー",
-                shotAt,
+                shotAt, offsetMinutes, offsetSource,
                 null, null, null, null, null,
                 List.of(),
                 null, null, null, null, null, null, null, null,

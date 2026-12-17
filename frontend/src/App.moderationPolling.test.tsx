@@ -126,6 +126,9 @@ vi.mock('./components/PhotoContributionDialog', () => ({
           file: new File(['x'], 'photo.jpg', { type: 'image/jpeg' }),
           categories: ['風景'],
           position: { lat: 35.6585, lng: 139.7454 },
+          takenAt: '2025-11-11T14:30:00',
+          takenAtOffsetMinutes: 540,
+          takenAtOffsetSource: 1601,
           deviceType: 1,
         }).catch(() => {})
       }}
@@ -235,6 +238,18 @@ describe('App - Spec#54: 投稿後の審査状態のお知らせ', () => {
     cleanup()
     vi.useRealTimers()
     document.body.innerHTML = ''
+  })
+
+  it('Spec#161 - 写真から読み取った撮影日時・オフセット・出どころを、そのまま投稿 API に渡す', async () => {
+    await renderAndSubmitPhoto()
+
+    expect(createPhoto).toHaveBeenCalledWith(
+      expect.objectContaining({
+        takenAt: '2025-11-11T14:30:00',
+        takenAtOffsetMinutes: 540,
+        takenAtOffsetSource: 1601,
+      })
+    )
   })
 
   it('photo.photo_id を使って /photos/{id}/status を確かめ、公開されたらお知らせを出す', async () => {

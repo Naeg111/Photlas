@@ -329,7 +329,7 @@ export function FilterPanel({ open, onOpenChange, onApply }: Readonly<FilterPane
             </div>
           </div>
 
-          {/* Spec#135: キーワードフィルタ (カテゴリと投稿時期の間に配置) */}
+          {/* Spec#135: キーワードフィルタ (カテゴリと撮影時期の間に配置) */}
           <div>
             <p className="text-sm font-medium mb-2 text-muted-foreground">
               {t('filter.keywords', { defaultValue: '詳細カテゴリー' })}
@@ -347,7 +347,7 @@ export function FilterPanel({ open, onOpenChange, onApply }: Readonly<FilterPane
             />
           </div>
 
-          {/* Spec#63: 投稿時期（通常フィルターに移動） */}
+          {/* Spec#63: 撮影からの期間（Spec#161 で「投稿時期」から「撮影時期」に改名。もともと撮影日時で絞っているため） */}
           <div>
             <p className="text-sm font-medium mb-2 text-muted-foreground">{t('filter.postDate')}</p>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
@@ -363,7 +363,7 @@ export function FilterPanel({ open, onOpenChange, onApply }: Readonly<FilterPane
             </div>
           </div>
 
-          {/* 撮影時期 */}
+          {/* 撮影月（Spec#161 で「撮影時期」から改名） */}
           <div>
             <p className="text-sm font-medium mb-2 text-muted-foreground">{t('filter.shootingPeriod')}</p>
             <div className="grid grid-cols-3 md:grid-cols-6 gap-2">

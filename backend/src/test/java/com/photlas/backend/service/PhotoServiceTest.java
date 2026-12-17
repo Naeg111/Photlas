@@ -41,6 +41,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -143,7 +144,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_NoExistingSpot_CreatesNewSpot() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test001.jpg");
-        request.setTakenAt("2025-08-15T18:30:00Z");
+        request.setTakenAt("2025-08-15T18:30:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -173,7 +174,7 @@ public class PhotoServiceTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test002.jpg");
-        request.setTakenAt("2025-08-16T19:00:00Z");
+        request.setTakenAt("2025-08-16T19:00:00");
         request.setLatitude(new BigDecimal("35.658581"));  // 既存スポットから約9m
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -202,7 +203,7 @@ public class PhotoServiceTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test003.jpg");
-        request.setTakenAt("2025-08-17T20:00:00Z");
+        request.setTakenAt("2025-08-17T20:00:00");
         request.setLatitude(new BigDecimal("35.660581"));  // 約222m離れた位置
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -236,7 +237,7 @@ public class PhotoServiceTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test004.jpg");
-        request.setTakenAt("2025-08-18T21:00:00Z");
+        request.setTakenAt("2025-08-18T21:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -253,7 +254,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_SingleCategory_SavesCorrectly() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test005.jpg");
-        request.setTakenAt("2025-08-19T22:00:00Z");
+        request.setTakenAt("2025-08-19T22:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -273,7 +274,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_MultipleCategories_SavesCorrectly() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test006.jpg");
-        request.setTakenAt("2025-08-20T23:00:00Z");
+        request.setTakenAt("2025-08-20T23:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景", "都市・街並み"));
@@ -295,7 +296,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_NonExistentCategory_ThrowsException() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test007.jpg");
-        request.setTakenAt("2025-08-21T10:00:00Z");
+        request.setTakenAt("2025-08-21T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("存在しないカテゴリ"));
@@ -310,7 +311,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_WithWeather_SavesProvidedWeather() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test008.jpg");
-        request.setTakenAt("2025-08-22T12:00:00Z");
+        request.setTakenAt("2025-08-22T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -327,7 +328,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_WithoutWeather_SavesNull() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test009.jpg");
-        request.setTakenAt("2020-01-01T00:00:00Z");
+        request.setTakenAt("2020-01-01T00:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -343,7 +344,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_AllOperations_ExecutedInSingleTransaction() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test010.jpg");
-        request.setTakenAt("2025-08-23T14:00:00Z");
+        request.setTakenAt("2025-08-23T14:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景", "都市・街並み"));
@@ -367,7 +368,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_CategoryError_ThrowsException() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/test011.jpg");
-        request.setTakenAt("2025-08-24T15:00:00Z");
+        request.setTakenAt("2025-08-24T15:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("存在しないカテゴリ"));
@@ -385,7 +386,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_EmptyCategories_SucceedsWithoutCategory() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/nocat001.jpg");
-        request.setTakenAt("2026-01-20T10:00:00Z");
+        request.setTakenAt("2026-01-20T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of()); // 空リスト
@@ -402,7 +403,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_NullCategories_SucceedsWithoutCategory() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/nullcat001.jpg");
-        request.setTakenAt("2026-01-21T10:00:00Z");
+        request.setTakenAt("2026-01-21T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(null); // null
@@ -421,7 +422,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_MorningShot_SetsTimeOfDayToMorning() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/morning001.jpg");
-        request.setTakenAt("2026-02-17T07:30:00Z");
+        request.setTakenAt("2026-02-17T07:30:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -438,7 +439,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_DaytimeShot_SetsTimeOfDayToDay() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/day001.jpg");
-        request.setTakenAt("2026-02-17T12:00:00Z");
+        request.setTakenAt("2026-02-17T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -455,7 +456,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_EveningShot_SetsTimeOfDayToEvening() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/evening001.jpg");
-        request.setTakenAt("2026-02-17T17:00:00Z");
+        request.setTakenAt("2026-02-17T17:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -472,7 +473,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_NightShot_SetsTimeOfDayToNight() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/night001.jpg");
-        request.setTakenAt("2026-02-17T22:00:00Z");
+        request.setTakenAt("2026-02-17T22:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -489,7 +490,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_EarlyMorningShot_SetsTimeOfDayToNight() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/latenight001.jpg");
-        request.setTakenAt("2026-02-17T03:00:00Z");
+        request.setTakenAt("2026-02-17T03:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -506,7 +507,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_BoundaryMorningStart_SetsTimeOfDayToMorning() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/morning5am.jpg");
-        request.setTakenAt("2026-02-17T05:00:00Z");
+        request.setTakenAt("2026-02-17T05:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -522,7 +523,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_BoundaryNightEnd_SetsTimeOfDayToNight() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/night459.jpg");
-        request.setTakenAt("2026-02-17T04:59:00Z");
+        request.setTakenAt("2026-02-17T04:59:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -540,7 +541,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_WithExifData_SavesAllExifFields() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/exif001.jpg");
-        request.setTakenAt("2026-01-15T17:30:00Z");
+        request.setTakenAt("2026-01-15T17:30:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -582,7 +583,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_WithoutExifData_SavesSuccessfully() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/noexif001.jpg");
-        request.setTakenAt("2026-01-16T10:00:00Z");
+        request.setTakenAt("2026-01-16T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -710,7 +711,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_WithCropData_SavesCropFields() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/crop001.jpg");
-        request.setTakenAt("2026-02-08T10:00:00Z");
+        request.setTakenAt("2026-02-08T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCropCenterX(0.3);
@@ -733,7 +734,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_WithoutCropData_SavesNullCropFields() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/nocrop001.jpg");
-        request.setTakenAt("2026-02-08T11:00:00Z");
+        request.setTakenAt("2026-02-08T11:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         // cropフィールド未設定
@@ -926,7 +927,7 @@ public class PhotoServiceTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/suspended001.jpg");
-        request.setTakenAt("2026-01-15T10:00:00Z");
+        request.setTakenAt("2026-01-15T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
 
@@ -947,7 +948,7 @@ public class PhotoServiceTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/tempsuspend001.jpg");
-        request.setTakenAt("2026-01-15T10:00:00Z");
+        request.setTakenAt("2026-01-15T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
 
@@ -968,7 +969,7 @@ public class PhotoServiceTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("photos/expired001.jpg");
-        request.setTakenAt("2026-01-15T10:00:00Z");
+        request.setTakenAt("2026-01-15T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
 
@@ -1187,7 +1188,7 @@ public class PhotoServiceTest {
     void testCreatePhoto_UpdatesOriginalTagToRegisteredBeforeDbSave() {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("uploads/" + testUser.getId() + "/spec100-test.jpg");
-        request.setTakenAt("2026-01-01T12:00:00Z");
+        request.setTakenAt("2026-01-01T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -1215,7 +1216,7 @@ public class PhotoServiceTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("uploads/" + testUser.getId() + "/spec100-fail.jpg");
-        request.setTakenAt("2026-01-01T12:00:00Z");
+        request.setTakenAt("2026-01-01T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -1248,7 +1249,7 @@ public class PhotoServiceTest {
 
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey("uploads/" + testUser.getId() + "/spec100-thumb-fail.jpg");
-        request.setTakenAt("2026-01-01T12:00:00Z");
+        request.setTakenAt("2026-01-01T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         request.setCategories(List.of("風景"));
@@ -1270,7 +1271,7 @@ public class PhotoServiceTest {
     private CreatePhotoRequest baseRequest(String s3Key) {
         CreatePhotoRequest request = new CreatePhotoRequest();
         request.setS3ObjectKey(s3Key);
-        request.setTakenAt("2026-01-01T12:00:00Z");
+        request.setTakenAt("2026-01-01T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
         return request;
@@ -1627,6 +1628,38 @@ public class PhotoServiceTest {
         }
         assertThat(confByTag.get(t1.getId())).isEqualTo(90.0);
         assertThat(confByTag.get(t2.getId())).isNull();
+    }
+
+    // ===== Spec#161: 撮影日時の UTC オフセット =====
+
+    @Test
+    @DisplayName("Spec#161 - 投稿: 撮影日時を変えずに、オフセットと出どころを写真に保存する")
+    void testCreatePhoto_WithTakenAtOffset_Saved() {
+        CreatePhotoRequest request = baseRequest("uploads/" + testUser.getId() + "/offset.jpg");
+        request.setCategories(List.of("風景"));
+        request.setTakenAt("2025-11-11T14:30:00");
+        request.setTakenAtOffsetMinutes(540);
+        request.setTakenAtOffsetSource(CodeConstants.SHOT_AT_OFFSET_SOURCE_EXIF);
+
+        PhotoResponse response = photoService.createPhoto(request, testUser.getEmail());
+
+        Photo saved = photoRepository.findById(response.getPhoto().getPhotoId()).orElseThrow();
+        assertThat(saved.getShotAt()).isEqualTo(LocalDateTime.of(2025, 11, 11, 14, 30, 0));
+        assertThat(saved.getShotAtOffsetMinutes()).isEqualTo(540);
+        assertThat(saved.getShotAtOffsetSource()).isEqualTo(CodeConstants.SHOT_AT_OFFSET_SOURCE_EXIF);
+    }
+
+    @Test
+    @DisplayName("Spec#161 - 投稿: 撮影日時を読めない場合は、スポットを作らずに断る")
+    void testCreatePhoto_MalformedTakenAt_DoesNotCreateSpot() {
+        CreatePhotoRequest request = baseRequest("uploads/" + testUser.getId() + "/malformed.jpg");
+        request.setCategories(List.of("風景"));
+        request.setTakenAt("2025-11-11T14:30:00Z");
+        long spotsBefore = spotRepository.count();
+
+        assertThatThrownBy(() -> photoService.createPhoto(request, testUser.getEmail()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(spotRepository.count()).isEqualTo(spotsBefore);
     }
 
     // ===== Spec#146: 撮影場所が EXIF GPS 由来かどうかの記録 =====

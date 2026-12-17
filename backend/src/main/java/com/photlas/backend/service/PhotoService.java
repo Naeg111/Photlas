@@ -45,6 +45,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import com.photlas.backend.entity.CodeConstants;
+import com.photlas.backend.util.TakenAtFormat;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -138,6 +139,10 @@ public class PhotoService {
             throw new IllegalArgumentException("S3上にファイルが存在しません: " + request.getS3ObjectKey());
         }
 
+        // Spec#161: 形式と範囲は @ValidTakenAt で確認済み。スポットを作る前に読み、読めなければ何も作らずに断る
+        LocalDateTime takenAt = TakenAtFormat.parse(request.getTakenAt())
+                .orElseThrow(() -> new IllegalArgumentException("撮影日時の形式が不正です"));
+
         // 1. スポットの集約と作成
         Spot spot = findOrCreateSpot(request, user);
 
@@ -147,7 +152,6 @@ public class PhotoService {
                 : new ArrayList<>();
 
         // 3. 天気情報の設定（ユーザー入力があればそのまま使用、なければnull）
-        LocalDateTime takenAt = LocalDateTime.parse(request.getTakenAt(), DateTimeFormatter.ISO_DATE_TIME);
         Integer weather = request.getWeather();
 
         // Spec#100: DB 保存の前に元画像のタグを registered に更新する。
@@ -165,6 +169,8 @@ public class PhotoService {
         photo.setS3ObjectKey(request.getS3ObjectKey());
         photo.setPlaceName(request.getPlaceName());
         photo.setShotAt(takenAt);
+        photo.setShotAtOffsetMinutes(request.getTakenAtOffsetMinutes());
+        photo.setShotAtOffsetSource(request.getTakenAtOffsetSource());
         photo.setWeather(weather);
         photo.setTimeOfDay(calculateTimeOfDay(takenAt));
         photo.setCategories(categories);

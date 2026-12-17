@@ -51,6 +51,7 @@ export function PrivacyContentJa() {
         <h3 className="text-sm font-semibold text-gray-800 mt-3 mb-1">（4）写真メタデータ（EXIF情報）</h3>
         <ul className="list-disc list-inside space-y-1 text-sm text-gray-700">
           <li>撮影日時</li>
+          <li>撮影日時の UTC オフセット（例: +09:00）</li>
           <li>GPS座標（緯度・経度）</li>
           <li>カメラ本体名</li>
           <li>レンズ名</li>
@@ -428,7 +429,7 @@ export function PrivacyContentJa() {
       <section className="pt-6 border-t">
         <p className="text-sm text-gray-500">
           制定日：2026年2月16日<br />
-          最終改定日：2026年5月1日（国際対応版へ更新：最低利用年齢設定、データ保持期間開示強化、データポータビリティ運用方針明示、Do Not Sell 宣言、国際ユーザー向け注記追加）
+          最終改定日：2026年12月17日（写真メタデータに、撮影日時の UTC オフセットを追加）
         </p>
       </section>
     </div>

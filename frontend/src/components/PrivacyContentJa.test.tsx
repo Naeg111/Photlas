@@ -119,10 +119,10 @@ describe('PrivacyContentJa - Spec#105 国際対応版への格上げ', () => {
     expect(text).toContain('居住する国の法律')
   })
 
-  // 改定日: 国際対応版への更新が反映されている
-  it('最終改定日に「国際対応版へ更新」と記載されている', () => {
+  it('Spec#161: EXIF の項目に撮影日時の UTC オフセットがあり、最終改定日が更新されている', () => {
     const { container } = render(<PrivacyContentJa />)
-    const text = container.textContent ?? ''
-    expect(text).toContain('国際対応版へ更新')
+    const offsetItem = [...container.querySelectorAll('li')].find((li) => li.textContent?.includes('撮影日時の UTC オフセット'))
+    expect(offsetItem).toHaveTextContent('+09:00')
+    expect(container.textContent).toContain('最終改定日：2026年12月17日')
   })
 })

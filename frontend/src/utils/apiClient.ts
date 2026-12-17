@@ -210,7 +210,12 @@ export interface UploadUrlResponse {
 export interface CreatePhotoRequest {
   placeName?: string
   s3ObjectKey: string
+  /** 撮影日時（カメラの時計の時刻。`YYYY-MM-DDTHH:mm:ss`。末尾に Z や +09:00 を付けると 400 になる） */
   takenAt: string
+  /** Spec#161: takenAt の UTC オフセット（分）。送るときは takenAtOffsetSource も必須 */
+  takenAtOffsetMinutes?: number
+  /** Spec#161: オフセットの出どころ（codeConstants の SHOT_AT_OFFSET_SOURCE_*） */
+  takenAtOffsetSource?: number
   latitude: number
   longitude: number
   categories: string[]

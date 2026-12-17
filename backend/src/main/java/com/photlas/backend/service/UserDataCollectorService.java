@@ -128,6 +128,8 @@ public class UserDataCollectorService {
                 p.getModerationStatus(),
                 p.getPlaceName(),
                 p.getShotAt(),
+                p.getShotAtOffsetMinutes(),
+                p.getShotAtOffsetSource(),
                 p.getLatitude(),
                 p.getLongitude(),
                 p.getWeather(),

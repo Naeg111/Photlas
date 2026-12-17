@@ -35,7 +35,7 @@ vi.mock('@mapbox/search-js-core', () => ({
   SessionToken: vi.fn(),
 }))
 vi.mock('../utils/extractExif', () => ({
-  extractExif: vi.fn().mockResolvedValue(null),
+  extractExif: vi.fn().mockResolvedValue({ status: 'accepted', exif: { takenAt: '2024-12-25T15:30:00' } }),
 }))
 vi.mock('./InlineMapPicker', () => ({
   InlineMapPicker: () => <div data-testid="inline-map-picker" />,

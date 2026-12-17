@@ -19,7 +19,9 @@ import java.util.List;
  *
  * <p>Spec#161 §3.6: {@code shotAt} は UTC に直さず、{@code shot_at} の時刻（カメラの時計の時刻）を
  * そのまま出す。どこの時刻か分からないため、末尾 {@code Z} もオフセットも付けない。秒が 0 でも省かない
- * （例: {@code 2026-11-11T14:30:00}）。Spec#108 §4.13「日時は UTC」の例外。</p>
+ * （例: {@code 2026-11-11T14:30:00}）。Spec#108 §4.13「日時は UTC」の例外。
+ * オフセットが分かる写真は {@code shotAtOffsetMinutes}（分）で出すので、{@code shotAt} から引けば
+ * 撮影した瞬間の UTC になる。</p>
  */
 public record PhotoInfo(
         Long photoId,
@@ -29,6 +31,8 @@ public record PhotoInfo(
         String placeName,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")
         LocalDateTime shotAt,
+        Integer shotAtOffsetMinutes,
+        Integer shotAtOffsetSource,
         BigDecimal latitude,
         BigDecimal longitude,
         Integer weather,
