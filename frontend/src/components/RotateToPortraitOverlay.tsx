@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Smartphone } from 'lucide-react'
 
@@ -35,14 +36,22 @@ export function RotateToPortraitOverlay() {
 
   if (!isCompactLandscape) return null
 
-  return (
+  // #root は position: fixed で、中の重なり順がその中に閉じ込められる。#root の中に置くと、body の直下に出る
+  // ダイアログの裏に案内が隠れるため、body の直下に描画する
+  return createPortal(
     <div
       data-testid="rotate-to-portrait-overlay"
+      // 案内を押しても後ろの画面を閉じないよう、isFrontLayerTarget が見分けるための目印
+      data-rotate-to-portrait-overlay
       className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-3 bg-black px-8 text-center text-white"
+      // ダイアログを開いているあいだ、body はクリックを受けない設定になる。引き継ぐと、案内を押したときに
+      // 裏にあるものを押したことになるため、案内自身が受ける
+      style={{ pointerEvents: 'auto' }}
     >
       <Smartphone className="w-10 h-10" aria-hidden="true" />
       <p className="text-lg font-semibold">{t('orientation.rotateTitle')}</p>
       <p className="text-sm text-gray-300">{t('orientation.rotateDescription')}</p>
-    </div>
+    </div>,
+    document.body,
   )
 }
