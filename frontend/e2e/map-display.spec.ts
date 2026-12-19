@@ -1,131 +1,94 @@
 import { test, expect, Page } from '@playwright/test'
-import {
-  waitForSplash,
-  createAccountAndLogin,
-  clearStorage,
-  initCookieConsent,
-} from './helpers/auth'
-import {
-  findPinsAndClusters,
-  clickFirstPin,
-} from './helpers/map-pins'
+import { waitForSplash, clearStorage, initCookieConsent } from './helpers/auth'
+import { waitForMapReady } from './helpers/map-pins'
 
 /**
- * 地図表示・ピン表示機能 E2Eテスト
+ * 地図表示・フィルター・現在地機能 E2Eテスト
  *
  * テスト対象:
- * 1. ピンの表示（ズームレベル11以上）
- * 2. ピンのクラスタリング（ズームレベル11未満）
- * 3. ピンの色分け（投稿数に応じた色変化）
- * 4. フィルター機能（カテゴリ、月、時間帯、天気）
- * 5. 現在地ボタン
- * 6. 地図ナビゲーション
+ * 1. 地図と操作ボタンの表示
+ * 2. フィルター機能（Spec#16・#46・#63）: 選んだ条件で、地図のピンを取りに行く
+ * 3. 現在地機能（Spec#106・#115）
+ * 4. 地図のズーム操作（マウスホイール・ピンチ）
  *
- * 前提条件:
- * - テスト環境（test.photlas.jp）が稼働していること
- * - テスト用の投稿データが存在すること
+ * ピンの表示・色分け・クラスタ・ドラッグ・ピンのクリックは pin-display.spec.ts で確かめる。
  */
 
-// 地図関連の定数
-const MAP_CONFIG = {
-  DEFAULT_CENTER: { lat: 35.6585, lng: 139.7454 }, // 東京
-  DEFAULT_ZOOM: 11,
+/** 地図の今の中心とズーム */
+async function getMapView(page: Page): Promise<{ lng: number; lat: number; zoom: number }> {
+  return page.evaluate(() => {
+    const map = (window as unknown as Record<string, any>).__photlas_map
+    const { lng, lat } = map.getCenter()
+    return { lng, lat, zoom: map.getZoom() }
+  })
 }
-
-// フィルターカテゴリ
-const FILTER_CATEGORIES = [
-  '自然風景', '街並み', '建造物', '夜景', 'グルメ', '植物',
-  '動物', '野鳥', '自動車', 'バイク', '鉄道', '飛行機', '星空', 'その他',
-]
-
-// 時間帯フィルター
-const TIME_OF_DAY_FILTERS = ['朝', '昼', '夕方', '夜']
-
-// 天気フィルター
-const WEATHER_FILTERS = ['晴れ', '曇り', '雨', '雪']
-
-// 月フィルター
-const MONTH_FILTERS = [
-  '1月', '2月', '3月', '4月', '5月', '6月',
-  '7月', '8月', '9月', '10月', '11月', '12月',
-]
 
 /**
  * フィルターパネルを開く
  */
 async function openFilterPanel(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'フィルター' }).click()
-  // フィルターパネルが開くのを待機（カテゴリボタンが表示される）
-  await expect(page.getByRole('button', { name: '自然風景' })).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole('heading', { name: '写真フィルター' })).toBeVisible({ timeout: 5000 })
 }
 
-/**
- * フィルターパネルを閉じる
- */
-async function closeFilterPanel(page: Page): Promise<void> {
-  // オーバーレイをクリックするか、適用ボタンを押す
-  const applyButton = page.getByRole('button', { name: '適用' })
-  if (await applyButton.isVisible()) {
-    await applyButton.click()
+/** フィルターパネルの選択肢を押す（ラベルの文字だけのボタン） */
+async function selectOption(page: Page, label: string): Promise<void> {
+  await page.getByRole('button', { name: label, exact: true }).click()
+}
+
+/** 「上級者向け」を開く（Spec#63） */
+async function openAdvancedFilter(page: Page): Promise<void> {
+  await page.getByRole('button', { name: '上級者向け', exact: true }).click()
+  await expect(page.getByText('機材種別', { exact: true })).toBeVisible()
+}
+
+/** 地図のピンを取りに行く要求（GET /api/v1/spots）を待ち、その条件を返す */
+async function waitForSpotsRequest(page: Page, action: () => Promise<void>): Promise<URLSearchParams> {
+  const request = page.waitForRequest(/\/api\/v1\/spots\?/)
+  await action()
+  return new URL((await request).url()).searchParams
+}
+
+/** 「適用」を押し、そのときにピンを取りに行く要求の条件を返す */
+async function applyFilter(page: Page): Promise<URLSearchParams> {
+  return waitForSpotsRequest(page, () => page.getByRole('button', { name: '適用' }).click())
+}
+
+/** 条件の値（同じ名前で複数あるものは並べ替えて返す） */
+function valuesOf(params: URLSearchParams, name: string): string[] {
+  return params.getAll(name).flatMap((value) => value.split(',')).sort()
+}
+
+/** フィルターの条件として使う、要求の項目名（Spec#16・#46・#63） */
+const FILTER_PARAM_NAMES = [
+  'subject_categories', 'months', 'times_of_day', 'weathers', 'max_age_days',
+  'aspect_ratios', 'device_types', 'focal_length_ranges', 'max_iso',
+]
+
+/** フィルターの条件が 1 つも付いていないこと */
+function expectNoFilterParams(params: URLSearchParams): void {
+  for (const name of FILTER_PARAM_NAMES) {
+    expect(params.getAll(name), name).toEqual([])
   }
 }
 
-/**
- * 地図のズームレベルを変更（ズームイン）
- */
-/**
- * Google Maps APIを通じてズームレベルを変更（keyboardShortcuts: falseでも動作）
- */
-async function setMapZoom(page: Page, zoom: number): Promise<void> {
-  await page.evaluate((targetZoom) => {
-    const map = (window as unknown as Record<string, any>).__photlas_map
-    if (map?.setZoom) {
-      map.setZoom(targetZoom)
-    }
-  }, zoom)
-  // idle イベント発火とUI更新を待機
-  await page.waitForTimeout(2000)
-}
+/** 選択肢のコード（Spec#87・#159） */
+const CODE = {
+  categoryNature: '201',
+  categoryCityscape: '202',
+  morning: '301',
+  evening: '303',
+  sunny: '401',
+  slr: '501',
+} as const
 
-/**
- * 地図のズームレベルを変更（ズームイン）
- */
-async function zoomIn(page: Page, times: number = 1): Promise<void> {
-  const currentZoom = await page.evaluate(() => {
-    const map = (window as unknown as Record<string, any>).__photlas_map
-    return map?.getZoom?.() ?? 11
-  })
-  await setMapZoom(page, currentZoom + times)
-}
-
-/**
- * 地図のズームレベルを変更（ズームアウト）
- */
-async function zoomOut(page: Page, times: number = 1): Promise<void> {
-  const currentZoom = await page.evaluate(() => {
-    const map = (window as unknown as Record<string, any>).__photlas_map
-    return map?.getZoom?.() ?? 11
-  })
-  await setMapZoom(page, Math.max(1, currentZoom - times))
-}
-
-/**
- * 地図が読み込まれるのを待機
- */
-async function waitForMapLoad(page: Page): Promise<void> {
-  // Mapboxのコンテナが表示されるのを待機
-  await expect(page.locator('[data-testid="map-container"], .mapboxgl-map')).toBeVisible({ timeout: 15000 })
-  // API呼び出しが完了するのを待機
-  await page.waitForTimeout(2000)
-}
-
-test.describe('地図表示・ピン表示機能', () => {
+test.describe('地図表示・フィルター・現在地機能', () => {
   test.beforeEach(async ({ page }) => {
     await initCookieConsent(page)
     await page.goto('/')
     await waitForSplash(page)
     await clearStorage(page)
-    await waitForMapLoad(page)
+    await waitForMapReady(page)
   })
 
   // ============================================================
@@ -156,297 +119,174 @@ test.describe('地図表示・ピン表示機能', () => {
   })
 
   // ============================================================
-  // ピン表示テスト
-  // ============================================================
-
-  test.describe('ピン表示', () => {
-    test('Spec#103 - 低ズームレベル（5）でクラスタピンが表示される', async ({ page }) => {
-      await zoomOut(page, 5)
-      await page.waitForTimeout(3000)
-
-      // バナーが存在しない（Spec#103 で廃止）
-      const banner = page.getByText('投稿を表示するには')
-      await expect(banner).not.toBeVisible()
-
-      // クラスタが1つ以上検出される
-      const { clusterCount } = await findPinsAndClusters(page)
-      expect(clusterCount).toBeGreaterThan(0)
-    })
-
-    test('Spec#103 - ズームレベル0（世界全体）でもクラスタピンが表示される', async ({ page }) => {
-      await zoomOut(page, 12)
-      await page.waitForTimeout(3000)
-
-      const { clusterCount } = await findPinsAndClusters(page)
-      expect(clusterCount).toBeGreaterThan(0)
-    })
-  })
-
-  // ============================================================
-  // ピンの色分けテスト
-  // ============================================================
-
-  test.describe('ピンの色分け', () => {
-    test('ピンが投稿数に応じた色で表示される', async ({ page }) => {
-      // ズームインしてピンを表示
-      await zoomIn(page, 2)
-      await page.waitForTimeout(3000)
-
-      // Symbol LayerのフィーチャーからphotoCountプロパティを確認
-      const { pins, pinCount } = await findPinsAndClusters(page)
-
-      if (pinCount > 0) {
-        expect(pins[0].properties).toHaveProperty('photoCount')
-        expect(pins[0].properties.photoCount).toBeGreaterThanOrEqual(1)
-      }
-    })
-
-    test('ピンに投稿数が表示される', async ({ page }) => {
-      await zoomIn(page, 2)
-      await page.waitForTimeout(3000)
-
-      const { pins, pinCount } = await findPinsAndClusters(page)
-
-      if (pinCount > 0) {
-        // Symbol Layerではicon-imageにphotoCountが含まれる
-        const photoCount = pins[0].properties.photoCount
-        expect(typeof photoCount).toBe('number')
-        expect(photoCount).toBeGreaterThanOrEqual(1)
-      }
-    })
-  })
-
-  // ============================================================
-  // フィルター機能テスト
+  // フィルター機能テスト（Spec#16）
   // ============================================================
 
   test.describe('フィルター機能', () => {
-    test('フィルターパネルが開閉できる', async ({ page }) => {
-      // フィルターパネルを開く
+    test('フィルターパネルが開き、「適用」を押すと閉じる', async ({ page }) => {
       await openFilterPanel(page)
+      await expect(page.getByRole('button', { name: '自然風景', exact: true })).toBeVisible()
 
-      // フィルターボタンが表示されていることを確認
-      await expect(page.getByRole('button', { name: '自然風景' })).toBeVisible()
+      await selectOption(page, '自然風景')
+      await applyFilter(page)
 
-      // フィルターパネルを閉じる
-      await closeFilterPanel(page)
+      await expect(page.getByRole('heading', { name: '写真フィルター' })).not.toBeVisible()
     })
 
     test('カテゴリフィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '自然風景')
 
-      // カテゴリを選択
-      await page.getByText('自然風景', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      // 適用ボタンをクリック
-      await page.getByRole('button', { name: '適用' }).click()
-
-      // フィルターが適用される（APIが再呼び出しされる）
-      await page.waitForTimeout(2000)
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'subject_categories')).toEqual([CODE.categoryNature])
     })
 
     test('複数のカテゴリで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '自然風景')
+      await selectOption(page, '街並み')
 
-      // 複数カテゴリを選択
-      await page.getByText('自然風景', { exact: true }).click()
-      await page.getByText('街並み', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      // 適用
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'subject_categories')).toEqual([CODE.categoryNature, CODE.categoryCityscape])
     })
 
     test('時間帯フィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '朝')
 
-      // 時間帯を選択
-      await page.getByText('朝', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'times_of_day')).toEqual([CODE.morning])
     })
 
     test('天気フィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '晴れ')
 
-      // 天気を選択
-      await page.getByText('晴れ', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'weathers')).toEqual([CODE.sunny])
     })
 
     test('月フィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '1月')
 
-      // 月を選択
-      await page.getByText('1月', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'months')).toEqual(['1'])
     })
 
-    test('フィルターをクリアできる', async ({ page }) => {
+    test('「クリア」を押すと、すべての条件が外れる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '自然風景')
+      await selectOption(page, '朝')
+      await applyFilter(page)
 
-      // フィルターを設定
-      await page.getByText('自然風景', { exact: true }).click()
-      await page.getByText('朝', { exact: true }).click()
-
-      // クリアボタンをクリック
-      await page.getByRole('button', { name: 'クリア' }).click()
-
-      // フィルターがリセットされる（チェック状態が解除される）
-      await page.waitForTimeout(500)
-
-      // 適用
-      await page.getByRole('button', { name: '適用' }).click()
+      // もう一度開いて「クリア」を押すと、条件なしでピンを取りに行く（全件表示に戻る）
+      await openFilterPanel(page)
+      const params = await waitForSpotsRequest(page, () => page.getByRole('button', { name: 'クリア' }).click())
+      expectNoFilterParams(params)
     })
 
     test('複合フィルター（カテゴリ + 時間帯 + 天気）で絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '自然風景')
+      await selectOption(page, '夕方')
+      await selectOption(page, '晴れ')
 
-      // 複数のフィルターを組み合わせ
-      await page.getByText('自然風景', { exact: true }).click()
-      await page.getByText('夕方', { exact: true }).click()
-      await page.getByText('晴れ', { exact: true }).click()
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'subject_categories')).toEqual([CODE.categoryNature])
+      expect(valuesOf(params, 'times_of_day')).toEqual([CODE.evening])
+      expect(valuesOf(params, 'weathers')).toEqual([CODE.sunny])
     })
   })
 
   // ============================================================
-  // 詳細フィルター機能テスト
+  // 詳細フィルター機能テスト（Spec#46・#63）
   // ============================================================
 
   test.describe('詳細フィルター機能', () => {
-    test.setTimeout(180000) // フィルター操作はステージング環境で時間がかかるため
-    test('「上級者向けフィルター」ボタンで詳細フィルターが開閉できる', async ({ page }) => {
+    test('Spec#63 - 「上級者向け」を開くと、機材種別・焦点距離・ISO感度だけが出る', async ({ page }) => {
       await openFilterPanel(page)
+      await expect(page.getByText('機材種別', { exact: true })).not.toBeVisible()
 
-      // 詳細フィルターを開く
-      await page.getByRole('button', { name: '上級者向けフィルター' }).click()
+      await openAdvancedFilter(page)
 
-      // Spec#63: 上級者向けフィルターには機材種別・焦点距離・ISO感度のみ
-      await expect(page.getByText('機材種別')).toBeVisible()
-      await expect(page.getByText('焦点距離（フルサイズ換算）')).toBeVisible()
-      await expect(page.getByText('ISO感度')).toBeVisible()
+      await expect(page.getByText('焦点距離（フルサイズ換算）', { exact: true })).toBeVisible()
+      await expect(page.getByText('ISO感度', { exact: true })).toBeVisible()
+      // 撮影時期と撮影の向きは、上級者向けではなく通常のフィルターにある
+      await page.getByRole('button', { name: '上級者向け', exact: true }).click()
+      await expect(page.getByText('機材種別', { exact: true })).not.toBeVisible()
+      await expect(page.getByText('撮影時期', { exact: true })).toBeVisible()
+      await expect(page.getByText('撮影の向き', { exact: true })).toBeVisible()
     })
 
     test('機材種別フィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
-      await page.getByRole('button', { name: '上級者向けフィルター' }).click()
+      await openAdvancedFilter(page)
+      await selectOption(page, '一眼レフ')
 
-      // 一眼レフを選択
-      await page.getByText('一眼レフ', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
-
-      // エラーなく地図が表示されている
-      await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'device_types')).toEqual([CODE.slr])
     })
 
-    test('撮影日からの経過期間フィルターで絞り込みができる', async ({ page }) => {
+    test('Spec#63 - 撮影日からの経過期間フィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
-      // Spec#63: 撮影日からの経過期間は通常フィルターに移動（上級者向けフィルターを開く必要なし）
+      await selectOption(page, '1年以内')
 
-      // 1年以内を選択
-      await page.getByText('1年以内', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
-
-      await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'max_age_days')).toEqual(['365'])
     })
 
-    test('写真の向きフィルターで絞り込みができる', async ({ page }) => {
+    test('Spec#63 - 撮影の向きフィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
-      // Spec#63: 写真の向きは通常フィルターに移動（上級者向けフィルターを開く必要なし）
+      await selectOption(page, '横')
 
-      // 横向きを選択
-      await page.getByText('横向き', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
-
-      await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'aspect_ratios')).toEqual(['HORIZONTAL'])
     })
 
     test('焦点距離フィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
-      await page.getByRole('button', { name: '上級者向けフィルター' }).click()
+      await openAdvancedFilter(page)
+      await selectOption(page, '広角（24mm未満）')
 
-      // 広角を選択
-      await page.getByText('広角（24mm未満）', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
-
-      await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'focal_length_ranges')).toEqual(['WIDE'])
     })
 
     test('ISO感度フィルターで絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
-      await page.getByRole('button', { name: '上級者向けフィルター' }).click()
+      await openAdvancedFilter(page)
+      await selectOption(page, 'ISO 400以下')
 
-      // Spec#63: ラベル変更に対応
-      await page.getByText('ISO 400以下', { exact: true }).click()
-      await page.waitForTimeout(500)
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
-
-      await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'max_iso')).toEqual(['400'])
     })
 
     test('基本フィルターと詳細フィルターを組み合わせて絞り込みができる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '自然風景')
+      await selectOption(page, '晴れ')
+      await selectOption(page, '横')
+      await openAdvancedFilter(page)
+      await selectOption(page, '一眼レフ')
 
-      // 基本フィルター（Spec#63: 写真の向きは通常フィルターに移動）
-      await page.getByText('自然風景', { exact: true }).click()
-      await page.getByText('晴れ', { exact: true }).click()
-      await page.getByText('横向き', { exact: true }).click()
-
-      // 上級者向けフィルターを開く
-      await page.getByRole('button', { name: '上級者向けフィルター' }).click()
-
-      // 上級者向けフィルター
-      await page.getByText('一眼レフ', { exact: true }).click()
-
-      await page.getByRole('button', { name: '適用' }).click()
-      await page.waitForTimeout(2000)
-
-      await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
+      const params = await applyFilter(page)
+      expect(valuesOf(params, 'subject_categories')).toEqual([CODE.categoryNature])
+      expect(valuesOf(params, 'weathers')).toEqual([CODE.sunny])
+      expect(valuesOf(params, 'aspect_ratios')).toEqual(['HORIZONTAL'])
+      expect(valuesOf(params, 'device_types')).toEqual([CODE.slr])
     })
 
     test('クリアボタンで詳細フィルターもリセットされる', async ({ page }) => {
       await openFilterPanel(page)
+      await selectOption(page, '自然風景')
+      await openAdvancedFilter(page)
+      await selectOption(page, '一眼レフ')
+      await applyFilter(page)
 
-      // 基本フィルター設定
-      await page.getByText('自然風景', { exact: true }).click()
-
-      // 詳細フィルターを開いて設定
-      await page.getByRole('button', { name: '上級者向けフィルター' }).click()
-      await page.getByText('一眼レフ', { exact: true }).click()
-
-      // クリア
-      await page.getByRole('button', { name: 'クリア' }).click()
-      await page.waitForTimeout(500)
-
-      // 適用
-      await page.getByRole('button', { name: '適用' }).click()
+      await openFilterPanel(page)
+      const params = await waitForSpotsRequest(page, () => page.getByRole('button', { name: 'クリア' }).click())
+      expectNoFilterParams(params)
     })
   })
 
@@ -455,113 +295,99 @@ test.describe('地図表示・ピン表示機能', () => {
   // ============================================================
 
   test.describe('現在地機能', () => {
-    test('現在地ボタンが機能する', async ({ page, context }) => {
-      // 位置情報の権限を付与
+    /** 現在地として使う場所（大阪駅。起動時に移る東京から離れた場所） */
+    const CURRENT_LOCATION = { latitude: 34.7025, longitude: 135.4959 }
+
+    test('現在地ボタンを押すと、地図が現在地へ移り、現在位置マーカーが表示される', async ({ page, context }) => {
       await context.grantPermissions(['geolocation'])
+      await context.setGeolocation(CURRENT_LOCATION)
 
-      // 仮の位置情報を設定
-      await context.setGeolocation({
-        latitude: 35.6762,
-        longitude: 139.6503,
-      })
-
-      // 現在地ボタンをクリック
       await page.getByRole('button', { name: '現在位置' }).click()
 
-      // 地図が移動する（しばらく待機）
-      await page.waitForTimeout(2000)
-
-      // 現在地マーカーが表示される
-      // 青色の現在地マーカーを確認
-      const locationMarker = page.locator('.location-pulse, [data-testid="user-location-marker"]')
-      const isVisible = await locationMarker.isVisible().catch(() => false)
-      if (!isVisible) {
-        // 位置情報が取得できない環境では失敗を許容
-      }
+      await expect
+        .poll(async () => {
+          const { lng, lat } = await getMapView(page)
+          return Math.max(Math.abs(lng - CURRENT_LOCATION.longitude), Math.abs(lat - CURRENT_LOCATION.latitude))
+        }, { message: '地図の中心と現在地の差（度）', timeout: 15000 })
+        .toBeLessThan(0.01)
+      await expect(page.locator('.location-pulse')).toBeVisible()
     })
 
-    test('位置情報が拒否された場合のエラーハンドリング', async ({ page, context }) => {
-      // 位置情報の権限を拒否
+    test('位置情報が拒否された場合は、地図は動かず、現在位置マーカーも表示されない', async ({ page, context }) => {
       await context.clearPermissions()
+      const before = await getMapView(page)
 
-      // 現在地ボタンをクリック
       await page.getByRole('button', { name: '現在位置' }).click()
-
-      // エラーは静かに処理される（クラッシュしない）
       await page.waitForTimeout(2000)
 
-      // 地図が引き続き表示されている
+      // Spec#106: 現在地を取れないときは何もしない。Spec#115: 許可がなければ現在位置マーカーは出ない
+      const after = await getMapView(page)
+      expect(after.lng).toBeCloseTo(before.lng, 4)
+      expect(after.lat).toBeCloseTo(before.lat, 4)
+      await expect(page.locator('.location-pulse')).toHaveCount(0)
       await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
     })
   })
 
   // ============================================================
-  // 地図ナビゲーションテスト
+  // 地図のズーム操作テスト
   // ============================================================
 
-  test.describe('地図ナビゲーション', () => {
-    test('ドラッグで地図を移動できる', async ({ page }) => {
-      const mapContainer = page.locator('.mapboxgl-map').first()
-
-      // マウスでドラッグ
-      const box = await mapContainer.boundingBox()
-      if (box) {
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-        await page.mouse.down()
-        await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2 + 100)
-        await page.mouse.up()
-
-        // 移動後にAPIが再呼び出しされる
-        await page.waitForTimeout(2000)
-      }
-
-      // 移動後に地図が引き続き表示されている
-      await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
-    })
-
+  test.describe('地図のズーム操作', () => {
     test('マウスホイールでズームイン・アウトできる', async ({ page }) => {
       const mapContainer = page.locator('.mapboxgl-map').first()
-
-      // マウスホイールでズーム
       await mapContainer.hover()
+      const { zoom: initialZoom } = await getMapView(page)
+
+      // ホイール 1 回で動くのは 0.2〜0.4 段ほど（画面の大きさで変わる）
       await page.mouse.wheel(0, -300) // ズームイン
-      await page.waitForTimeout(1000)
+      await expect.poll(async () => (await getMapView(page)).zoom, { timeout: 5000 }).toBeGreaterThan(initialZoom + 0.1)
+      await page.waitForTimeout(1000) // ズームの動きが止まるのを待つ
+      const { zoom: zoomedIn } = await getMapView(page)
 
       await page.mouse.wheel(0, 300) // ズームアウト
-      await page.waitForTimeout(1000)
-
-      // エラーなく地図が表示されている
-      await expect(page.locator('.mapboxgl-map').first()).toBeVisible()
+      await expect.poll(async () => (await getMapView(page)).zoom, { timeout: 5000 }).toBeLessThan(zoomedIn - 0.1)
     })
 
-    test('ピンチズームでズームイン・アウトできる（モバイル）', async ({ page }) => {
-      // モバイルデバイスでのピンチズームはPlaywrightで直接テストが難しいため、
-      // タッチイベントの基本的な動作のみ確認
-      const mapContainer = page.locator('.mapboxgl-map').first()
-      await expect(mapContainer).toBeVisible()
-    })
-  })
+    test('ピンチでズームイン・アウトできる', async ({ page }) => {
+      const { zoom: initialZoom } = await getMapView(page)
 
-  // ============================================================
-  // ピンクリックテスト
-  // ============================================================
+      await pinch(page, 3) // 指を広げる（ズームイン）
+      await expect.poll(async () => (await getMapView(page)).zoom, { timeout: 5000 }).toBeGreaterThan(initialZoom + 0.5)
+      await page.waitForTimeout(1000) // 指を離したあとの動き（慣性）が止まるのを待つ
+      const { zoom: zoomedIn } = await getMapView(page)
 
-  test.describe('ピンクリック', () => {
-    test('ピンをクリックすると写真詳細ダイアログが開く', async ({ page }) => {
-      // ズームインしてピンを表示
-      await zoomIn(page, 2)
-      await page.waitForTimeout(3000)
-
-      const { pinCount } = await findPinsAndClusters(page)
-
-      if (pinCount > 0) {
-        // Symbol Layerのピンをクリック
-        const clicked = await clickFirstPin(page)
-        if (clicked) {
-          // 写真詳細ダイアログが開く（ネットワーク遅延を考慮して長めのタイムアウト）
-          await expect(page.locator('[data-testid="photo-detail-dialog"], [role="dialog"]')).toBeVisible({ timeout: 10000 })
-        }
-      }
+      await pinch(page, 1 / 3) // 指を狭める（ズームアウト）
+      await expect.poll(async () => (await getMapView(page)).zoom, { timeout: 5000 }).toBeLessThan(zoomedIn - 0.5)
     })
   })
 })
+
+/**
+ * 地図の中央で、2 本の指を広げる（scale > 1）・狭める（scale < 1）操作をする。
+ * Playwright にはピンチの操作がないため、Chromium の開発者向けの機能（CDP）でタッチを送る。
+ */
+async function pinch(page: Page, scale: number): Promise<void> {
+  const box = await page.locator('.mapboxgl-canvas').first().boundingBox()
+  if (!box) throw new Error('地図の位置を取得できません')
+  const centerX = box.x + box.width / 2
+  const centerY = box.y + box.height / 2
+  const startDistance = scale > 1 ? 40 : 120
+  const endDistance = startDistance * scale
+  const fingersAt = (distance: number) => [
+    { x: centerX - distance, y: centerY, id: 0 },
+    { x: centerX + distance, y: centerY, id: 1 },
+  ]
+
+  const client = await page.context().newCDPSession(page)
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingersAt(startDistance) })
+  const steps = 10
+  for (let step = 1; step <= steps; step++) {
+    const distance = startDistance + ((endDistance - startDistance) * step) / steps
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingersAt(distance) })
+    await page.waitForTimeout(20)
+  }
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await client.detach()
+}

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { initCookieConsent } from './helpers/auth'
+import { initCookieConsent, SIGN_UP_HEADING, waitForSplash } from './helpers/auth'
 
 /**
  * ナビゲーションテスト
@@ -9,15 +9,14 @@ test.describe('Navigation Tests', () => {
   test.beforeEach(async ({ page }) => {
     await initCookieConsent(page)
     await page.goto('/')
-    // スプラッシュ画面が消えるまで待機
-    await page.waitForTimeout(3000)
+    await waitForSplash(page)
   })
 
   test('メニューボタンをクリックするとメニューパネルが開く', async ({ page }) => {
     await page.getByRole('button', { name: 'メニュー' }).click()
 
     await expect(page.getByRole('button', { name: 'ログイン' })).toBeVisible()
-    await expect(page.getByRole('button', { name: '新規アカウント作成' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '利用規約' })).toBeVisible()
   })
 
   test('フィルターボタンをクリックするとフィルターパネルが開く', async ({ page }) => {
@@ -34,12 +33,15 @@ test.describe('Navigation Tests', () => {
     await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible()
   })
 
-  test('メニューから新規登録ダイアログを開く', async ({ page }) => {
+  test('Spec#104 - メニューに「新規アカウント作成」はなく、新規登録はログインダイアログから開く', async ({ page }) => {
     await page.getByRole('button', { name: 'メニュー' }).click()
+    await expect(page.getByRole('button', { name: 'ログイン' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '新規アカウント作成' })).toHaveCount(0)
 
-    await page.getByRole('button', { name: '新規アカウント作成' }).click()
+    await page.getByRole('button', { name: 'ログイン' }).click()
+    await page.getByRole('button', { name: '新規登録' }).click()
 
-    await expect(page.getByRole('heading', { name: 'アカウント作成' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: SIGN_UP_HEADING })).toBeVisible()
   })
 
   test('投稿ボタンをクリックするとログイン要求ダイアログが表示される（未ログイン時）', async ({ page }) => {

@@ -8,6 +8,7 @@ import {
   generateUniqueEmail,
   openLoginDialog,
   performLogin,
+  expectAuthenticated,
 } from './helpers/auth'
 
 /**
@@ -18,7 +19,7 @@ import {
  * 2. メールアドレス変更
  * 3. パスワード変更
  * 4. パスワード変更バリデーション
- * 5. アカウント削除
+ * 5. アカウント削除と、ログインによる復旧（Spec#92）
  *
  * 前提条件:
  * - テスト環境が稼働していること
@@ -64,8 +65,9 @@ test.describe('アカウント設定', () => {
     // 変更ボタンをクリック
     await page.getByRole('button', { name: 'メールアドレスを変更' }).click()
 
-    // 成功トーストを確認
-    await expect(page.getByText('メールアドレスを変更しました')).toBeVisible({ timeout: 10000 })
+    // Spec#86: すぐには変わらず、新しいメールアドレスに確認メールが送られる
+    await expect(page.getByText('確認メールを送信しました')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByLabel('現在のメールアドレス')).toHaveValue(email)
   })
 
   test('パスワードを変更できる', async ({ page }) => {
@@ -109,7 +111,7 @@ test.describe('アカウント設定', () => {
     await expect(page.getByText('新しいパスワードが一致しません')).toBeVisible({ timeout: 5000 })
   })
 
-  test('アカウントを削除できる（ソフトデリート）', async ({ page }) => {
+  test('アカウントを削除でき（ソフトデリート）、ログインすると復旧する', async ({ page }) => {
     test.setTimeout(180000)
     const email = await createAccountAndLogin(page, 'settings-delete')
 
@@ -144,12 +146,14 @@ test.describe('アカウント設定', () => {
     await page.getByRole('button', { name: 'メニュー' }).click()
     await expect(page.getByRole('button', { name: 'ログイン' })).toBeVisible({ timeout: 5000 })
 
-    // 削除したアカウントでログインを試みる
+    // 削除したアカウントでログインする
     await page.keyboard.press('Escape')
     await openLoginDialog(page)
     await performLogin(page, email, TEST_PASSWORD)
 
-    // Spec#72: ソフトデリートのためログイン拒否メッセージが表示される
-    await expect(page.getByText('このアカウントは退会済みです')).toBeVisible({ timeout: 10000 })
+    // Spec#92: 保持期間（90日）のうちに正しいパスワードでログインすると、アカウントが復旧してログインできる
+    // （「ログインしました」のお知らせは、最初のログインのものが残っていることがあるので、ダイアログが閉じることで確かめる）
+    await expect(page.getByRole('dialog', { name: 'ログイン' })).toBeHidden({ timeout: 10000 })
+    await expectAuthenticated(page)
   })
 })

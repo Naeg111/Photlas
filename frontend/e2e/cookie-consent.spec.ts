@@ -81,7 +81,9 @@ test.describe('Cookie Consent Banner Tests', () => {
 
     await expect(page.getByTestId('cookie-consent-banner')).toBeVisible({ timeout: 5000 })
 
-    const link = page.getByTestId('cookie-consent-banner').getByRole('link', { name: /プライバシーポリシー/ })
-    await expect(link).toBeVisible()
+    // 「プライバシーポリシー」を押すと、プライバシーポリシーが開く（Spec#60・#71）
+    // ページを移らずにダイアログで開くため、リンク（a 要素）ではなくボタンで作られている
+    await page.getByTestId('cookie-consent-banner').getByRole('button', { name: 'プライバシーポリシー' }).click()
+    await expect(page.getByRole('heading', { name: 'プライバシーポリシー', exact: true })).toBeVisible({ timeout: 10000 })
   })
 })

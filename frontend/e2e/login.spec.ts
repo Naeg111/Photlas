@@ -1,5 +1,14 @@
 import { test, expect, Page } from '@playwright/test'
-import { initCookieConsent } from './helpers/auth'
+import {
+  initCookieConsent,
+  waitForSplash,
+  openLoginDialog as openLoginDialogFromMenu,
+  registerAccountByApi,
+  verifyEmailByApi,
+  generateUniqueEmail,
+  SIGN_UP_HEADING,
+  TEST_PASSWORD,
+} from './helpers/auth'
 
 /**
  * ログイン機能E2Eテスト（実連携版）
@@ -18,52 +27,25 @@ import { initCookieConsent } from './helpers/auth'
  */
 
 // テストで使用する定数
-const VALID_PASSWORD = 'TestPass123'
-const TEST_API_KEY = 'e2e-test-api-key'
+const VALID_PASSWORD = TEST_PASSWORD
 
 /**
- * バックエンドAPIのベースURLを取得
- */
-function getApiBaseUrl(page: Page): string {
-  const baseURL = page.url()
-  if (baseURL.includes('test.photlas.jp')) {
-    return 'https://test.photlas.jp/api/v1'
-  }
-  return 'http://localhost:8080/api/v1'
-}
-
-/**
- * ユニークなメールアドレスを生成
- */
-function generateUniqueEmail(prefix: string): string {
-  return `${prefix}-${Date.now()}@example.com`
-}
-
-/**
- * ログインダイアログを開く共通処理
+ * トップページを開き、ログインダイアログを表示する
  */
 async function openLoginDialog(page: Page) {
   await initCookieConsent(page)
   await page.goto('/')
-  // スプラッシュ画面が消えるまで待機
-  await page.waitForTimeout(3000)
-  // メニューを開いてログインダイアログを表示
-  await page.getByRole('button', { name: 'メニュー' }).click()
-  await page.getByRole('button', { name: 'ログイン' }).click()
-  // ダイアログが開くのを待機
-  await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible()
+  await waitForSplash(page)
+  await openLoginDialogFromMenu(page)
 }
 
 /**
- * 新規登録ダイアログを開く共通処理
+ * メール認証まで済んだアカウントを作成する
+ * 新規登録の画面そのものは signup.spec.ts で確かめるので、ここでは API で作る
  */
-async function openSignUpDialog(page: Page) {
-  await initCookieConsent(page)
-  await page.goto('/')
-  await page.waitForTimeout(3000)
-  await page.getByRole('button', { name: 'メニュー' }).click()
-  await page.getByRole('button', { name: '新規アカウント作成' }).click()
-  await expect(page.getByRole('heading', { name: 'アカウント作成' })).toBeVisible()
+async function createAccount(page: Page, email: string) {
+  await registerAccountByApi(page, email)
+  await verifyEmailByApi(page, email)
 }
 
 /**
@@ -78,30 +60,9 @@ async function performLogin(
   await page.getByPlaceholder('example@photlas.com').fill(email)
   await page.getByPlaceholder('パスワードを入力').fill(password)
   if (rememberMe) {
-    await page.getByRole('checkbox').check()
+    await page.getByRole('checkbox', { name: 'ログイン状態を保持する' }).check()
   }
   await page.getByRole('button', { name: 'ログイン', exact: true }).click()
-}
-
-/**
- * アカウントを作成する共通処理
- */
-async function createAccount(page: Page, email: string, password: string) {
-  await openSignUpDialog(page)
-  await page.getByPlaceholder('山田太郎').fill('テストユーザー')
-  await page.getByPlaceholder('example@photlas.com').fill(email)
-  await page.getByPlaceholder('8-20文字、数字・小文字・大文字を含む').fill(password)
-  await page.getByPlaceholder('パスワードを再入力').fill(password)
-  await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '登録する' }).click()
-  await expect(page.getByText('確認メールを送信しました。メール内のリンクをクリックして認証を完了してください。')).toBeVisible({ timeout: 10000 })
-
-  // メール認証をバイパス（テスト用内部API）
-  const apiBaseUrl = getApiBaseUrl(page)
-  await page.request.post(`${apiBaseUrl}/internal/test/verify-email`, {
-    headers: { 'Content-Type': 'application/json', 'X-API-Key': TEST_API_KEY },
-    data: { email },
-  })
 }
 
 /**
@@ -131,7 +92,7 @@ test.describe('ログイン機能 E2Eテスト', () => {
     test('正しい認証情報でログインが成功する', async ({ page }) => {
       // テスト用ユーザーを作成
       const testUserEmail = generateUniqueEmail('login-success')
-      await createAccount(page, testUserEmail, testUserPassword)
+      await createAccount(page, testUserEmail)
 
       // ログイン
       await openLoginDialog(page)
@@ -146,7 +107,7 @@ test.describe('ログイン機能 E2Eテスト', () => {
 
     test('ログイン成功後、認証済みUIが表示される', async ({ page }) => {
       const testUserEmail = generateUniqueEmail('login-auth-ui')
-      await createAccount(page, testUserEmail, testUserPassword)
+      await createAccount(page, testUserEmail)
 
       await openLoginDialog(page)
       await performLogin(page, testUserEmail, testUserPassword)
@@ -160,7 +121,7 @@ test.describe('ログイン機能 E2Eテスト', () => {
   test.describe('正常系: ログアウト', () => {
     test('ログイン状態からログアウトが成功する', async ({ page }) => {
       const testUserEmail = generateUniqueEmail('logout-success')
-      await createAccount(page, testUserEmail, testUserPassword)
+      await createAccount(page, testUserEmail)
 
       // ログイン
       await openLoginDialog(page)
@@ -181,7 +142,7 @@ test.describe('ログイン機能 E2Eテスト', () => {
       page,
     }) => {
       const testUserEmail = generateUniqueEmail('session-persist')
-      await createAccount(page, testUserEmail, testUserPassword)
+      await createAccount(page, testUserEmail)
 
       await openLoginDialog(page)
       await performLogin(page, testUserEmail, testUserPassword, true) // rememberMe=true
@@ -189,7 +150,7 @@ test.describe('ログイン機能 E2Eテスト', () => {
 
       // ページリロード
       await page.reload()
-      await page.waitForTimeout(3000)
+      await waitForSplash(page)
 
       // 認証状態が維持されていることを確認
       await expectAuthenticated(page)
@@ -199,7 +160,7 @@ test.describe('ログイン機能 E2Eテスト', () => {
   test.describe('異常系: ログイン失敗', () => {
     test('間違ったパスワードでログインが失敗する', async ({ page }) => {
       const testUserEmail = generateUniqueEmail('login-wrong-pass')
-      await createAccount(page, testUserEmail, testUserPassword)
+      await createAccount(page, testUserEmail)
 
       await openLoginDialog(page)
       await performLogin(page, testUserEmail, 'WrongPass123')
@@ -285,7 +246,7 @@ test.describe('ログイン機能 E2Eテスト', () => {
     test('「ログイン状態を保持する」チェックボックスが正常に動作する', async ({ page }) => {
       await openLoginDialog(page)
 
-      const checkbox = page.getByRole('checkbox')
+      const checkbox = page.getByRole('checkbox', { name: 'ログイン状態を保持する' })
 
       // 初期状態ではチェックされていない
       await expect(checkbox).not.toBeChecked()
@@ -308,7 +269,7 @@ test.describe('ログイン機能 E2Eテスト', () => {
       await page.getByRole('button', { name: '新規登録' }).click()
 
       // SignUpDialogが開くことを確認
-      await expect(page.getByRole('heading', { name: 'アカウント作成' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: SIGN_UP_HEADING })).toBeVisible()
 
       // LoginDialogが閉じていることを確認
       await expect(page.getByRole('heading', { name: 'ログイン' })).not.toBeVisible()

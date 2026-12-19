@@ -23,9 +23,10 @@ function getApiBaseUrl(page: Page): string {
 
 /**
  * ユニークなメールアドレスを生成
+ * chromium と mobile-chrome が同じミリ秒に同じテストを動かしても重ならないよう、乱数も足す
  */
 export function generateUniqueEmail(prefix: string): string {
-  return `${prefix}-${Date.now()}@example.com`
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
 }
 
 /**
