@@ -77,6 +77,28 @@ export async function openSignUpDialog(page: Page): Promise<void> {
 }
 
 /**
+ * メニューから自分のプロフィールを開く（Spec#114: メニューの項目名は「プロフィール」）
+ */
+export async function openProfileDialog(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'メニュー' }).click()
+  await page.getByRole('button', { name: 'プロフィール', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'プロフィール' })).toBeVisible({ timeout: 5000 })
+}
+
+/**
+ * ログイン中のユーザーの ID と表示名を取得する
+ */
+export async function getCurrentUser(page: Page): Promise<{ userId: number; username: string }> {
+  return page.evaluate(async () => {
+    const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token')
+    const response = await fetch('/api/v1/users/me', { headers: { Authorization: `Bearer ${token}` } })
+    if (!response.ok) throw new Error(`ユーザー情報を取得できません: ${response.status}`)
+    const { userId, username } = await response.json()
+    return { userId, username }
+  })
+}
+
+/**
  * ログインを実行
  */
 export async function performLogin(

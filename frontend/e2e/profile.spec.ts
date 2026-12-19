@@ -1,10 +1,13 @@
-import { test, expect, Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import {
   waitForSplash,
   createAccountAndLogin,
   clearStorage,
+  getCurrentUser,
   initCookieConsent,
+  openProfileDialog,
 } from './helpers/auth'
+import { getTestImagePath } from './helpers/test-image'
 
 /**
  * プロフィール管理・表示 E2Eテスト
@@ -20,15 +23,6 @@ import {
  * - テスト環境が稼働していること
  */
 
-/**
- * プロフィールダイアログを開く
- */
-async function openProfileDialog(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'メニュー' }).click()
-  await page.getByText('マイページ').click()
-  await expect(page.getByRole('heading', { name: 'プロフィール' })).toBeVisible({ timeout: 5000 })
-}
-
 test.describe('プロフィール管理・表示', () => {
   test.beforeEach(async ({ page }) => {
     await initCookieConsent(page)
@@ -42,7 +36,7 @@ test.describe('プロフィール管理・表示', () => {
   // ============================================================
 
   test.describe('プロフィールダイアログの基本表示', () => {
-    test('ログイン後にマイページからプロフィールダイアログが開く', async ({ page }) => {
+    test('ログイン後にメニューの「プロフィール」からプロフィールダイアログが開く', async ({ page }) => {
       await createAccountAndLogin(page, 'profile-open')
 
       await openProfileDialog(page)
@@ -60,7 +54,8 @@ test.describe('プロフィール管理・表示', () => {
       await expect(page.getByText('アカウント名')).toBeVisible()
 
       // 登録時の表示名が表示されていることを確認
-      await expect(page.getByText('テストユーザー')).toBeVisible()
+      const { username } = await getCurrentUser(page)
+      await expect(page.getByRole('heading', { name: username, exact: true })).toBeVisible()
     })
 
     test('投稿タブとお気に入りタブが表示される', async ({ page }) => {
@@ -186,8 +181,9 @@ test.describe('プロフィール管理・表示', () => {
       // X 入力欄に URL を入力
       await page.getByTestId('sns-url-input-x').fill('https://x.com/testuser')
 
-      // 保存ボタンが有効化されていること
-      await expect(page.getByRole('button', { name: '保存' })).toBeEnabled()
+      // 保存すると、プロフィールに X へのリンクが表示される
+      await page.getByRole('button', { name: '保存' }).click()
+      await expect(page.locator('a[href="https://x.com/testuser"]')).toBeVisible({ timeout: 10000 })
     })
   })
 
@@ -240,18 +236,11 @@ test.describe('プロフィール管理・表示', () => {
 
       await openProfileDialog(page)
 
-      // 画像選択ボタンをクリック
-      const fileInput = page.locator('input[type="file"]')
-      if (await fileInput.isVisible().catch(() => false)) {
-        // テスト画像をセット
-        const testImagePath = await import('./helpers/test-image').then(m => m.getTestImagePath('small'))
-        await fileInput.setInputFiles(testImagePath)
+      // 画像を選ぶ（ファイルの入力欄は画面に見えない要素なので、直接セットする）
+      await page.getByTestId('profile-image-input').setInputFiles(getTestImagePath('small'))
 
-        // トリミングモーダルが表示されることを確認
-        await expect(page.getByText('トリミング')).toBeVisible({ timeout: 5000 }).catch(() => {
-          // トリミングモーダルが出ない場合はスキップ
-        })
-      }
+      // トリミングモーダルが表示される（Spec#35）
+      await expect(page.getByTestId('cropper-modal')).toBeVisible({ timeout: 5000 })
     })
   })
 })
