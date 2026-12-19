@@ -230,7 +230,7 @@ describe('LoginDialog', () => {
         expect(mockLogin).toHaveBeenCalledWith(
           expect.objectContaining({ userId: 1, language: 'ko' }),
           'test-token',
-          false
+          false // チェックボックスは操作していないので、初期値（チェックなし）のまま
         )
       })
     })
