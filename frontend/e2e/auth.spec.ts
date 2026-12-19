@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { initCookieConsent } from './helpers/auth'
+import { initCookieConsent, openLoginDialog, openSignUpDialog, SIGN_UP_HEADING, waitForSplash } from './helpers/auth'
 
 /**
  * 認証テスト
@@ -9,17 +9,12 @@ test.describe('Authentication Tests', () => {
   test.beforeEach(async ({ page }) => {
     await initCookieConsent(page)
     await page.goto('/')
-    // スプラッシュ画面が消えるまで待機
-    await page.waitForTimeout(3000)
+    await waitForSplash(page)
   })
 
   test.describe('ログインフォーム', () => {
     test.beforeEach(async ({ page }) => {
-      // メニューを開いてログインダイアログを表示
-      await page.getByRole('button', { name: 'メニュー' }).click()
-      await page.getByRole('button', { name: 'ログイン' }).click()
-      // ダイアログが開くのを待機
-      await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible()
+      await openLoginDialog(page)
     })
 
     test('ログインフォームが表示される', async ({ page }) => {
@@ -53,7 +48,7 @@ test.describe('Authentication Tests', () => {
     })
 
     test('「ログイン状態を保持する」チェックボックスが機能する', async ({ page }) => {
-      const checkbox = page.getByRole('checkbox')
+      const checkbox = page.getByRole('checkbox', { name: 'ログイン状態を保持する' })
 
       // 初期状態ではチェックされていない
       await expect(checkbox).not.toBeChecked()
@@ -68,43 +63,41 @@ test.describe('Authentication Tests', () => {
       await page.getByRole('button', { name: '新規登録' }).click()
 
       // 新規登録ダイアログが表示されることを確認
-      await expect(page.getByRole('heading', { name: 'アカウント作成' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: SIGN_UP_HEADING })).toBeVisible()
     })
   })
 
   test.describe('新規登録フォーム', () => {
     test.beforeEach(async ({ page }) => {
-      // メニューを開いて新規登録ダイアログを表示
-      await page.getByRole('button', { name: 'メニュー' }).click()
-      await page.getByRole('button', { name: '新規アカウント作成' }).click()
-      // ダイアログが開くのを待機
-      await expect(page.getByRole('heading', { name: 'アカウント作成' })).toBeVisible()
+      // Spec#104: メニューの「新規アカウント作成」はなくなり、ログインダイアログの「新規登録」から開く
+      await openSignUpDialog(page)
     })
 
     test('新規登録フォームが表示される', async ({ page }) => {
       // 表示名入力欄が表示されることを確認
-      await expect(page.getByPlaceholder('山田太郎')).toBeVisible()
+      await expect(page.getByPlaceholder('山田太郎、半角・全角12文字以内')).toBeVisible()
       // メールアドレス入力欄が表示されることを確認
       await expect(page.getByPlaceholder('example@photlas.com')).toBeVisible()
       // パスワード入力欄が表示されることを確認
-      await expect(page.getByPlaceholder('8-20文字、数字・小文字・大文字を含む')).toBeVisible()
+      await expect(page.getByPlaceholder('例: Abcde123')).toBeVisible()
     })
 
     test('フォームに入力できる', async ({ page }) => {
-      await page.getByPlaceholder('山田太郎').fill('テストユーザー')
+      await page.getByPlaceholder('山田太郎、半角・全角12文字以内').fill('テストユーザー')
       await page.getByPlaceholder('example@photlas.com').fill('test@example.com')
 
       // 入力値が反映されていることを確認
-      await expect(page.getByPlaceholder('山田太郎')).toHaveValue('テストユーザー')
+      await expect(page.getByPlaceholder('山田太郎、半角・全角12文字以内')).toHaveValue('テストユーザー')
       await expect(page.getByPlaceholder('example@photlas.com')).toHaveValue('test@example.com')
     })
 
-    test('ログインリンクからログインダイアログに遷移できる', async ({ page }) => {
-      // ダイアログ内のログインリンクをクリック
-      await page.getByRole('button', { name: 'ログイン' }).click()
+    test('ログインへのリンクからログインダイアログに遷移できる', async ({ page }) => {
+      // ダイアログ内のログインへのリンク（「Google、LINEアカウントで登録される方は こちら」）をクリック
+      await page.getByRole('button', { name: 'こちら', exact: true }).click()
 
-      // ログインダイアログが表示されることを確認
-      await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible()
+      // ログインダイアログが表示され、新規登録ダイアログは閉じる
+      await expect(page.getByRole('heading', { name: 'ログイン', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: SIGN_UP_HEADING })).not.toBeVisible()
     })
   })
 })

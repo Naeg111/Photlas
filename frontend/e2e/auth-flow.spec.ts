@@ -1,5 +1,15 @@
 import { test, expect, Page } from '@playwright/test'
-import { initCookieConsent } from './helpers/auth'
+import {
+  initCookieConsent,
+  waitForSplash,
+  openLoginDialog as openLoginDialogFromMenu,
+  openSignUpDialog as openSignUpDialogFromMenu,
+  performSignUp,
+  verifyEmailByApi,
+  generateUniqueEmail,
+  SIGN_UP_HEADING,
+  TEST_PASSWORD,
+} from './helpers/auth'
 
 /**
  * 認証フロー全体E2Eテスト（実連携版）
@@ -14,61 +24,28 @@ import { initCookieConsent } from './helpers/auth'
  * 前提条件:
  * - バックエンドが localhost:8080 で起動していること
  * - データベースが正常に接続されていること
+ * - 確認メールを送れること（ローカルでは localhost:1025 で SMTP を受け付けるものが必要）
  */
 
 // テストで使用する定数
-const VALID_PASSWORD = 'TestPass123'
-const TEST_API_KEY = 'e2e-test-api-key'
+const VALID_PASSWORD = TEST_PASSWORD
 
 /**
- * バックエンドAPIのベースURLを取得
- */
-function getApiBaseUrl(page: Page): string {
-  const baseURL = page.url()
-  if (baseURL.includes('test.photlas.jp')) {
-    return 'https://test.photlas.jp/api/v1'
-  }
-  return 'http://localhost:8080/api/v1'
-}
-
-/**
- * メール認証をバイパスする（テスト用内部API）
- */
-async function verifyEmailByApi(page: Page, email: string) {
-  const apiBaseUrl = getApiBaseUrl(page)
-  await page.request.post(`${apiBaseUrl}/internal/test/verify-email`, {
-    headers: { 'Content-Type': 'application/json', 'X-API-Key': TEST_API_KEY },
-    data: { email },
-  })
-}
-
-/**
- * ユニークなメールアドレスを生成
- */
-function generateUniqueEmail(prefix: string): string {
-  return `${prefix}-${Date.now()}@example.com`
-}
-
-/**
- * ログインダイアログを開く共通処理
+ * トップページを開き直し、ログインダイアログを表示する
  */
 async function openLoginDialog(page: Page) {
   await page.goto('/')
-  await page.waitForTimeout(3000)
-  await page.getByRole('button', { name: 'メニュー' }).click()
-  await page.getByRole('button', { name: 'ログイン' }).click()
-  await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible()
+  await waitForSplash(page)
+  await openLoginDialogFromMenu(page)
 }
 
 /**
- * 新規登録ダイアログを開く共通処理
+ * トップページを開き直し、新規登録ダイアログを表示する（Spec#104: ログインダイアログの「新規登録」から開く）
  */
 async function openSignUpDialog(page: Page) {
   await page.goto('/')
-  await page.waitForTimeout(3000)
-  await page.getByRole('button', { name: 'メニュー' }).click()
-  await page.getByRole('button', { name: '新規アカウント作成' }).click()
-  await expect(page.getByRole('heading', { name: 'アカウント作成' })).toBeVisible()
+  await waitForSplash(page)
+  await openSignUpDialogFromMenu(page)
 }
 
 /**
@@ -85,8 +62,6 @@ async function performLogin(
   if (rememberMe) {
     // ログインダイアログ内の「ログイン状態を保持する」チェックボックスを特定
     await page.getByLabel('ログイン状態を保持する').check()
-    // チェックボックス操作後に少し待機
-    await page.waitForTimeout(100)
   }
   // ログインボタンが有効になっていることを確認してからクリック
   const loginButton = page.getByRole('button', { name: 'ログイン', exact: true })
@@ -95,15 +70,10 @@ async function performLogin(
 }
 
 /**
- * フォームに有効な情報を入力して登録する共通処理
+ * フォームに有効な情報を入力して登録する共通処理（同意のチェックボックスもすべて入れる）
  */
 async function fillValidFormAndSubmit(page: Page, email: string, password: string) {
-  await page.getByPlaceholder('山田太郎').fill('テストユーザー')
-  await page.getByPlaceholder('example@photlas.com').fill(email)
-  await page.getByPlaceholder('8-20文字、数字・小文字・大文字を含む').fill(password)
-  await page.getByPlaceholder('パスワードを再入力').fill(password)
-  await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: '登録する' }).click()
+  await performSignUp(page, email, password)
 }
 
 /**
@@ -125,6 +95,10 @@ async function expectUnauthenticated(page: Page) {
 }
 
 test.describe('認証フロー全体 E2Eテスト', () => {
+  test.beforeEach(async ({ page }) => {
+    await initCookieConsent(page)
+  })
+
   test.describe('E2Eシナリオ: 新規登録→ログイン→ログアウト', () => {
     test('新規登録後、同じ認証情報でログインできる', async ({ page }) => {
       const uniqueEmail = generateUniqueEmail('flow-signup-login')
@@ -261,8 +235,7 @@ test.describe('認証フロー全体 E2Eテスト', () => {
       await page.context().clearCookies()
       // 新しいセッションとしてページを再度読み込む（reloadではなくgotoで完全再初期化）
       await page.goto('/')
-      await page.waitForLoadState('networkidle')
-      await page.waitForTimeout(3000)
+      await waitForSplash(page)
 
       // ユーザー作成
       await openSignUpDialog(page)
@@ -300,9 +273,8 @@ test.describe('認証フロー全体 E2Eテスト', () => {
     test('未ログイン状態で写真投稿ボタンをクリックするとLoginRequiredDialogが表示される', async ({
       page,
     }) => {
-      await initCookieConsent(page)
       await page.goto('/')
-      await page.waitForTimeout(3000)
+      await waitForSplash(page)
 
       // 写真投稿ボタンをクリック
       await page.getByRole('button', { name: '投稿' }).click()
@@ -312,9 +284,8 @@ test.describe('認証フロー全体 E2Eテスト', () => {
     })
 
     test('LoginRequiredDialogの「ログイン」ボタンでLoginDialogが開く', async ({ page }) => {
-      await initCookieConsent(page)
       await page.goto('/')
-      await page.waitForTimeout(3000)
+      await waitForSplash(page)
 
       // 写真投稿ボタンをクリック
       await page.getByRole('button', { name: '投稿' }).click()
@@ -329,9 +300,8 @@ test.describe('認証フロー全体 E2Eテスト', () => {
     test('LoginRequiredDialogの「新規アカウント作成」ボタンでSignUpDialogが開く', async ({
       page,
     }) => {
-      await initCookieConsent(page)
       await page.goto('/')
-      await page.waitForTimeout(3000)
+      await waitForSplash(page)
 
       // 写真投稿ボタンをクリック
       await page.getByRole('button', { name: '投稿' }).click()
@@ -339,8 +309,8 @@ test.describe('認証フロー全体 E2Eテスト', () => {
       // LoginRequiredDialogの「新規アカウント作成」ボタンをクリック
       await page.getByRole('button', { name: '新規アカウント作成' }).click()
 
-      // SignUpDialogが開くことを確認
-      await expect(page.getByRole('heading', { name: 'アカウント作成' })).toBeVisible()
+      // SignUpDialogが開くことを確認（Spec#104: 登録方法の選択を経ずに、直接開く）
+      await expect(page.getByRole('heading', { name: SIGN_UP_HEADING })).toBeVisible()
     })
   })
 
@@ -368,7 +338,7 @@ test.describe('認証フロー全体 E2Eテスト', () => {
 
       // ページリロード
       await page.reload()
-      await page.waitForTimeout(3000)
+      await waitForSplash(page)
 
       // 認証状態が維持されていることを確認
       await expectAuthenticated(page)
@@ -404,7 +374,7 @@ test.describe('認証フロー全体 E2Eテスト', () => {
       await page.context().clearCookies()
       await page.evaluate(() => sessionStorage.clear())
       await page.goto('/')
-      await page.waitForTimeout(3000)
+      await waitForSplash(page)
 
       // 未認証状態になっていることを確認
       await expectUnauthenticated(page)

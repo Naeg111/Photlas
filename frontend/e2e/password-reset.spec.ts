@@ -56,7 +56,7 @@ test.describe('パスワードリセット機能', () => {
       await page.getByLabel('メールアドレス').fill('test@example.com')
 
       // 送信ボタンをクリック
-      await page.getByRole('button', { name: '送信' }).click()
+      await page.getByRole('button', { name: '送信', exact: true }).click()
 
       // 成功メッセージが表示される（ユーザー列挙攻撃防止のため、存在しないメールでも成功扱い）
       await expect(page.getByText('パスワード再設定用のメールを送信しました。受信トレイをご確認ください。')).toBeVisible({
@@ -64,14 +64,14 @@ test.describe('パスワードリセット機能', () => {
       })
     })
 
-    test('メールアドレス未入力で送信するとエラーが表示される', async ({ page }) => {
+    test('メールアドレスが未入力のあいだは送信できない', async ({ page }) => {
       await openPasswordResetDialog(page)
 
-      // 未入力のまま送信
-      await page.getByRole('button', { name: '送信' }).click()
-
-      // エラーメッセージが表示される
-      await expect(page.getByText('メールアドレスは必須です')).toBeVisible()
+      // 未入力のあいだは「送信」ボタンが押せず、入力すると押せるようになる（Spec#6 5.）
+      const submitButton = page.getByRole('button', { name: '送信', exact: true })
+      await expect(submitButton).toBeDisabled()
+      await page.getByLabel('メールアドレス').fill('test@example.com')
+      await expect(submitButton).toBeEnabled()
     })
 
     test('不正なメールアドレス形式でエラーが表示される', async ({ page }) => {
@@ -79,17 +79,18 @@ test.describe('パスワードリセット機能', () => {
 
       // 不正な形式を入力
       await page.getByLabel('メールアドレス').fill('invalid-email')
-      await page.getByRole('button', { name: '送信' }).click()
+      await page.getByRole('button', { name: '送信', exact: true }).click()
 
-      // エラーメッセージが表示される
-      await expect(page.getByText('正しいメールアドレス形式で入力してください')).toBeVisible()
+      // エラーメッセージが表示され、送信は行われない（Spec#6 5.）
+      await expect(page.getByText('メールアドレスの形式が正しくありません')).toBeVisible()
+      await expect(page.getByText('パスワード再設定用のメールを送信しました')).toHaveCount(0)
     })
 
     test('閉じるボタンでダイアログを閉じられる', async ({ page }) => {
       await openPasswordResetDialog(page)
 
-      // 閉じるボタンをクリック
-      await page.getByRole('button', { name: '閉じる' }).click()
+      // 右上の閉じるボタン（×）をクリック
+      await page.getByRole('button', { name: 'Close' }).click()
 
       // ダイアログが閉じる
       await expect(page.getByRole('heading', { name: 'パスワードリセット' })).not.toBeVisible()
@@ -185,16 +186,18 @@ test.describe('パスワードリセット機能', () => {
       await expect(page.getByText(/数字/)).toBeVisible({ timeout: 5000 })
     })
 
-    test('パスワードが20文字を超える場合エラーが表示される', async ({ page }) => {
+    test('パスワードは20文字までしか入力できない', async ({ page }) => {
       await page.goto('/reset-password?token=test-token')
-      await page.waitForTimeout(1000)
 
-      const longPassword = 'Abcdefghij1234567890k'
-      await page.getByLabel('新しいパスワード', { exact: true }).fill(longPassword)
-      await page.getByLabel('新しいパスワード（確認）').fill(longPassword)
-      await page.getByRole('button', { name: 'パスワードを再設定' }).click()
+      // 新規登録と同じルール（Spec#6・#21: 8〜20文字）。入力欄は 21 文字目以降を受け付けない（signup.spec.ts と同じ）
+      const longPassword = 'Abcdefghij1234567890k' // 21文字
+      const passwordInput = page.getByLabel('新しいパスワード', { exact: true })
+      const confirmInput = page.getByLabel('新しいパスワード（確認）')
+      await passwordInput.fill(longPassword)
+      await confirmInput.fill(longPassword)
 
-      await expect(page.getByText(/20文字/)).toBeVisible({ timeout: 5000 })
+      await expect(passwordInput).toHaveValue(longPassword.slice(0, 20))
+      await expect(confirmInput).toHaveValue(longPassword.slice(0, 20))
     })
 
     test('パスワードの表示/非表示を切り替えられる', async ({ page }) => {
