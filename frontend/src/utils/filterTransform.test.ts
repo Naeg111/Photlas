@@ -3,12 +3,15 @@ import {
   transformMonths,
   transformTimesOfDay,
   transformWeathers,
+  transformDeviceTypes,
   transformCategories,
   categoryNamesToIds,
 } from './filterTransform'
 import {
   TIME_OF_DAY_MORNING, TIME_OF_DAY_DAY, TIME_OF_DAY_EVENING, TIME_OF_DAY_NIGHT,
   WEATHER_SUNNY, WEATHER_CLOUDY, WEATHER_RAIN, WEATHER_SNOW,
+  DEVICE_TYPE_SLR, DEVICE_TYPE_MIRRORLESS, DEVICE_TYPE_COMPACT,
+  DEVICE_TYPE_SMARTPHONE, DEVICE_TYPE_FILM, DEVICE_TYPE_OTHER,
 } from './codeConstants'
 
 /**
@@ -81,6 +84,39 @@ describe('filterTransform', () => {
 
     it('不正な値をフィルタリングする', () => {
       expect(transformWeathers(['暴風', 'abc'])).toEqual([])
+    })
+  })
+
+  // Spec#46・#87: フィルター画面（FilterPanel）は機材種別を英字（SLR など）で渡し、
+  // API には数値コード（501〜506）で送る
+  describe('transformDeviceTypes', () => {
+    it('全6機材種別の英字を数値コードに変換する', () => {
+      expect(transformDeviceTypes(['SLR', 'MIRRORLESS', 'COMPACT', 'SMARTPHONE', 'FILM', 'OTHER'])).toEqual([
+        DEVICE_TYPE_SLR, DEVICE_TYPE_MIRRORLESS, DEVICE_TYPE_COMPACT,
+        DEVICE_TYPE_SMARTPHONE, DEVICE_TYPE_FILM, DEVICE_TYPE_OTHER,
+      ])
+    })
+
+    it('SLR を 501 に変換する', () => {
+      expect(transformDeviceTypes(['SLR'])).toEqual([501])
+    })
+
+    it('空配列で空配列を返す', () => {
+      expect(transformDeviceTypes([])).toEqual([])
+    })
+
+    it('不正な値をフィルタリングする', () => {
+      expect(transformDeviceTypes(['DRONE', 'slr', ''])).toEqual([])
+    })
+
+    it('日本語のラベルは受け付けない（フィルター画面は英字で渡す）', () => {
+      expect(transformDeviceTypes(['一眼レフ', 'ミラーレス'])).toEqual([])
+    })
+
+    it('有効・無効が混在する場合、有効なもののみ返す', () => {
+      expect(transformDeviceTypes(['MIRRORLESS', 'invalid', 'FILM'])).toEqual([
+        DEVICE_TYPE_MIRRORLESS, DEVICE_TYPE_FILM,
+      ])
     })
   })
 
