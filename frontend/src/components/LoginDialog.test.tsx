@@ -74,6 +74,25 @@ describe('LoginDialog', () => {
       expect(screen.getByLabelText('ログイン状態を保持する')).toBeInTheDocument()
     })
 
+    it('Spec#5 - 「ログイン状態を保持する」は最初はチェックされていない', () => {
+      render(<LoginDialog {...defaultProps} />)
+
+      expect(screen.getByLabelText('ログイン状態を保持する')).not.toBeChecked()
+    })
+
+    it('Spec#5 - チェックを入れて閉じ、もう一度開くと「ログイン状態を保持する」は外れている', async () => {
+      const user = userEvent.setup()
+      const { rerender } = render(<LoginDialog {...defaultProps} />)
+
+      await user.click(screen.getByLabelText('ログイン状態を保持する'))
+      expect(screen.getByLabelText('ログイン状態を保持する')).toBeChecked()
+
+      rerender(<LoginDialog {...defaultProps} open={false} />)
+      rerender(<LoginDialog {...defaultProps} open />)
+
+      expect(screen.getByLabelText('ログイン状態を保持する')).not.toBeChecked()
+    })
+
     it('renders login button', () => {
       render(<LoginDialog {...defaultProps} />)
 
@@ -195,7 +214,7 @@ describe('LoginDialog', () => {
         expect(mockLogin).toHaveBeenCalledWith(
           { userId: 1, email: 'test@example.com', username: 'testuser', role: 'user' },
           'test-token',
-          true // rememberMe is true by default
+          false // 「ログイン状態を保持する」は最初はチェックされていない（Spec#5）
         )
         expect(toast).toHaveBeenCalledWith('ログインしました')
         expect(defaultProps.onOpenChange).toHaveBeenCalledWith(false)
@@ -224,12 +243,12 @@ describe('LoginDialog', () => {
         expect(mockLogin).toHaveBeenCalledWith(
           expect.objectContaining({ userId: 1, language: 'ko' }),
           'test-token',
-          true
+          false // チェックボックスは操作していないので、初期値（チェックなし）のまま
         )
       })
     })
 
-    it('passes rememberMe=false when checkbox is unchecked', async () => {
+    it('passes rememberMe=true when checkbox is checked', async () => {
       const user = userEvent.setup()
       mockFetch.mockResolvedValueOnce(
         new Response(
@@ -242,7 +261,7 @@ describe('LoginDialog', () => {
 
       await user.type(screen.getByLabelText('メールアドレス'), 'test@example.com')
       await user.type(screen.getByLabelText('パスワード'), 'Password123')
-      // デフォルトONなのでクリックでOFFにする
+      // 最初はチェックされていないので、クリックでチェックを入れる
       await user.click(screen.getByLabelText('ログイン状態を保持する'))
       await user.click(screen.getByRole('button', { name: 'ログイン' }))
 
@@ -250,7 +269,7 @@ describe('LoginDialog', () => {
         expect(mockLogin).toHaveBeenCalledWith(
           expect.anything(),
           expect.anything(),
-          false // rememberMe is false (unchecked)
+          true // rememberMe is true (checked)
         )
       })
     })

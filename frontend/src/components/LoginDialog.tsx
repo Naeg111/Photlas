@@ -46,7 +46,7 @@ export function LoginDialog({
   const { login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [rememberMe, setRememberMe] = useState(true)
+  const [rememberMe, setRememberMe] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [isEmailNotVerified, setIsEmailNotVerified] = useState(false)
@@ -63,6 +63,8 @@ export function LoginDialog({
     if (!open) {
       setEmail('')
       setPassword('')
+      // Spec#5: 「ログイン状態を保持する」は開くたびに外れた状態から始める
+      setRememberMe(false)
       setShowPassword(false)
       setError('')
       setIsEmailNotVerified(false)
