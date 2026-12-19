@@ -1,4 +1,4 @@
-import { Page, expect } from '@playwright/test'
+import { Page, expect, test } from '@playwright/test'
 
 /**
  * E2Eテスト用認証ヘルパー
@@ -12,9 +12,10 @@ const TEST_API_KEY = 'e2e-test-api-key'
 /**
  * バックエンドAPIのベースURLを取得
  * ステージング環境ではtest.photlas.jpのAPI、ローカルではlocalhost:8080を使用
+ * 開いているページの URL ではなく Playwright の設定（baseURL）で決めるので、ページを開く前に呼んでもよい
  */
-function getApiBaseUrl(page: Page): string {
-  const baseURL = page.url()
+function getApiBaseUrl(): string {
+  const baseURL = test.info().project.use.baseURL ?? ''
   if (baseURL.includes('test.photlas.jp')) {
     return 'https://test.photlas.jp/api/v1'
   }
@@ -163,7 +164,7 @@ export async function performSignUp(
  * メール認証をバイパスする（テスト用内部APIを使用）
  */
 export async function verifyEmailByApi(page: Page, email: string): Promise<void> {
-  const apiBaseUrl = getApiBaseUrl(page)
+  const apiBaseUrl = getApiBaseUrl()
   const response = await page.request.post(`${apiBaseUrl}/internal/test/verify-email`, {
     headers: {
       'Content-Type': 'application/json',
@@ -221,7 +222,7 @@ export async function clearStorage(page: Page): Promise<void> {
  * 画面の変更（同意のチェックボックスや確認の手順など）に左右されないよう API で作る。
  */
 export async function registerAccountByApi(page: Page, email: string): Promise<void> {
-  const apiBaseUrl = getApiBaseUrl(page)
+  const apiBaseUrl = getApiBaseUrl()
   // 表示名は 2〜12 文字。並列で動いても重ならないよう、時刻と乱数から 11 文字で作る
   const username = `e${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 6)}`
   const response = await page.request.post(`${apiBaseUrl}/auth/register`, {
