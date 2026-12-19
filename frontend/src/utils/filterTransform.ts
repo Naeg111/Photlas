@@ -3,7 +3,7 @@
  * Spec#16: フィルター機能 - UI表示値からAPI値への変換
  * Spec#87: 数値コード対応
  *
- * FilterPanelで選択された日本語の値をバックエンドAPIが期待する数値コードに変換する
+ * FilterPanelで選択された値（日本語のラベル。機材種別だけは英字）をバックエンドAPIが期待する数値コードに変換する
  */
 
 import {
@@ -62,15 +62,18 @@ export function transformWeathers(weathers: string[]): number[] {
 
 /**
  * 機材種別の変換（数値コード）
+ * FilterPanel は機材種別を英字（Spec#46 の値）で渡すので、英字から数値コードに変換する
+ * "SLR" → 501, "MIRRORLESS" → 502, "COMPACT" → 503,
+ * "SMARTPHONE" → 504, "FILM" → 505, "OTHER" → 506
  */
 export function transformDeviceTypes(deviceTypes: string[]): number[] {
   const mapping: Record<string, number> = {
-    '一眼レフ': DEVICE_TYPE_SLR,
-    'ミラーレス': DEVICE_TYPE_MIRRORLESS,
-    'コンパクト': DEVICE_TYPE_COMPACT,
-    'スマートフォン': DEVICE_TYPE_SMARTPHONE,
-    'フィルム': DEVICE_TYPE_FILM,
-    'その他': DEVICE_TYPE_OTHER,
+    'SLR': DEVICE_TYPE_SLR,
+    'MIRRORLESS': DEVICE_TYPE_MIRRORLESS,
+    'COMPACT': DEVICE_TYPE_COMPACT,
+    'SMARTPHONE': DEVICE_TYPE_SMARTPHONE,
+    'FILM': DEVICE_TYPE_FILM,
+    'OTHER': DEVICE_TYPE_OTHER,
   };
 
   return deviceTypes
