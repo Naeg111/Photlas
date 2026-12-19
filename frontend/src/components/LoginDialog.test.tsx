@@ -80,6 +80,19 @@ describe('LoginDialog', () => {
       expect(screen.getByLabelText('ログイン状態を保持する')).not.toBeChecked()
     })
 
+    it('Spec#5 - チェックを入れて閉じ、もう一度開くと「ログイン状態を保持する」は外れている', async () => {
+      const user = userEvent.setup()
+      const { rerender } = render(<LoginDialog {...defaultProps} />)
+
+      await user.click(screen.getByLabelText('ログイン状態を保持する'))
+      expect(screen.getByLabelText('ログイン状態を保持する')).toBeChecked()
+
+      rerender(<LoginDialog {...defaultProps} open={false} />)
+      rerender(<LoginDialog {...defaultProps} open />)
+
+      expect(screen.getByLabelText('ログイン状態を保持する')).not.toBeChecked()
+    })
+
     it('renders login button', () => {
       render(<LoginDialog {...defaultProps} />)
 

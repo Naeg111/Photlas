@@ -63,6 +63,8 @@ export function LoginDialog({
     if (!open) {
       setEmail('')
       setPassword('')
+      // Spec#5: 「ログイン状態を保持する」は開くたびに外れた状態から始める
+      setRememberMe(false)
       setShowPassword(false)
       setError('')
       setIsEmailNotVerified(false)
