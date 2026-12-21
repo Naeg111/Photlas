@@ -358,6 +358,67 @@ describe('useProfileEdit', () => {
       expect(s3PutHeaders['x-amz-tagging']).toBe('status=pending')
       // Spec#124: 同上、署名対象に含まれているため必須
       expect(s3PutHeaders['Cache-Control']).toBe('public, max-age=31536000, immutable')
+      // Spec#162: 上書きを禁止する条件。同上、署名対象に含まれているため必須
+      expect(s3PutHeaders['If-None-Match']).toBe('*')
+    })
+
+    /** 画像を選んで保存し、サーバーの応答に応じたトーストを確かめる */
+    async function saveImage() {
+      const { result } = renderHook(() => useProfileEdit(defaultProps))
+      await act(async () => {
+        await result.current.handleCropComplete(new Blob(['cropped-data'], { type: 'image/jpeg' }))
+      })
+      await act(async () => {
+        await result.current.handleSaveAllChanges()
+      })
+      return result
+    }
+
+    const limitedResponse = () =>
+      new Response(JSON.stringify({ code: 'PROFILE_IMAGE_CHANGE_LIMITED' }), {
+        status: 429,
+        headers: { 'Retry-After': '86400' },
+      })
+    const uploadUrlResponse = () =>
+      new Response(JSON.stringify({ uploadUrl: 'https://s3.example.com/upload', objectKey: 'profile-images/1/a.jpg' }))
+    const LIMITED_MESSAGE =
+      'プロフィール画像の変更は24時間で1回までです。あと24時間0分で、また変更できるようになります。'
+
+    it('Spec#162 - URL の発行が24時間の上限で断られたら、待ち時間を知らせ、アップロードしない', async () => {
+      mockFetch.mockResolvedValueOnce(limitedResponse())
+
+      const result = await saveImage()
+
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(toast.error).toHaveBeenCalledWith(LIMITED_MESSAGE)
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(result.current.hasUnsavedChanges).toBe(true)
+    })
+
+    it('Spec#162 - 保存が24時間の上限で断られたら、汎用の失敗の文ではなく待ち時間を知らせる', async () => {
+      mockFetch
+        .mockResolvedValueOnce(uploadUrlResponse())
+        .mockResolvedValueOnce({ ok: true })
+        .mockResolvedValueOnce(limitedResponse())
+
+      await saveImage()
+
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(toast.error).toHaveBeenCalledWith(LIMITED_MESSAGE)
+    })
+
+    it('Spec#162 - 審査で隔離された画像の保存が断られたら、設定できない理由を知らせる', async () => {
+      mockFetch
+        .mockResolvedValueOnce(uploadUrlResponse())
+        .mockResolvedValueOnce({ ok: true })
+        .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'UPLOAD_QUARANTINED' }), { status: 400 }))
+
+      await saveImage()
+
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(toast.error).toHaveBeenCalledWith(
+        'この画像はコンテンツポリシーに違反している可能性があるため、プロフィール画像に設定できません。'
+      )
     })
 
     it('レポート#5-3 - handleSaveAllChangesでS3 PUTが失敗した場合にエラートーストが表示される', async () => {
