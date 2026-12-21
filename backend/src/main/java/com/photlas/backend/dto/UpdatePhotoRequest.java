@@ -13,7 +13,14 @@ public class UpdatePhotoRequest {
     @Size(max = 1, message = "カテゴリーは1つのみ選択できます")
     private List<String> categories;
 
+    /** {@code null} なら変更なし。天気を消すときは {@link #clearWeather} を使う。 */
     private Integer weather;
+
+    /**
+     * Spec#162: {@code true} なら天気を消す（{@code weather} は無視する）。
+     * 投稿のときに AI が天気を埋めるため、あとから消せるようにする。
+     */
+    private Boolean clearWeather;
 
     @Size(max = 100, message = "施設名・店名は100文字以内で入力してください")
     private String placeName;
@@ -22,6 +29,7 @@ public class UpdatePhotoRequest {
      * Spec#135 追補（編集対応）: 詳細カテゴリー（キーワード）の tagId 群。
      * {@code null} なら変更なし、空リストなら全消去、要素があればその内容へ置き換える。
      */
+    @Size(max = CreatePhotoRequest.MAX_TAG_COUNT, message = "キーワードは20個以内で指定してください")
     private List<Long> tagIds;
 
     public List<String> getCategories() {
@@ -46,6 +54,14 @@ public class UpdatePhotoRequest {
 
     public void setWeather(Integer weather) {
         this.weather = weather;
+    }
+
+    public Boolean getClearWeather() {
+        return clearWeather;
+    }
+
+    public void setClearWeather(Boolean clearWeather) {
+        this.clearWeather = clearWeather;
     }
 
     public String getPlaceName() {

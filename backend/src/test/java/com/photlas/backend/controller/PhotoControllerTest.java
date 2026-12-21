@@ -134,7 +134,6 @@ public class PhotoControllerTest {
 
     // テストデータ定数 - S3関連
     private static final String S3_OBJECT_KEY_TEST = "uploads/1/00000000-0000-0000-0000-000000000000.jpg";
-    private static final String S3_OBJECT_KEY_PREFIX = "uploads/1/00000000-0000-0000-0000-00000000";
     private static final String S3_FOLDER_UPLOADS = "uploads";
     private static final String S3_EXTENSION_JPG = "jpg";
     private static final String S3_CONTENT_TYPE_JPEG = "image/jpeg";
@@ -237,6 +236,11 @@ public class PhotoControllerTest {
         return photoRepository.save(photo);
     }
 
+    /** Spec#162: 投稿に使えるのは自分のキー（uploads/{自分の ID}/）だけなので、テスト用のユーザーのキーを作る。 */
+    private String ownKey(String fileName) {
+        return "uploads/" + testUser.getId() + "/" + fileName;
+    }
+
     /**
      * CreatePhotoRequestを作成するヘルパーメソッド
      */
@@ -295,7 +299,7 @@ public class PhotoControllerTest {
     @DisplayName("正常ケース - 新規スポット作成を伴う写真投稿")
     void testCreatePhoto_NewSpot_ReturnsCreatedWithPhotoData() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "001.jpg",
+                ownKey("00000000-0000-0000-0000-000000000001.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -309,7 +313,7 @@ public class PhotoControllerTest {
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath(JSON_PATH_PHOTO_ID).exists())
-                .andExpect(jsonPath(JSON_PATH_PHOTO_IMAGE_URL, containsString(S3_OBJECT_KEY_PREFIX + "001.jpg")))
+                .andExpect(jsonPath(JSON_PATH_PHOTO_IMAGE_URL, containsString(ownKey("00000000-0000-0000-0000-000000000001.jpg"))))
                 .andExpect(jsonPath(JSON_PATH_PHOTO_SHOT_AT, is(FORMATTED_DATETIME_1)))
                 .andExpect(jsonPath(JSON_PATH_SPOT_ID).exists())
                 .andExpect(jsonPath(JSON_PATH_SPOT_LATITUDE, is(35.658581)))
@@ -325,7 +329,7 @@ public class PhotoControllerTest {
         Spot existingSpot = createSpot(LATITUDE_NEARBY, LONGITUDE_NEARBY);
 
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "002.jpg",
+                ownKey("00000000-0000-0000-0000-000000000002.jpg"),
                 ISO_DATETIME_2,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -347,7 +351,7 @@ public class PhotoControllerTest {
     @DisplayName("正常ケース - 最小限のフィールドで写真投稿")
     void testCreatePhoto_NullTitle_ReturnsCreated() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "003.jpg",
+                ownKey("00000000-0000-0000-0000-000000000003.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -388,7 +392,7 @@ public class PhotoControllerTest {
     @DisplayName("バリデーションエラー - takenAt必須")
     void testCreatePhoto_MissingTakenAt_ReturnsBadRequest() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "006.jpg",
+                ownKey("00000000-0000-0000-0000-000000000006.jpg"),
                 null,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -408,7 +412,7 @@ public class PhotoControllerTest {
     @DisplayName("バリデーションエラー - latitude必須")
     void testCreatePhoto_MissingLatitude_ReturnsBadRequest() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "007.jpg",
+                ownKey("00000000-0000-0000-0000-000000000007.jpg"),
                 ISO_DATETIME_1,
                 null,
                 LONGITUDE_TOKYO_TOWER,
@@ -428,7 +432,7 @@ public class PhotoControllerTest {
     @DisplayName("バリデーションエラー - longitude必須")
     void testCreatePhoto_MissingLongitude_ReturnsBadRequest() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "008.jpg",
+                ownKey("00000000-0000-0000-0000-000000000008.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 null,
@@ -451,7 +455,7 @@ public class PhotoControllerTest {
     @DisplayName("業務エラー - 存在しないカテゴリ名が送信された場合")
     void testCreatePhoto_InvalidCategoryName_ReturnsBadRequest() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "011.jpg",
+                ownKey("00000000-0000-0000-0000-000000000011.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -473,7 +477,7 @@ public class PhotoControllerTest {
     @DisplayName("認証エラー - 未認証ユーザーのアクセス")
     void testCreatePhoto_Unauthorized_ReturnsUnauthorized() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "012.jpg",
+                ownKey("00000000-0000-0000-0000-000000000012.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -491,7 +495,7 @@ public class PhotoControllerTest {
     @DisplayName("認証エラー - 無効なトークン")
     void testCreatePhoto_InvalidToken_ReturnsUnauthorized() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                S3_OBJECT_KEY_PREFIX + "013.jpg",
+                ownKey("00000000-0000-0000-0000-000000000013.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -623,7 +627,7 @@ public class PhotoControllerTest {
     @DisplayName("Spec#159 ②(Q6) - カテゴリ空リストの投稿は400を返す")
     void testCreatePhoto_EmptyCategories_ReturnsBadRequest() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                "uploads/1/b0000000-0000-0000-0000-000000000001.jpg",
+                ownKey("b0000000-0000-0000-0000-000000000001.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -642,7 +646,7 @@ public class PhotoControllerTest {
     @DisplayName("Spec#159 ②(Q6) - カテゴリnullの投稿は400を返す")
     void testCreatePhoto_NullCategories_ReturnsBadRequest() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                "uploads/1/b0000000-0000-0000-0000-000000000002.jpg",
+                ownKey("b0000000-0000-0000-0000-000000000002.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -661,7 +665,7 @@ public class PhotoControllerTest {
     @DisplayName("Spec#159 ②(Q6) - カテゴリ2件以上の投稿は400を返す")
     void testCreatePhoto_MultipleCategories_ReturnsBadRequest() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                "uploads/1/b0000000-0000-0000-0000-000000000003.jpg",
+                ownKey("b0000000-0000-0000-0000-000000000003.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -683,7 +687,7 @@ public class PhotoControllerTest {
     void testCreatePhoto_WithExif_ReturnsExifInResponse() throws Exception {
         String requestJson = """
                 {
-                    "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000001.jpg",
+                    "s3ObjectKey": "uploads/%d/a0000000-0000-0000-0000-000000000001.jpg",
                     "takenAt": "2026-01-15T17:30:00",
                     "latitude": 35.658581,
                     "longitude": 139.745433,
@@ -697,7 +701,7 @@ public class PhotoControllerTest {
                     "imageWidth": 8192,
                     "imageHeight": 5464
                 }
-                """;
+                """.formatted(testUser.getId());
 
         mockMvc.perform(post(ENDPOINT_PHOTOS)
                 .with(csrf())
@@ -720,7 +724,7 @@ public class PhotoControllerTest {
     @DisplayName("Spec#40 - EXIF情報なしの投稿でexifフィールドがnull")
     void testCreatePhoto_WithoutExif_ExifIsNull() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                "uploads/1/b0000000-0000-0000-0000-000000000003.jpg",
+                ownKey("b0000000-0000-0000-0000-000000000003.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -775,7 +779,7 @@ public class PhotoControllerTest {
     void testCreatePhoto_WithCropData_ReturnsCropInResponse() throws Exception {
         String requestJson = """
                 {
-                    "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000002.jpg",
+                    "s3ObjectKey": "uploads/%d/a0000000-0000-0000-0000-000000000002.jpg",
                     "takenAt": "2026-02-08T10:00:00",
                     "latitude": 35.658581,
                     "longitude": 139.745433,
@@ -784,7 +788,7 @@ public class PhotoControllerTest {
                     "cropCenterY": 0.7,
                     "cropZoom": 1.5
                 }
-                """;
+                """.formatted(testUser.getId());
 
         mockMvc.perform(post(ENDPOINT_PHOTOS)
                 .with(csrf())
@@ -801,7 +805,7 @@ public class PhotoControllerTest {
     @DisplayName("Spec#49 - クロップデータなし投稿でcropフィールドがレスポンスに含まれない")
     void testCreatePhoto_WithoutCropData_CropNotInResponse() throws Exception {
         CreatePhotoRequest request = createPhotoRequest(
-                "uploads/1/b0000000-0000-0000-0000-000000000004.jpg",
+                ownKey("b0000000-0000-0000-0000-000000000004.jpg"),
                 ISO_DATETIME_1,
                 LATITUDE_TOKYO_TOWER,
                 LONGITUDE_TOKYO_TOWER,
@@ -925,13 +929,13 @@ public class PhotoControllerTest {
         String requestJson = String.format("""
                 {
                     "placeName": "%s",
-                    "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000003.jpg",
+                    "s3ObjectKey": "uploads/%d/a0000000-0000-0000-0000-000000000003.jpg",
                     "takenAt": "2026-01-15T10:00:00",
                     "latitude": 35.658581,
                     "longitude": 139.745433,
                     "categories": ["風景"]
                 }
-                """, longPlaceName);
+                """, longPlaceName, testUser.getId());
 
         mockMvc.perform(post(ENDPOINT_PHOTOS)
                 .with(csrf())
@@ -948,13 +952,13 @@ public class PhotoControllerTest {
     void testCreatePhoto_LatitudeTooHigh_ReturnsBadRequest() throws Exception {
         String requestJson = """
                 {
-                    "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000004.jpg",
+                    "s3ObjectKey": "uploads/%d/a0000000-0000-0000-0000-000000000004.jpg",
                     "takenAt": "2026-01-15T10:00:00",
                     "latitude": 91.0,
                     "longitude": 139.745433,
                     "categories": ["風景"]
                 }
-                """;
+                """.formatted(testUser.getId());
 
         mockMvc.perform(post(ENDPOINT_PHOTOS)
                 .with(csrf())
@@ -969,13 +973,13 @@ public class PhotoControllerTest {
     void testCreatePhoto_LongitudeTooHigh_ReturnsBadRequest() throws Exception {
         String requestJson = """
                 {
-                    "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000005.jpg",
+                    "s3ObjectKey": "uploads/%d/a0000000-0000-0000-0000-000000000005.jpg",
                     "takenAt": "2026-01-15T10:00:00",
                     "latitude": 35.658581,
                     "longitude": 181.0,
                     "categories": ["風景"]
                 }
-                """;
+                """.formatted(testUser.getId());
 
         mockMvc.perform(post(ENDPOINT_PHOTOS)
                 .with(csrf())
@@ -990,13 +994,13 @@ public class PhotoControllerTest {
     void testCreatePhoto_LatitudeTooLow_ReturnsBadRequest() throws Exception {
         String requestJson = """
                 {
-                    "s3ObjectKey": "uploads/1/a0000000-0000-0000-0000-000000000006.jpg",
+                    "s3ObjectKey": "uploads/%d/a0000000-0000-0000-0000-000000000006.jpg",
                     "takenAt": "2026-01-15T10:00:00",
                     "latitude": -91.0,
                     "longitude": 139.745433,
                     "categories": ["風景"]
                 }
-                """;
+                """.formatted(testUser.getId());
 
         mockMvc.perform(post(ENDPOINT_PHOTOS)
                 .with(csrf())

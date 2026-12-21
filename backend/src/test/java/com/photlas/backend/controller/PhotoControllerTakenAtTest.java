@@ -56,7 +56,7 @@ public class PhotoControllerTakenAtTest {
     private static final String ENDPOINT_PHOTOS = "/api/v1/photos";
     private static final String TEST_EMAIL = "taken-at@example.com";
     private static final String CATEGORY_NAME = "自然風景";
-    private static final String S3_OBJECT_KEY = "uploads/1/00000000-0000-0000-0000-000000000161.jpg";
+    private static final String S3_FILE_NAME = "00000000-0000-0000-0000-000000000161.jpg";
     private static final String VALID_TAKEN_AT = "2025-11-11T14:30:00";
     private static final DateTimeFormatter TAKEN_AT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
@@ -88,6 +88,7 @@ public class PhotoControllerTakenAtTest {
     private S3Service s3Service;
 
     private String token;
+    private String s3ObjectKey;
 
     @BeforeEach
     void setUp() {
@@ -98,6 +99,7 @@ public class PhotoControllerTakenAtTest {
         user.setRole(CodeConstants.ROLE_USER);
         userRepository.save(user);
         token = jwtService.generateToken(TEST_EMAIL);
+        s3ObjectKey = "uploads/" + user.getId() + "/" + S3_FILE_NAME;
 
         Category category = new Category();
         category.setCategoryId(CodeConstants.CATEGORY_NATURE);
@@ -110,7 +112,7 @@ public class PhotoControllerTakenAtTest {
     /** 投稿に必要な項目だけを入れたリクエストを作る。 */
     private Map<String, Object> createRequest(String takenAt) {
         Map<String, Object> request = new HashMap<>();
-        request.put("s3ObjectKey", S3_OBJECT_KEY);
+        request.put("s3ObjectKey", s3ObjectKey);
         request.put("takenAt", takenAt);
         request.put("latitude", 35.658581);
         request.put("longitude", 139.745433);
@@ -155,7 +157,7 @@ public class PhotoControllerTakenAtTest {
         photoRepository.flush();
         return jdbcTemplate.queryForMap(
                 "SELECT shot_at, shot_at_offset_minutes, shot_at_offset_source FROM photos WHERE s3_object_key = ?",
-                S3_OBJECT_KEY);
+                s3ObjectKey);
     }
 
     private static String utcNowPlus(long days, long minutes) {

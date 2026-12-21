@@ -1,7 +1,11 @@
 package com.photlas.backend.repository;
 
 import com.photlas.backend.entity.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -46,6 +50,26 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * @return ユーザー（存在しない場合はOptional.empty()）
      */
     Optional<User> findByProfileImageS3Key(String profileImageS3Key);
+
+    /**
+     * Spec#162: ユーザーの行をロックして読む（{@code SELECT ... FOR UPDATE}）。
+     * 待つ時間の上限を付けるため、直接呼ばずに {@code UserLockService} を使うこと。
+     *
+     * @param userId ユーザー ID
+     * @return ロックしたユーザー（存在しない場合はOptional.empty()）
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.id = :userId")
+    Optional<User> findByIdForUpdate(@Param("userId") Long userId);
+
+    /**
+     * Spec#162: 今のトランザクションのあいだだけ、ロックを待つ時間の上限を決める。
+     * JPA の {@code jakarta.persistence.lock.timeout} は PostgreSQL では秒数を指定できないため、SQL で設定する。
+     *
+     * @param timeout 上限（例: {@code 5s}）
+     */
+    @Query(value = "SELECT set_config('lock_timeout', :timeout, true)", nativeQuery = true)
+    String setLockTimeout(@Param("timeout") String timeout);
 
     /**
      * Spec#72: 退会済みで指定日時より前にdeleted_atが設定されたユーザーを取得

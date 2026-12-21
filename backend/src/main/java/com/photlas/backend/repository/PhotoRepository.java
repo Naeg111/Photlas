@@ -365,4 +365,31 @@ public interface PhotoRepository extends JpaRepository<Photo, Long> {
     java.util.Optional<com.photlas.backend.entity.User> findOldestActiveUserBySpotExcluding(
         @org.springframework.data.repository.query.Param("spotId") Long spotId,
         @org.springframework.data.repository.query.Param("excludeUserId") Long excludeUserId);
+
+    /**
+     * Spec#162: 指定したキーのどれかで、そのユーザーが投稿した写真を探す。
+     * 隔離すると、キーの頭に {@code quarantined/} が付くため、両方のキーを渡して探す。
+     */
+    Optional<Photo> findFirstByUserIdAndS3ObjectKeyIn(Long userId, Collection<String> s3ObjectKeys);
+
+    /**
+     * Spec#162: 指定した ID の写真のうち、そのユーザーが投稿したものを返す。
+     */
+    List<Photo> findByUserIdAndPhotoIdIn(Long userId, Collection<Long> photoIds);
+
+    /**
+     * Spec#162: 指定した日時よりあとに投稿した枚数と、そのうちいちばん古い投稿日時を返す。
+     * 審査中・隔離・削除済みも含めて、すべて数える。
+     */
+    @Query("SELECT COUNT(p) AS postCount, MIN(p.createdAt) AS oldestCreatedAt "
+            + "FROM Photo p WHERE p.userId = :userId AND p.createdAt > :since")
+    RecentPosts countPostsSince(@Param("userId") Long userId, @Param("since") LocalDateTime since);
+
+    /** {@link #countPostsSince} の結果 */
+    interface RecentPosts {
+        long getPostCount();
+
+        /** 1枚もなければ {@code null} */
+        LocalDateTime getOldestCreatedAt();
+    }
 }

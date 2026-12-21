@@ -143,7 +143,7 @@ public class PhotoServiceTest {
     @DisplayName("スポット集約ロジック - 新規スポット作成")
     void testCreatePhoto_NoExistingSpot_CreatesNewSpot() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test001.jpg");
         request.setTakenAt("2025-08-15T18:30:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -173,7 +173,7 @@ public class PhotoServiceTest {
         existingSpot = spotRepository.save(existingSpot);
 
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test002.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test002.jpg");
         request.setTakenAt("2025-08-16T19:00:00");
         request.setLatitude(new BigDecimal("35.658581"));  // 既存スポットから約9m
         request.setLongitude(new BigDecimal("139.745433"));
@@ -202,7 +202,7 @@ public class PhotoServiceTest {
         existingSpot = spotRepository.save(existingSpot);
 
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test003.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test003.jpg");
         request.setTakenAt("2025-08-17T20:00:00");
         request.setLatitude(new BigDecimal("35.660581"));  // 約222m離れた位置
         request.setLongitude(new BigDecimal("139.745433"));
@@ -236,7 +236,7 @@ public class PhotoServiceTest {
         spot2 = spotRepository.save(spot2);
 
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test004.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test004.jpg");
         request.setTakenAt("2025-08-18T21:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -253,7 +253,7 @@ public class PhotoServiceTest {
     @DisplayName("カテゴリ保存ロジック - 単一カテゴリの保存")
     void testCreatePhoto_SingleCategory_SavesCorrectly() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test005.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test005.jpg");
         request.setTakenAt("2025-08-19T22:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -273,7 +273,7 @@ public class PhotoServiceTest {
     @DisplayName("カテゴリ保存ロジック - 複数カテゴリの保存")
     void testCreatePhoto_MultipleCategories_SavesCorrectly() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test006.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test006.jpg");
         request.setTakenAt("2025-08-20T23:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -295,7 +295,7 @@ public class PhotoServiceTest {
     @DisplayName("カテゴリ保存ロジック - 存在しないカテゴリ名で例外")
     void testCreatePhoto_NonExistentCategory_ThrowsException() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test007.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test007.jpg");
         request.setTakenAt("2025-08-21T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -310,7 +310,7 @@ public class PhotoServiceTest {
     @DisplayName("天気情報 - ユーザーが天気を指定した場合はその値が保存される")
     void testCreatePhoto_WithWeather_SavesProvidedWeather() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test008.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test008.jpg");
         request.setTakenAt("2025-08-22T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -327,7 +327,7 @@ public class PhotoServiceTest {
     @DisplayName("天気情報 - ユーザーが天気を未指定の場合はnullで保存される")
     void testCreatePhoto_WithoutWeather_SavesNull() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test009.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test009.jpg");
         request.setTakenAt("2020-01-01T00:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -343,7 +343,7 @@ public class PhotoServiceTest {
     @DisplayName("トランザクション - 全ての処理が1つのトランザクションで実行される")
     void testCreatePhoto_AllOperations_ExecutedInSingleTransaction() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test010.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test010.jpg");
         request.setTakenAt("2025-08-23T14:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -367,7 +367,7 @@ public class PhotoServiceTest {
     @DisplayName("トランザクション - カテゴリエラー時は例外をスロー")
     void testCreatePhoto_CategoryError_ThrowsException() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/test011.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/test011.jpg");
         request.setTakenAt("2025-08-24T15:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -385,7 +385,7 @@ public class PhotoServiceTest {
     @DisplayName("Spec#48 - カテゴリなし（空リスト）での投稿が成功する")
     void testCreatePhoto_EmptyCategories_SucceedsWithoutCategory() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/nocat001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/nocat001.jpg");
         request.setTakenAt("2026-01-20T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -402,7 +402,7 @@ public class PhotoServiceTest {
     @DisplayName("Spec#48 - カテゴリnullでの投稿が成功する")
     void testCreatePhoto_NullCategories_SucceedsWithoutCategory() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/nullcat001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/nullcat001.jpg");
         request.setTakenAt("2026-01-21T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -421,7 +421,7 @@ public class PhotoServiceTest {
     @DisplayName("時間帯自動判定 - 朝（5:00〜9:59）の撮影日時からMORNINGが設定される")
     void testCreatePhoto_MorningShot_SetsTimeOfDayToMorning() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/morning001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/morning001.jpg");
         request.setTakenAt("2026-02-17T07:30:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -438,7 +438,7 @@ public class PhotoServiceTest {
     @DisplayName("時間帯自動判定 - 昼（10:00〜15:59）の撮影日時からDAYが設定される")
     void testCreatePhoto_DaytimeShot_SetsTimeOfDayToDay() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/day001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/day001.jpg");
         request.setTakenAt("2026-02-17T12:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -455,7 +455,7 @@ public class PhotoServiceTest {
     @DisplayName("時間帯自動判定 - 夕方（16:00〜17:59）の撮影日時からEVENINGが設定される")
     void testCreatePhoto_EveningShot_SetsTimeOfDayToEvening() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/evening001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/evening001.jpg");
         request.setTakenAt("2026-02-17T17:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -472,7 +472,7 @@ public class PhotoServiceTest {
     @DisplayName("時間帯自動判定 - 夜（18:00〜4:59）の撮影日時からNIGHTが設定される")
     void testCreatePhoto_NightShot_SetsTimeOfDayToNight() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/night001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/night001.jpg");
         request.setTakenAt("2026-02-17T22:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -489,7 +489,7 @@ public class PhotoServiceTest {
     @DisplayName("時間帯自動判定 - 深夜（3:00）の撮影日時からNIGHTが設定される")
     void testCreatePhoto_EarlyMorningShot_SetsTimeOfDayToNight() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/latenight001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/latenight001.jpg");
         request.setTakenAt("2026-02-17T03:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -506,7 +506,7 @@ public class PhotoServiceTest {
     @DisplayName("時間帯自動判定 - 境界値: 5:00はMORNINGになる")
     void testCreatePhoto_BoundaryMorningStart_SetsTimeOfDayToMorning() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/morning5am.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/morning5am.jpg");
         request.setTakenAt("2026-02-17T05:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -522,7 +522,7 @@ public class PhotoServiceTest {
     @DisplayName("時間帯自動判定 - 境界値: 4:59はNIGHTになる")
     void testCreatePhoto_BoundaryNightEnd_SetsTimeOfDayToNight() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/night459.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/night459.jpg");
         request.setTakenAt("2026-02-17T04:59:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -540,7 +540,7 @@ public class PhotoServiceTest {
     @DisplayName("Spec#40 - EXIF情報付き写真の投稿が正常に保存される")
     void testCreatePhoto_WithExifData_SavesAllExifFields() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/exif001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/exif001.jpg");
         request.setTakenAt("2026-01-15T17:30:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -582,7 +582,7 @@ public class PhotoServiceTest {
     @DisplayName("Spec#40 - EXIF情報なしの写真も正常に投稿できる")
     void testCreatePhoto_WithoutExifData_SavesSuccessfully() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/noexif001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/noexif001.jpg");
         request.setTakenAt("2026-01-16T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -710,7 +710,7 @@ public class PhotoServiceTest {
     @DisplayName("Spec#49 - クロップデータ付き写真の投稿が正常に保存される")
     void testCreatePhoto_WithCropData_SavesCropFields() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/crop001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/crop001.jpg");
         request.setTakenAt("2026-02-08T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -733,7 +733,7 @@ public class PhotoServiceTest {
     @DisplayName("Spec#49 - クロップデータなしの投稿が成功する（後方互換）")
     void testCreatePhoto_WithoutCropData_SavesNullCropFields() {
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/nocrop001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/nocrop001.jpg");
         request.setTakenAt("2026-02-08T11:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -926,7 +926,7 @@ public class PhotoServiceTest {
         userRepository.save(testUser);
 
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/suspended001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/suspended001.jpg");
         request.setTakenAt("2026-01-15T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -947,7 +947,7 @@ public class PhotoServiceTest {
         accountSanctionRepository.save(sanction);
 
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/tempsuspend001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/tempsuspend001.jpg");
         request.setTakenAt("2026-01-15T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));
@@ -968,7 +968,7 @@ public class PhotoServiceTest {
         accountSanctionRepository.save(sanction);
 
         CreatePhotoRequest request = new CreatePhotoRequest();
-        request.setS3ObjectKey("photos/expired001.jpg");
+        request.setS3ObjectKey("uploads/" + testUser.getId() + "/expired001.jpg");
         request.setTakenAt("2026-01-15T10:00:00");
         request.setLatitude(new BigDecimal("35.658581"));
         request.setLongitude(new BigDecimal("139.745433"));

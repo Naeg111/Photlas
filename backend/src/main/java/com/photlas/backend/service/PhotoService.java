@@ -7,6 +7,7 @@ import com.photlas.backend.dto.CreatePhotoRequest;
 import com.photlas.backend.dto.LabelMappingResult;
 import com.photlas.backend.dto.PhotoDetailResponse;
 import com.photlas.backend.dto.PhotoResponse;
+import com.photlas.backend.dto.PhotoStatusResponse;
 import com.photlas.backend.dto.TagSuggestion;
 import com.photlas.backend.dto.UpdatePhotoRequest;
 import com.photlas.backend.entity.Category;
@@ -15,13 +16,13 @@ import com.photlas.backend.entity.PhotoAiPrediction;
 import com.photlas.backend.entity.PhotoTag;
 import com.photlas.backend.entity.Spot;
 import com.photlas.backend.entity.User;
-import com.photlas.backend.entity.AccountSanction;
-import com.photlas.backend.exception.AccountSuspendedException;
 import com.photlas.backend.exception.CategoryNotFoundException;
+import com.photlas.backend.exception.ErrorCodes;
+import com.photlas.backend.exception.InvalidRequestException;
+import com.photlas.backend.exception.PhotoAlreadyPostedException;
 import com.photlas.backend.exception.PhotoNotFoundException;
 import com.photlas.backend.exception.SpotNotFoundException;
 import com.photlas.backend.exception.UserNotFoundException;
-import com.photlas.backend.repository.AccountSanctionRepository;
 import com.photlas.backend.repository.CategoryRepository;
 import com.photlas.backend.repository.FavoriteRepository;
 import com.photlas.backend.repository.ModerationDetailRepository;
@@ -39,7 +40,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -77,7 +80,7 @@ public class PhotoService {
     private final UserRepository userRepository;
     private final FavoriteRepository favoriteRepository;
     private final S3Service s3Service;
-    private final AccountSanctionRepository accountSanctionRepository;
+    private final AccountSuspensionService accountSuspensionService;
     private final PhotoCategoryRepository photoCategoryRepository;
     private final ReportRepository reportRepository;
     private final ModerationDetailRepository moderationDetailRepository;
@@ -85,6 +88,9 @@ public class PhotoService {
     private final AiPredictionCacheService aiPredictionCacheService;
     private final ObjectMapper objectMapper;
     private final TagService tagService;
+    private final PostQuotaService postQuotaService;
+    private final UserLockService userLockService;
+    private final TransactionTemplate transactionTemplate;
 
     public PhotoService(
             PhotoRepository photoRepository,
@@ -93,14 +99,17 @@ public class PhotoService {
             UserRepository userRepository,
             FavoriteRepository favoriteRepository,
             S3Service s3Service,
-            AccountSanctionRepository accountSanctionRepository,
+            AccountSuspensionService accountSuspensionService,
             PhotoCategoryRepository photoCategoryRepository,
             ReportRepository reportRepository,
             ModerationDetailRepository moderationDetailRepository,
             PhotoAiPredictionRepository photoAiPredictionRepository,
             AiPredictionCacheService aiPredictionCacheService,
             TagService tagService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            PostQuotaService postQuotaService,
+            UserLockService userLockService,
+            PlatformTransactionManager transactionManager
     ) {
         this.photoRepository = photoRepository;
         this.spotRepository = spotRepository;
@@ -108,7 +117,7 @@ public class PhotoService {
         this.userRepository = userRepository;
         this.favoriteRepository = favoriteRepository;
         this.s3Service = s3Service;
-        this.accountSanctionRepository = accountSanctionRepository;
+        this.accountSuspensionService = accountSuspensionService;
         this.photoCategoryRepository = photoCategoryRepository;
         this.reportRepository = reportRepository;
         this.moderationDetailRepository = moderationDetailRepository;
@@ -116,43 +125,70 @@ public class PhotoService {
         this.aiPredictionCacheService = aiPredictionCacheService;
         this.tagService = tagService;
         this.objectMapper = objectMapper;
+        this.postQuotaService = postQuotaService;
+        this.userLockService = userLockService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     /**
      * 写真を投稿する
      *
+     * <p>Spec#162: S3 との通信は時間がかかるため、ファイルの確認はユーザーの行をロックする前に済ませ、
+     * ロックの中では DB の処理とタグ付けだけを行う。
+     *
      * @param request 写真投稿リクエスト
      * @param email ログイン中ユーザーのメールアドレス
      * @return 作成された写真の詳細情報
      */
-    @Transactional
     public PhotoResponse createPhoto(CreatePhotoRequest request, String email) {
-        // ユーザー情報を取得
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UserNotFoundException(ERROR_USER_NOT_FOUND));
-
-        // Spec#54: アカウント停止チェック
-        validateAccountNotSuspended(user);
-
-        // S3ファイル存在確認
-        if (!s3Service.existsInS3(request.getS3ObjectKey())) {
-            throw new IllegalArgumentException("S3上にファイルが存在しません: " + request.getS3ObjectKey());
-        }
-
         // Spec#161: 形式と範囲は @ValidTakenAt で確認済み。スポットを作る前に読み、読めなければ何も作らずに断る
         LocalDateTime takenAt = TakenAtFormat.parse(request.getTakenAt())
                 .orElseThrow(() -> new IllegalArgumentException("撮影日時の形式が不正です"));
+        validateUploadedFile(request.getS3ObjectKey(), user);
 
-        // 1. スポットの集約と作成
+        PhotoResponse response = transactionTemplate.execute(
+                status -> savePostedPhoto(request, user.getId(), takenAt));
+        registerThumbnail(request.getS3ObjectKey());
+        return response;
+    }
+
+    /** Spec#162: ロックの前に、このファイルを投稿してよいかを確かめる。 */
+    private void validateUploadedFile(String s3ObjectKey, User user) {
+        // ほかの人のファイルや、プロフィール画像のファイルを、自分の写真として投稿させない
+        if (!s3ObjectKey.startsWith("uploads/" + user.getId() + "/")) {
+            throw new IllegalArgumentException("投稿できないオブジェクトキーです");
+        }
+        // 停止された直後や、隔離でファイルが移ったあとの送り直しも「投稿済み」と伝えるため、最初に確かめる
+        validateNotPostedYet(s3ObjectKey, user.getId());
+        accountSuspensionService.validateNotSuspended(user);
+        if (!s3Service.existsInS3(s3ObjectKey)) {
+            throw new InvalidRequestException(ErrorCodes.UPLOAD_NOT_FOUND, "S3上にファイルが存在しません");
+        }
+    }
+
+    private void validateNotPostedYet(String s3ObjectKey, Long userId) {
+        List<String> possibleKeys = List.of(s3ObjectKey, QuarantineService.QUARANTINED_PREFIX + s3ObjectKey);
+        photoRepository.findFirstByUserIdAndS3ObjectKeyIn(userId, possibleKeys).ifPresent(photo -> {
+            throw new PhotoAlreadyPostedException(photo.getPhotoId());
+        });
+    }
+
+    /**
+     * Spec#162: ユーザーの行をロックしてから、投稿の枠を確かめて写真を保存する。
+     * 2枚を同時に送ったり、別のタブから送ったりしても、上限を超えないようにするため。
+     */
+    private PhotoResponse savePostedPhoto(CreatePhotoRequest request, Long userId, LocalDateTime takenAt) {
+        User user = userLockService.lockUser(userId);
+        // 同じ写真が同時に送られると、ロックを待つあいだに投稿が済んでいることがあるため、もう一度確かめる
+        validateNotPostedYet(request.getS3ObjectKey(), userId);
+        postQuotaService.validateCanPost(userId);
+
         Spot spot = findOrCreateSpot(request, user);
-
-        // 2. カテゴリの変換（任意項目）
         List<Category> categories = (request.getCategories() != null && !request.getCategories().isEmpty())
                 ? convertCategoriesToEntities(request.getCategories())
                 : new ArrayList<>();
-
-        // 3. 天気情報の設定（ユーザー入力があればそのまま使用、なければnull）
-        Integer weather = request.getWeather();
 
         // Spec#100: DB 保存の前に元画像のタグを registered に更新する。
         // タグ更新が失敗した場合は DB 保存を行わずエラーを返す
@@ -162,20 +198,39 @@ public class PhotoService {
                 S3Service.STATUS_TAG_KEY,
                 S3Service.STATUS_TAG_VALUE_REGISTERED);
 
-        // 4. 写真の保存
-        Photo photo = new Photo();
+        Photo photo = buildPhoto(request, takenAt);
+        photo.setUserId(userId);
         photo.setSpotId(spot.getSpotId());
-        photo.setUserId(user.getId());
+        photo.setCategories(categories);
+        Photo savedPhoto = photoRepository.save(photo);
+        logger.info("写真を投稿しました: photoId={}, userId={}, spotId={}",
+                savedPhoto.getPhotoId(), userId, spot.getSpotId());
+        saveAnalyzeResult(savedPhoto.getPhotoId(), request, categories);
+        // 新規投稿なのでis_favoritedはfalse
+        return buildPhotoResponse(savedPhoto, spot, user, false);
+    }
+
+    private Photo buildPhoto(CreatePhotoRequest request, LocalDateTime takenAt) {
+        Photo photo = new Photo();
         photo.setS3ObjectKey(request.getS3ObjectKey());
         photo.setPlaceName(request.getPlaceName());
         photo.setShotAt(takenAt);
         photo.setShotAtOffsetMinutes(request.getTakenAtOffsetMinutes());
         photo.setShotAtOffsetSource(request.getTakenAtOffsetSource());
-        photo.setWeather(weather);
+        photo.setWeather(request.getWeather());
         photo.setTimeOfDay(calculateTimeOfDay(takenAt));
-        photo.setCategories(categories);
         photo.setLatitude(request.getLatitude());
         photo.setLongitude(request.getLongitude());
+        // Spec#146: 撮影場所が EXIF GPS 由来かどうか（null は false 扱い）
+        photo.setLocationFromExif(Boolean.TRUE.equals(request.getLocationFromExif()));
+        photo.setCropCenterX(request.getCropCenterX());
+        photo.setCropCenterY(request.getCropCenterY());
+        photo.setCropZoom(request.getCropZoom());
+        applyCameraInfo(photo, request);
+        return photo;
+    }
+
+    private void applyCameraInfo(Photo photo, CreatePhotoRequest request) {
         photo.setDeviceType(request.getDeviceType());
         photo.setCameraBody(request.getCameraBody());
         photo.setCameraLens(request.getCameraLens());
@@ -185,43 +240,38 @@ public class PhotoService {
         photo.setIso(request.getIso());
         photo.setImageWidth(request.getImageWidth());
         photo.setImageHeight(request.getImageHeight());
-        photo.setCropCenterX(request.getCropCenterX());
-        photo.setCropCenterY(request.getCropCenterY());
-        photo.setCropZoom(request.getCropZoom());
-        // Spec#146: 撮影場所が EXIF GPS 由来かどうか（null は false 扱い）
-        photo.setLocationFromExif(Boolean.TRUE.equals(request.getLocationFromExif()));
+    }
 
-        Photo savedPhoto = photoRepository.save(photo);
-
-        logger.info("写真を投稿しました: photoId={}, userId={}, spotId={}",
-                   savedPhoto.getPhotoId(), user.getId(), spot.getSpotId());
-
+    /** AI の判定の記録と、キーワードを保存する。 */
+    private void saveAnalyzeResult(Long photoId, CreatePhotoRequest request, List<Category> categories) {
         // Spec#136 §4.4.2: cache を一度だけ取得して両処理で共有
         // （savePhotoAiPrediction が中で delete してしまうと savePhotoTags が
         //  ai_confidence を引けず、常に NULL になるバグを防ぐ）
-        Optional<CachedAnalyzeResult> cached = Optional.empty();
-        if (request.getAnalyzeToken() != null) {
-            cached = aiPredictionCacheService.findValid(request.getAnalyzeToken());
-        }
+        Optional<CachedAnalyzeResult> cached = Optional.ofNullable(request.getAnalyzeToken())
+                .flatMap(aiPredictionCacheService::findValid);
 
         // Spec#119: photo_ai_predictions 保存（pre-fetched 値を渡す）
-        cached.ifPresent(c ->
-                savePhotoAiPrediction(savedPhoto.getPhotoId(), request, categories, c.labelMapping()));
+        cached.ifPresent(c -> savePhotoAiPrediction(photoId, request, categories, c.labelMapping()));
 
         // Spec#135 + #136: photo_tags 保存（suggestedTags は cache 不在時は空リスト）
         List<TagSuggestion> suggestedTags =
                 cached.map(CachedAnalyzeResult::suggestedTags).orElse(List.of());
-        savePhotoTags(savedPhoto.getPhotoId(), request, suggestedTags);
+        savePhotoTags(photoId, request, suggestedTags);
 
         // 使い切り削除: 両処理が完了してから一度だけ
         if (cached.isPresent()) {
             aiPredictionCacheService.delete(request.getAnalyzeToken());
         }
+    }
 
-        // Spec#100: サムネイルのタグもベストエフォートで registered に更新する。
-        // Lambda が先にサムネイルを生成済みであれば即座に追従し、まだ未生成なら本処理は失敗するが
-        // その場合は Lambda 側が二重チェック方式で源画像の registered タグをコピーする。
-        String thumbnailKey = s3Service.deriveThumbnailKey(request.getS3ObjectKey());
+    /**
+     * Spec#100: サムネイルのタグもベストエフォートで registered に更新する。
+     * Lambda が先にサムネイルを生成済みであれば即座に追従し、まだ未生成なら本処理は失敗するが
+     * その場合は Lambda 側が二重チェック方式で源画像の registered タグをコピーする。
+     * タグを付けないと、先にできていたサムネイルが pending のまま1日で自動削除される。
+     */
+    private void registerThumbnail(String s3ObjectKey) {
+        String thumbnailKey = s3Service.deriveThumbnailKey(s3ObjectKey);
         try {
             s3Service.updateObjectTag(
                     thumbnailKey,
@@ -229,11 +279,25 @@ public class PhotoService {
                     S3Service.STATUS_TAG_VALUE_REGISTERED);
         } catch (Exception e) {
             logger.info("サムネイルのタグ更新をスキップ（未生成または一時エラー）: thumbnailKey={}, reason={}",
-                       thumbnailKey, e.getMessage());
+                    thumbnailKey, e.getMessage());
         }
+    }
 
-        // 5. レスポンスの構築（新規投稿なのでis_favoritedはfalse）
-        return buildPhotoResponse(savedPhoto, spot, user, false);
+    /**
+     * Spec#162: 自分の写真の審査の状態をまとめて返す。
+     * 本人が削除した写真も、削除済みの状態で返す（結果にないと、画面が「審査中」と数えてしまうため）。
+     *
+     * @param photoIds 写真 ID のリスト
+     * @param email ログイン中ユーザーのメールアドレス
+     * @return 自分の写真だけの、写真ごとの審査の状態
+     */
+    @Transactional(readOnly = true)
+    public List<PhotoStatusResponse> getPhotoStatuses(List<Long> photoIds, String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new UserNotFoundException(ERROR_USER_NOT_FOUND));
+        return photoRepository.findByUserIdAndPhotoIdIn(user.getId(), photoIds).stream()
+                .map(photo -> new PhotoStatusResponse(photo.getPhotoId(), photo.getModerationStatus()))
+                .toList();
     }
 
     /**
@@ -443,7 +507,9 @@ public class PhotoService {
         }
 
         // フィールド更新
-        if (request.getWeather() != null) {
+        if (Boolean.TRUE.equals(request.getClearWeather())) {
+            photo.setWeather(null);
+        } else if (request.getWeather() != null) {
             photo.setWeather(request.getWeather());
         }
         if (request.getPlaceName() != null) {
@@ -642,31 +708,6 @@ public class PhotoService {
         }
         // 他ユーザー・未認証: PUBLISHEDのみ
         return List.of(CodeConstants.MODERATION_STATUS_PUBLISHED);
-    }
-
-    /**
-     * Spec#54: アカウントが停止されていないか検証する
-     * 永久停止またはアクティブな一時停止中の場合は例外をスローする
-     *
-     * @param user ユーザー
-     * @throws AccountSuspendedException アカウント停止中の場合
-     */
-    private void validateAccountNotSuspended(User user) {
-        // 永久停止チェック
-        if (Integer.valueOf(CodeConstants.ROLE_SUSPENDED).equals(user.getRole())) {
-            throw new AccountSuspendedException("アカウントが停止されています");
-        }
-
-        // 一時停止チェック
-        List<AccountSanction> sanctions = accountSanctionRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
-        for (AccountSanction sanction : sanctions) {
-            if (Integer.valueOf(CodeConstants.SANCTION_TEMPORARY_SUSPENSION).equals(sanction.getSanctionType())
-                    && sanction.getSuspendedUntil() != null
-                    && sanction.getSuspendedUntil().isAfter(LocalDateTime.now())) {
-                throw new AccountSuspendedException(
-                        "投稿機能が一時停止中です（" + sanction.getSuspendedUntil().toLocalDate() + " まで）");
-            }
-        }
     }
 
     /**

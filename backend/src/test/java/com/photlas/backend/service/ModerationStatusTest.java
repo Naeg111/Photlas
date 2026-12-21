@@ -114,7 +114,7 @@ public class ModerationStatusTest {
     @Test
     @DisplayName("Spec#54 - 新規投稿のモデレーションステータスがPENDING_REVIEWになる")
     void testCreatePhoto_DefaultModerationStatus_IsPendingReview() {
-        CreatePhotoRequest request = createPhotoRequest("photos/mod001.jpg");
+        CreatePhotoRequest request = createPhotoRequest("uploads/" + testUser.getId() + "/mod001.jpg");
 
         PhotoResponse response = photoService.createPhoto(request, testUser.getEmail());
 
@@ -342,7 +342,7 @@ public class ModerationStatusTest {
         testUser.setRole(CodeConstants.ROLE_SUSPENDED);
         userRepository.save(testUser);
 
-        CreatePhotoRequest request = createPhotoRequest("photos/suspended001.jpg");
+        CreatePhotoRequest request = createPhotoRequest("uploads/" + testUser.getId() + "/suspended001.jpg");
 
         assertThatThrownBy(() ->
                 photoService.createPhoto(request, testUser.getEmail())
@@ -359,7 +359,7 @@ public class ModerationStatusTest {
         sanction.setReason("違反行為");
         accountSanctionRepository.save(sanction);
 
-        CreatePhotoRequest request = createPhotoRequest("photos/tempsuspended001.jpg");
+        CreatePhotoRequest request = createPhotoRequest("uploads/" + testUser.getId() + "/tempsuspended001.jpg");
 
         assertThatThrownBy(() ->
                 photoService.createPhoto(request, testUser.getEmail())
@@ -376,7 +376,7 @@ public class ModerationStatusTest {
         sanction.setReason("違反行為");
         accountSanctionRepository.save(sanction);
 
-        CreatePhotoRequest request = createPhotoRequest("photos/expired001.jpg");
+        CreatePhotoRequest request = createPhotoRequest("uploads/" + testUser.getId() + "/expired001.jpg");
 
         PhotoResponse response = photoService.createPhoto(request, testUser.getEmail());
 

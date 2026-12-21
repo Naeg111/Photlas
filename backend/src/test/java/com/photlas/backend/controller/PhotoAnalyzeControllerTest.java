@@ -3,6 +3,7 @@ package com.photlas.backend.controller;
 import com.photlas.backend.dto.PhotoAnalyzeResponse;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.service.PhotoAnalyzeService;
+import com.photlas.backend.service.PostQuotaService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +47,10 @@ class PhotoAnalyzeControllerTest {
 
     @MockBean
     private PhotoAnalyzeService photoAnalyzeService;
+
+    /** Spec#162: 上限と停止中の確認は {@link PhotoAnalyzeQuotaTest} で確かめるため、ここでは常に通す */
+    @MockBean
+    private PostQuotaService postQuotaService;
 
     private MockMultipartFile jpegFile() {
         return new MockMultipartFile(

@@ -3,6 +3,9 @@ package com.photlas.backend.exception;
 import com.photlas.backend.dto.ErrorResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -135,5 +138,26 @@ class GlobalExceptionHandlerTest {
         assertError(handler.handleExportRateLimitException(
                         new ExportRateLimitException("x", Duration.ofHours(1))),
                 HttpStatus.TOO_MANY_REQUESTS, "EXPORT_RATE_LIMITED");
+    }
+
+    @Test
+    @DisplayName("Spec#162 - 24時間の上限は 429 と Retry-After とコードで返し、1分あたりの警報が数える文をログに出さない")
+    @ExtendWith(OutputCaptureExtension.class)
+    void quotaExceededReturnsRetryAfter(CapturedOutput output) {
+        ResponseEntity<ErrorResponse> response = handler.handleQuotaExceededException(
+                new QuotaExceededException(ErrorCodes.POST_QUOTA_EXCEEDED, 3600));
+
+        assertError(response, HttpStatus.TOO_MANY_REQUESTS, "POST_QUOTA_EXCEEDED");
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("3600");
+        assertThat(output.getAll()).contains("POST_QUOTA_EXCEEDED").doesNotContain("レート制限超過");
+    }
+
+    @Test
+    @DisplayName("Spec#162 - 待ち時間が0秒でも、Retry-After は1以上にする")
+    void testQuotaExceeded_RetryAfterIsAtLeastOne() {
+        ResponseEntity<ErrorResponse> response = handler.handleQuotaExceededException(
+                new QuotaExceededException(ErrorCodes.POST_QUOTA_EXCEEDED, 0));
+
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("1");
     }
 }

@@ -229,6 +229,19 @@ class S3ServiceTest {
         }
     }
 
+    @Test
+    @DisplayName("Spec#162 - S3 のクライアントは呼ぶたびに作らず、使い回す")
+    void clientsAreReused() {
+        S3Service s3Service = new S3Service();
+        setField(s3Service, "region", "ap-northeast-1");
+        try {
+            assertThat(s3Service.getS3Client()).isSameAs(s3Service.getS3Client());
+            assertThat(s3Service.getS3Presigner()).isSameAs(s3Service.getS3Presigner());
+        } finally {
+            s3Service.closeClients();
+        }
+    }
+
     private static void setField(Object target, String fieldName, Object value) {
         try {
             java.lang.reflect.Field field = target.getClass().getDeclaredField(fieldName);

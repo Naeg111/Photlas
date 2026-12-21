@@ -32,6 +32,7 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -237,5 +238,46 @@ public class PhotoUpdateTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions updateAsOwner(
+            Photo photo, Map<String, Object> request) throws Exception {
+        return mockMvc.perform(put(ENDPOINT_PHOTOS + "/" + photo.getPhotoId())
+                .with(csrf())
+                .header(HEADER_AUTHORIZATION, BEARER_PREFIX + ownerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)));
+    }
+
+    @Test
+    @DisplayName("Spec#162 - clearWeather を true で送ると天気が消える")
+    void updatePhoto_clearWeather_removesWeather() throws Exception {
+        Photo photo = createPhoto("uploads/1/clear.jpg", CodeConstants.MODERATION_STATUS_PUBLISHED);
+
+        updateAsOwner(photo, Map.of("clearWeather", true)).andExpect(status().isOk());
+
+        assertNull(photoRepository.findById(photo.getPhotoId()).orElseThrow().getWeather());
+    }
+
+    @Test
+    @DisplayName("Spec#162 - 天気を消す指定がなければ、天気が null でも変わらない")
+    void updatePhoto_nullWeather_keepsWeather() throws Exception {
+        Photo photo = createPhoto("uploads/1/keep.jpg", CodeConstants.MODERATION_STATUS_PUBLISHED);
+
+        updateAsOwner(photo, Map.of("placeName", "東京駅")).andExpect(status().isOk());
+        updateAsOwner(photo, Map.of("clearWeather", false)).andExpect(status().isOk());
+
+        assertEquals(CodeConstants.WEATHER_SUNNY,
+                photoRepository.findById(photo.getPhotoId()).orElseThrow().getWeather());
+    }
+
+    @Test
+    @DisplayName("Spec#162 - 編集のキーワードは ID で20個まで。21個は 400")
+    void updatePhoto_tooManyTags_returns400() throws Exception {
+        Photo photo = createPhoto("uploads/1/tags.jpg", CodeConstants.MODERATION_STATUS_PUBLISHED);
+        List<Long> twentyOneIds = java.util.stream.LongStream.rangeClosed(1, 21).boxed().toList();
+
+        updateAsOwner(photo, Map.of("tagIds", twentyOneIds)).andExpect(status().isBadRequest());
+        updateAsOwner(photo, Map.of("tagIds", twentyOneIds.subList(0, 20))).andExpect(status().isOk());
     }
 }

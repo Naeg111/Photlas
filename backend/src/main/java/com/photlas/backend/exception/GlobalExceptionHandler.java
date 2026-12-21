@@ -3,6 +3,7 @@ package com.photlas.backend.exception;
 import com.photlas.backend.dto.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -36,6 +37,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Spec#93: 想定外のエラー（500）で返す固定の message */
     static final String INTERNAL_ERROR_MESSAGE = "サーバーエラーが発生しました";
+
+    /** Spec#162: 行のロックを取れなかったとき、やり直すまでに待ってもらう秒数 */
+    private static final int LOCK_RETRY_AFTER_SECONDS = 5;
 
     /**
      * バリデーションエラーをハンドリング
@@ -250,6 +254,48 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.EXPORT_RATE_LIMITED, ex.getMessage());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+                .body(errorResponse);
+    }
+
+    /**
+     * Spec#162: 24時間の上限（429 Too Many Requests + Retry-After）をハンドリング
+     *
+     * <p>普通の利用でも起きるため、1分あたりのレート制限の警報（{@code setup-app-ratelimit-alarm.sh}）が
+     * 数える文「レート制限超過」は、ログに書かない。
+     */
+    @ExceptionHandler(QuotaExceededException.class)
+    public ResponseEntity<ErrorResponse> handleQuotaExceededException(QuotaExceededException ex) {
+        long seconds = Math.max(1, ex.getRetryAfterSeconds());
+        logger.info("24時間の上限に達したため断りました: code={}, retryAfterSeconds={}", ex.getCode(), seconds);
+        ErrorResponse errorResponse = new ErrorResponse(ex.getCode(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+                .body(errorResponse);
+    }
+
+    /**
+     * Spec#162: すでに投稿済みの写真の送り直し（409 Conflict）をハンドリング
+     * 投稿画面が「完了」として扱い、審査の状態を確かめられるよう、写真の ID を返す。
+     */
+    @ExceptionHandler(PhotoAlreadyPostedException.class)
+    public ResponseEntity<ErrorResponse> handlePhotoAlreadyPostedException(PhotoAlreadyPostedException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.PHOTO_ALREADY_POSTED, ex.getMessage());
+        errorResponse.setPhotoId(ex.getPhotoId());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
+    }
+
+    /**
+     * Spec#162: 行のロックを取れなかったとき（503 Service Unavailable + Retry-After）をハンドリング
+     *
+     * <p>同じ人の前の投稿が S3 の遅れなどで長引き、{@code UserLockService} の待ち時間の上限を超えたときに起きる。
+     * 少し待てばやり直せるため、想定外のエラー（500）と分ける。
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleLockFailure(PessimisticLockingFailureException ex) {
+        logger.warn("行のロックを取れなかったため断りました: {}", ex.getMostSpecificCause().getMessage());
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.TEMPORARILY_BUSY, "混み合っているため処理できませんでした");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(LOCK_RETRY_AFTER_SECONDS))
                 .body(errorResponse);
     }
 

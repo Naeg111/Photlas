@@ -1,5 +1,6 @@
 package com.photlas.backend.service;
 
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -26,6 +27,15 @@ import java.util.UUID;
 public class S3Service {
 
     private static final int PRESIGNED_URL_EXPIRATION_MINUTES = 10;
+
+    /**
+     * Spec#162: S3 への1回の呼び出し（再試行も含む）にかけてよい時間。
+     * S3 が遅いときに、投稿の処理が DB の接続を長く使い続けて、サイト全体が止まるのを防ぐ。
+     */
+    static final Duration CALL_TIMEOUT = Duration.ofSeconds(10);
+
+    /** Spec#162: 写真の本体を扱う呼び出し（コピー・ダウンロード）にかけてよい時間。大きなファイルは時間がかかるため長くする。 */
+    static final Duration FILE_CALL_TIMEOUT = Duration.ofMinutes(5);
 
     /** 写真アップロードの最大ファイルサイズ（50MB） */
     private static final long MAX_PHOTO_UPLOAD_SIZE = 50L * 1024 * 1024;
@@ -69,6 +79,42 @@ public class S3Service {
     @Value("${aws.s3.cloudfront-domain}")
     private String cloudFrontDomain;
 
+    // Spec#162: クライアントは作るのに時間がかかるため、最初に使うときに1つだけ作って使い回す
+    private S3Client s3Client;
+    private S3Presigner s3Presigner;
+
+    synchronized S3Client getS3Client() {
+        if (s3Client == null) {
+            s3Client = S3Client.builder()
+                    .region(Region.of(region))
+                    .credentialsProvider(DefaultCredentialsProvider.create())
+                    .overrideConfiguration(config -> config.apiCallTimeout(CALL_TIMEOUT))
+                    .build();
+        }
+        return s3Client;
+    }
+
+    synchronized S3Presigner getS3Presigner() {
+        if (s3Presigner == null) {
+            s3Presigner = S3Presigner.builder()
+                    .region(Region.of(region))
+                    .credentialsProvider(DefaultCredentialsProvider.create())
+                    .build();
+        }
+        return s3Presigner;
+    }
+
+    /** アプリの終了時に、使い回していたクライアントを閉じる。 */
+    @PreDestroy
+    synchronized void closeClients() {
+        if (s3Client != null) {
+            s3Client.close();
+        }
+        if (s3Presigner != null) {
+            s3Presigner.close();
+        }
+    }
+
     /**
      * S3署名付きアップロードURLを生成する
      *
@@ -97,24 +143,18 @@ public class S3Service {
         // オブジェクトキーを生成: folder/userId/uuid.extension
         String objectKey = String.format("%s/%d/%s.%s", folder, userId, UUID.randomUUID(), extension);
 
-        try (S3Presigner presigner = S3Presigner.builder()
-                .region(Region.of(region))
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build()) {
+        PutObjectRequest putObjectRequest = buildPutObjectRequestForUpload(
+                objectKey, contentType, cropCenterX, cropCenterY, cropZoom);
 
-            PutObjectRequest putObjectRequest = buildPutObjectRequestForUpload(
-                    objectKey, contentType, cropCenterX, cropCenterY, cropZoom);
+        PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofMinutes(PRESIGNED_URL_EXPIRATION_MINUTES))
+                .putObjectRequest(putObjectRequest)
+                .build();
 
-            PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
-                    .signatureDuration(Duration.ofMinutes(PRESIGNED_URL_EXPIRATION_MINUTES))
-                    .putObjectRequest(putObjectRequest)
-                    .build();
+        PresignedPutObjectRequest presignedRequest = getS3Presigner().presignPutObject(presignRequest);
+        String uploadUrl = presignedRequest.url().toString();
 
-            PresignedPutObjectRequest presignedRequest = presigner.presignPutObject(presignRequest);
-            String uploadUrl = presignedRequest.url().toString();
-
-            return new UploadUrlResult(uploadUrl, objectKey);
-        }
+        return new UploadUrlResult(uploadUrl, objectKey);
     }
 
     /**
@@ -183,18 +223,12 @@ public class S3Service {
      * @param s3ObjectKey 削除するS3オブジェクトキー
      */
     public void deleteS3Object(String s3ObjectKey) {
-        try (S3Client s3Client = S3Client.builder()
-                .region(Region.of(region))
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build()) {
+        DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
+                .bucket(bucketName)
+                .key(s3ObjectKey)
+                .build();
 
-            DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(s3ObjectKey)
-                    .build();
-
-            s3Client.deleteObject(deleteRequest);
-        }
+        getS3Client().deleteObject(deleteRequest);
     }
 
     /**
@@ -211,19 +245,14 @@ public class S3Service {
      * @throws software.amazon.awssdk.core.exception.SdkException その他の S3 エラー
      */
     public byte[] downloadObjectAsBytes(String s3ObjectKey) {
-        try (S3Client s3Client = S3Client.builder()
-                .region(Region.of(region))
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build()) {
+        software.amazon.awssdk.services.s3.model.GetObjectRequest getRequest =
+                software.amazon.awssdk.services.s3.model.GetObjectRequest.builder()
+                        .bucket(bucketName)
+                        .key(s3ObjectKey)
+                        .overrideConfiguration(config -> config.apiCallTimeout(FILE_CALL_TIMEOUT))
+                        .build();
 
-            software.amazon.awssdk.services.s3.model.GetObjectRequest getRequest =
-                    software.amazon.awssdk.services.s3.model.GetObjectRequest.builder()
-                            .bucket(bucketName)
-                            .key(s3ObjectKey)
-                            .build();
-
-            return s3Client.getObjectAsBytes(getRequest).asByteArray();
-        }
+        return getS3Client().getObjectAsBytes(getRequest).asByteArray();
     }
 
     /**
@@ -233,12 +262,8 @@ public class S3Service {
      * @return 存在する場合true
      */
     public boolean existsInS3(String s3ObjectKey) {
-        try (S3Client s3Client = S3Client.builder()
-                .region(Region.of(region))
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build()) {
-
-            s3Client.headObject(software.amazon.awssdk.services.s3.model.HeadObjectRequest.builder()
+        try {
+            getS3Client().headObject(software.amazon.awssdk.services.s3.model.HeadObjectRequest.builder()
                     .bucket(bucketName)
                     .key(s3ObjectKey)
                     .build());
@@ -259,23 +284,17 @@ public class S3Service {
      * @param tagValue タグ値（例: "registered"）
      */
     public void updateObjectTag(String s3ObjectKey, String tagKey, String tagValue) {
-        try (S3Client s3Client = S3Client.builder()
-                .region(Region.of(region))
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build()) {
+        Tagging tagging = Tagging.builder()
+                .tagSet(Tag.builder().key(tagKey).value(tagValue).build())
+                .build();
 
-            Tagging tagging = Tagging.builder()
-                    .tagSet(Tag.builder().key(tagKey).value(tagValue).build())
-                    .build();
+        PutObjectTaggingRequest taggingRequest = PutObjectTaggingRequest.builder()
+                .bucket(bucketName)
+                .key(s3ObjectKey)
+                .tagging(tagging)
+                .build();
 
-            PutObjectTaggingRequest taggingRequest = PutObjectTaggingRequest.builder()
-                    .bucket(bucketName)
-                    .key(s3ObjectKey)
-                    .tagging(tagging)
-                    .build();
-
-            s3Client.putObjectTagging(taggingRequest);
-        }
+        getS3Client().putObjectTagging(taggingRequest);
     }
 
     /**
@@ -316,27 +335,22 @@ public class S3Service {
      * @param destinationKey 移動先のS3オブジェクトキー
      */
     public void moveS3Object(String sourceKey, String destinationKey) {
-        try (S3Client s3Client = S3Client.builder()
-                .region(Region.of(region))
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build()) {
+        CopyObjectRequest copyRequest = CopyObjectRequest.builder()
+                .sourceBucket(bucketName)
+                .sourceKey(sourceKey)
+                .destinationBucket(bucketName)
+                .destinationKey(destinationKey)
+                .overrideConfiguration(config -> config.apiCallTimeout(FILE_CALL_TIMEOUT))
+                .build();
 
-            CopyObjectRequest copyRequest = CopyObjectRequest.builder()
-                    .sourceBucket(bucketName)
-                    .sourceKey(sourceKey)
-                    .destinationBucket(bucketName)
-                    .destinationKey(destinationKey)
-                    .build();
+        getS3Client().copyObject(copyRequest);
 
-            s3Client.copyObject(copyRequest);
+        DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
+                .bucket(bucketName)
+                .key(sourceKey)
+                .build();
 
-            DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(sourceKey)
-                    .build();
-
-            s3Client.deleteObject(deleteRequest);
-        }
+        getS3Client().deleteObject(deleteRequest);
     }
 
     /**
