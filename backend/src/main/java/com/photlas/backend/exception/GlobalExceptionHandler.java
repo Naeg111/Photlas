@@ -261,11 +261,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler(QuotaExceededException.class)
     public ResponseEntity<ErrorResponse> handleQuotaExceededException(QuotaExceededException ex) {
-        logger.info("24時間の上限に達したため断りました: code={}, retryAfterSeconds={}",
-                ex.getCode(), ex.getRetryAfterSeconds());
+        long seconds = Math.max(1, ex.getRetryAfterSeconds());
+        logger.info("24時間の上限に達したため断りました: code={}, retryAfterSeconds={}", ex.getCode(), seconds);
         ErrorResponse errorResponse = new ErrorResponse(ex.getCode(), ex.getMessage());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
                 .body(errorResponse);
     }
 

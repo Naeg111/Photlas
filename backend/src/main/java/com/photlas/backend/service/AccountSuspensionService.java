@@ -7,6 +7,7 @@ import com.photlas.backend.exception.AccountSuspendedException;
 import com.photlas.backend.repository.AccountSanctionRepository;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 
 /**
@@ -19,9 +20,11 @@ import java.time.LocalDateTime;
 public class AccountSuspensionService {
 
     private final AccountSanctionRepository accountSanctionRepository;
+    private final Clock clock;
 
-    public AccountSuspensionService(AccountSanctionRepository accountSanctionRepository) {
+    public AccountSuspensionService(AccountSanctionRepository accountSanctionRepository, Clock clock) {
         this.accountSanctionRepository = accountSanctionRepository;
+        this.clock = clock;
     }
 
     /**
@@ -42,9 +45,9 @@ public class AccountSuspensionService {
         }
     }
 
-    private static boolean isTemporarilySuspended(AccountSanction sanction) {
+    private boolean isTemporarilySuspended(AccountSanction sanction) {
         return Integer.valueOf(CodeConstants.SANCTION_TEMPORARY_SUSPENSION).equals(sanction.getSanctionType())
                 && sanction.getSuspendedUntil() != null
-                && sanction.getSuspendedUntil().isAfter(LocalDateTime.now());
+                && sanction.getSuspendedUntil().isAfter(LocalDateTime.now(clock));
     }
 }

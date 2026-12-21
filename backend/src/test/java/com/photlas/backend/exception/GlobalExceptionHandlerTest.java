@@ -151,4 +151,13 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("3600");
         assertThat(output.getAll()).contains("POST_QUOTA_EXCEEDED").doesNotContain("レート制限超過");
     }
+
+    @Test
+    @DisplayName("Spec#162 - 待ち時間が0秒でも、Retry-After は1以上にする")
+    void testQuotaExceeded_RetryAfterIsAtLeastOne() {
+        ResponseEntity<ErrorResponse> response = handler.handleQuotaExceededException(
+                new QuotaExceededException(ErrorCodes.POST_QUOTA_EXCEEDED, 0));
+
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("1");
+    }
 }
