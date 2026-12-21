@@ -108,6 +108,16 @@ def extract_s3_records(event: dict) -> list:
     return s3_records
 
 
+def is_copied_object(record: dict) -> bool:
+    """Spec#162: S3 のコピーでできたファイルかどうかを判定する。
+
+    管理者が隔離された写真を承認すると、バックエンドがファイルを quarantined/ から元の場所へ
+    コピーして戻す。その通知で審査し直すと、同じ画像なのでまた「隔離」になり、承認が取り消されてしまうため、
+    コピーは処理しない。
+    """
+    return record.get("eventName", "").endswith("ObjectCreated:Copy")
+
+
 def lambda_handler(event, context):
     """S3イベントをトリガーにRekognitionスキャンを実行する。
 
@@ -121,6 +131,10 @@ def lambda_handler(event, context):
         # 隔離プレフィックスのオブジェクトはスキップ
         if object_key.startswith("quarantined/"):
             logger.info("隔離プレフィックスのためスキップ: %s", object_key)
+            continue
+
+        if is_copied_object(record):
+            logger.info("コピーでできたファイルのためスキップ: %s", object_key)
             continue
 
         logger.info("スキャン開始: bucket=%s, key=%s", bucket, object_key)
