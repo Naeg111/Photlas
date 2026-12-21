@@ -7,7 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * Spec#162: 内部用の API（{@code /api/v1/internal/**}）の鍵が正しいかを確かめる。
+ * Spec#162: 内部用の API（{@code /api/v1/internal/**}。Lambda からの呼び出し）の鍵が正しいかを確かめる。
+ * API の受け取り口とレート制限で判断がずれないよう、どちらもここで確かめる。
  */
 @Component
 public class InternalApiKeyVerifier {

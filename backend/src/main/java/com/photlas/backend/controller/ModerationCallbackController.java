@@ -1,5 +1,6 @@
 package com.photlas.backend.controller;
 
+import com.photlas.backend.config.InternalApiKeyVerifier;
 import com.photlas.backend.dto.ErrorResponse;
 import com.photlas.backend.dto.ModerationCallbackRequest;
 import com.photlas.backend.entity.CodeConstants;
@@ -8,7 +9,6 @@ import com.photlas.backend.service.ModerationResult;
 import com.photlas.backend.service.UploadResultService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,19 +25,17 @@ import java.util.Map;
 public class ModerationCallbackController {
 
     private static final Logger logger = LoggerFactory.getLogger(ModerationCallbackController.class);
-    private static final String API_KEY_HEADER = "X-API-Key";
-
-    @Value("${moderation.api-key:test-moderation-api-key}")
-    private String validApiKey;
-
     private static final String KEY_MESSAGE = "message";
 
     private final PhotoRepository photoRepository;
     private final UploadResultService uploadResultService;
+    private final InternalApiKeyVerifier internalApiKeyVerifier;
 
-    public ModerationCallbackController(PhotoRepository photoRepository, UploadResultService uploadResultService) {
+    public ModerationCallbackController(PhotoRepository photoRepository, UploadResultService uploadResultService,
+                                        InternalApiKeyVerifier internalApiKeyVerifier) {
         this.photoRepository = photoRepository;
         this.uploadResultService = uploadResultService;
+        this.internalApiKeyVerifier = internalApiKeyVerifier;
     }
 
     /**
@@ -53,11 +51,11 @@ public class ModerationCallbackController {
      */
     @PostMapping("/callback")
     public ResponseEntity<?> handleModerationCallback(
-            @RequestHeader(API_KEY_HEADER) String apiKey,
+            @RequestHeader(InternalApiKeyVerifier.API_KEY_HEADER) String apiKey,
             @RequestBody ModerationCallbackRequest request
     ) {
         // APIキー検証
-        if (!validApiKey.equals(apiKey)) {
+        if (!internalApiKeyVerifier.isValid(apiKey)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.withoutCode("無効なAPIキーです"));
         }
@@ -76,10 +74,10 @@ public class ModerationCallbackController {
      */
     @GetMapping("/stale-check")
     public ResponseEntity<?> checkStalePendingReviews(
-            @RequestHeader(API_KEY_HEADER) String apiKey,
+            @RequestHeader(InternalApiKeyVerifier.API_KEY_HEADER) String apiKey,
             @RequestParam(value = "threshold_minutes", defaultValue = "5") int thresholdMinutes
     ) {
-        if (!validApiKey.equals(apiKey)) {
+        if (!internalApiKeyVerifier.isValid(apiKey)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.withoutCode("無効なAPIキーです"));
         }
