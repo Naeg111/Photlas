@@ -9,8 +9,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -96,23 +98,40 @@ class PhotoPostConcurrencyTest extends PhotoPostTestBase {
         assertThat(postAtTheSameTime(key, key)).containsExactly(201, 409);
     }
 
-    @Test
-    @DisplayName("Spec#162 - S3 にファイルがない投稿は、ユーザーの行のロックを待たずに断る")
-    void testCreatePhoto_FileMissing_DoesNotWaitForLock() throws Exception {
-        when(s3Service.existsInS3(anyString())).thenReturn(false);
+    /** ユーザーの行のロックを持ったまま、別のスレッドから投稿する。 */
+    private MockHttpServletResponse postWhileLocked(int maxWaitSeconds) {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
-            // ロックを持ったまま、別のスレッドから投稿する。ロックを取りに行く作りなら、待たされて時間切れになる
-            Integer status = transactionTemplate.execute(transaction -> {
+            return transactionTemplate.execute(transaction -> {
                 userLockService.lockUser(user.getId());
-                Future<Integer> result = executor.submit(
-                        () -> postPhoto(user, postRequest(newKey(user))).andReturn().getResponse().getStatus());
-                return assertDoesNotThrow(() -> result.get(3, TimeUnit.SECONDS));
+                Future<MockHttpServletResponse> result = executor.submit(
+                        () -> postPhoto(user, postRequest(newKey(user))).andReturn().getResponse());
+                return assertDoesNotThrow(() -> result.get(maxWaitSeconds, TimeUnit.SECONDS));
             });
-            assertThat(status).isEqualTo(400);
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    @DisplayName("Spec#162 - S3 にファイルがない投稿は、ユーザーの行のロックを待たずに断る")
+    void testCreatePhoto_FileMissing_DoesNotWaitForLock() {
+        when(s3Service.existsInS3(anyString())).thenReturn(false);
+
+        // ロックを取りに行く作りなら、待たされて時間切れになる
+        assertThat(postWhileLocked(3).getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("Spec#162 - ロックを待つ時間の上限を超えたら 503（TEMPORARILY_BUSY）と Retry-After を返し、保存しない")
+    void testCreatePhoto_LockTimeout_ReturnsServiceUnavailable() throws Exception {
+        MockHttpServletResponse response = postWhileLocked(15);
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("5");
+        assertThat(response.getContentAsString()).contains("\"code\":\"TEMPORARILY_BUSY\"");
+        assertThat(photoRepository.countPostsSince(user.getId(), LocalDateTime.now().minusHours(1)).getPostCount())
+                .isZero();
     }
 
     @Test

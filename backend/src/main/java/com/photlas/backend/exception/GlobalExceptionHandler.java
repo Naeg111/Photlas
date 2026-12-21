@@ -3,6 +3,7 @@ package com.photlas.backend.exception;
 import com.photlas.backend.dto.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -36,6 +37,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Spec#93: 想定外のエラー（500）で返す固定の message */
     static final String INTERNAL_ERROR_MESSAGE = "サーバーエラーが発生しました";
+
+    /** Spec#162: 行のロックを取れなかったとき、やり直すまでに待ってもらう秒数 */
+    private static final int LOCK_RETRY_AFTER_SECONDS = 5;
 
     /**
      * バリデーションエラーをハンドリング
@@ -278,6 +282,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.PHOTO_ALREADY_POSTED, ex.getMessage());
         errorResponse.setPhotoId(ex.getPhotoId());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
+    }
+
+    /**
+     * Spec#162: 行のロックを取れなかったとき（503 Service Unavailable + Retry-After）をハンドリング
+     *
+     * <p>同じ人の前の投稿が S3 の遅れなどで長引き、{@code UserLockService} の待ち時間の上限を超えたときに起きる。
+     * 少し待てばやり直せるため、想定外のエラー（500）と分ける。
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleLockFailure(PessimisticLockingFailureException ex) {
+        logger.warn("行のロックを取れなかったため断りました: {}", ex.getMostSpecificCause().getMessage());
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.TEMPORARILY_BUSY, "混み合っているため処理できませんでした");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(LOCK_RETRY_AFTER_SECONDS))
+                .body(errorResponse);
     }
 
     /**

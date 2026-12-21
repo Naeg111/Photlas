@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserLockService {
 
-    /** ロックを待つ時間の上限。待ち続けて DB の接続を使い切らないようにする。 */
+    /** ロックを待つ時間の上限。待ち続けて DB の接続を使い切らないようにする。超えたら 503（{@code TEMPORARILY_BUSY}）になる。 */
     private static final String LOCK_TIMEOUT = "5s";
 
     private final UserRepository userRepository;

@@ -60,6 +60,13 @@ public final class ErrorCodes {
     public static final String ANALYZE_QUOTA_EXCEEDED = "ANALYZE_QUOTA_EXCEEDED";
     public static final String UPLOAD_URL_QUOTA_EXCEEDED = "UPLOAD_URL_QUOTA_EXCEEDED";
 
+    // ---- 503 ----
+    /**
+     * Spec#162: 同じ人のほかの処理が終わるのを待ちきれなかった（少し待てばやり直せる）。
+     * 投稿画面は、ほかの失敗と同じ文言で表示する（errors.* の翻訳は持たない）
+     */
+    public static final String TEMPORARILY_BUSY = "TEMPORARILY_BUSY";
+
     // ---- 400（個別） ----
     public static final String EMAIL_REQUIRED = "EMAIL_REQUIRED";
     public static final String SELF_REPORT = "SELF_REPORT";

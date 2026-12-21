@@ -42,6 +42,8 @@ class ErrorCodesTranslationTest {
             ErrorCodes.POST_QUOTA_EXCEEDED,
             ErrorCodes.ANALYZE_QUOTA_EXCEEDED,
             ErrorCodes.UPLOAD_URL_QUOTA_EXCEEDED,
+            // Spec#162: 投稿画面が、ほかの失敗と同じ文言で表示する
+            ErrorCodes.TEMPORARILY_BUSY,
             // Spec#162: 投稿画面が「完了」や「発行からやり直し」として扱い、文言を出さない
             ErrorCodes.PHOTO_ALREADY_POSTED,
             ErrorCodes.UPLOAD_NOT_FOUND);
