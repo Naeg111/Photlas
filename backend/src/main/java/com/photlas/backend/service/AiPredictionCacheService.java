@@ -41,8 +41,8 @@ public class AiPredictionCacheService {
 
     private static final Logger logger = LoggerFactory.getLogger(AiPredictionCacheService.class);
 
-    /** Spec#119 4.4.1: AI 結果の保管期限（投稿フォーム滞在時間 + マージン）。 */
-    private static final Duration TTL = Duration.ofMinutes(15);
+    /** Spec#162: AI 結果の保管期限。投稿前の確認と、失敗した写真の送り直しにかかる時間を見込む。 */
+    private static final Duration TTL = Duration.ofHours(1);
 
     /** Spec#136 Q11: 新形式 JSON 判別用キー。 */
     private static final String NEW_FORMAT_KEY = "labelMapping";

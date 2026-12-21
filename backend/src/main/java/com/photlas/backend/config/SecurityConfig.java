@@ -51,6 +51,8 @@ public class SecurityConfig {
     /** Spec#135: キーワード一覧（公開・SEO のため認証不要）。 */
     private static final String TAGS_ENDPOINT = "/api/v1/tags";
     private static final String PHOTOS_ENDPOINT_PATTERN = "/api/v1/photos/**";
+    // Spec#162: 本人の写真の審査の状態だけを返すため認証必須
+    private static final String PHOTO_STATUSES_ENDPOINT = "/api/v1/photos/statuses";
     private static final String USER_PROFILE_PATTERN = "/api/v1/users/\\d+";
     private static final String USER_PHOTOS_PATTERN = "/api/v1/users/\\d+/photos.*";
     private static final String GEO_ENDPOINT_PATTERN = "/api/v1/geo/**"; // Spec#106: IP国判定（認証不要）
@@ -138,6 +140,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/sitemap-tags.xml").permitAll()      // Spec#135: キーワードサイトマップ
                 .requestMatchers("/api/v1/internal/**").permitAll()         // Spec#54: 内部API（APIキー認証）
                 .requestMatchers(GEO_ENDPOINT_PATTERN).permitAll()          // Spec#106: IP国判定エンドポイント
+                // Spec#162: 写真閲覧の permitAll より先にマッチさせて認証必須にする
+                .requestMatchers(PHOTO_STATUSES_ENDPOINT).authenticated()
                 .requestMatchers(HttpMethod.GET, PHOTOS_ENDPOINT_PATTERN).permitAll()  // 写真閲覧
                 .requestMatchers(new RegexRequestMatcher(USER_PROFILE_PATTERN, HttpMethod.GET.name())).permitAll()  // ユーザープロフィール閲覧
                 .requestMatchers(new RegexRequestMatcher(USER_PHOTOS_PATTERN, HttpMethod.GET.name())).permitAll()   // ユーザー写真一覧閲覧

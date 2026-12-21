@@ -448,4 +448,17 @@ public class RateLimitFilterTest {
                 .content("{}"))
                 .andExpect(status().is4xxClientError());
     }
+
+    @Test
+    @DisplayName("Spec#162 - 審査の状態をまとめて返す API にも、写真関係の上限がかかる")
+    void testRateLimitFilter_PhotoStatuses_UsesPhotoLimit() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            mockMvc.perform(get("/api/v1/photos/statuses").param("ids", "1"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(get("/api/v1/photos/statuses").param("ids", "1"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("RATE_LIMIT_EXCEEDED"));
+    }
 }

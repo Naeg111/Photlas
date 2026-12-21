@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Spec#119 - {@link AiPredictionCacheService} の統合テスト。
  *
- * <p>UUID 発行、TTL 15分、期限切れの除外、使い切り削除、定期クリーンアップ、
+ * <p>UUID 発行、TTL 1時間、期限切れの除外、使い切り削除、定期クリーンアップ、
  * Jackson による JSON ラウンドトリップを検証する。</p>
  */
 @SpringBootTest
@@ -89,8 +89,8 @@ class AiPredictionCacheServiceTest {
     }
 
     @Test
-    @DisplayName("Spec#119 - save: expires_at を現在時刻 + 15分の前後に設定する")
-    void saveSetsExpiresAtFifteenMinutesAhead() {
+    @DisplayName("Spec#162 - save: expires_at を現在時刻 + 1時間の前後に設定する")
+    void saveSetsExpiresAtOneHourAhead() {
         Date before = new Date();
         String token = save(sampleResult());
         Date after = new Date();
@@ -98,8 +98,8 @@ class AiPredictionCacheServiceTest {
         AiPredictionCache entity = repository.findById(token).orElseThrow();
         Date expiresAt = entity.getExpiresAt();
 
-        Date expectedMin = Date.from(before.toInstant().plus(Duration.ofMinutes(15)).minusSeconds(5));
-        Date expectedMax = Date.from(after.toInstant().plus(Duration.ofMinutes(15)).plusSeconds(5));
+        Date expectedMin = Date.from(before.toInstant().plus(Duration.ofHours(1)).minusSeconds(5));
+        Date expectedMax = Date.from(after.toInstant().plus(Duration.ofHours(1)).plusSeconds(5));
 
         assertThat(expiresAt).isAfterOrEqualTo(expectedMin).isBeforeOrEqualTo(expectedMax);
     }

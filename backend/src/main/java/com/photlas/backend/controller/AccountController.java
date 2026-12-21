@@ -1,11 +1,13 @@
 package com.photlas.backend.controller;
 
 import com.photlas.backend.dto.DeleteAccountRequest;
+import com.photlas.backend.dto.PostQuotaResponse;
 import com.photlas.backend.dto.UpdateEmailRequest;
 import com.photlas.backend.dto.UpdateLanguageRequest;
 import com.photlas.backend.dto.UpdatePasswordRequest;
 import com.photlas.backend.service.AccountService;
 import com.photlas.backend.service.PasswordService;
+import com.photlas.backend.service.PostQuotaService;
 import com.photlas.backend.service.ProfileService;
 import com.photlas.backend.util.LanguageUtils;
 import jakarta.validation.Valid;
@@ -26,12 +28,23 @@ public class AccountController {
     private final AccountService accountService;
     private final PasswordService passwordService;
     private final ProfileService profileService;
+    private final PostQuotaService postQuotaService;
 
     public AccountController(AccountService accountService, PasswordService passwordService,
-                             ProfileService profileService) {
+                             ProfileService profileService, PostQuotaService postQuotaService) {
         this.accountService = accountService;
         this.passwordService = passwordService;
         this.profileService = profileService;
+        this.postQuotaService = postQuotaService;
+    }
+
+    /**
+     * Spec#162: 直近24時間であと何枚投稿できるかを返す。停止中のアカウントには 403 を返す。
+     * GET /api/v1/users/me/post-quota
+     */
+    @GetMapping("/post-quota")
+    public ResponseEntity<PostQuotaResponse> getPostQuota(Authentication authentication) {
+        return ResponseEntity.ok(postQuotaService.getPostQuota(authentication.getName()));
     }
 
     /**

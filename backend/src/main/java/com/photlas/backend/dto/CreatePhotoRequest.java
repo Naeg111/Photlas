@@ -15,11 +15,18 @@ import java.util.List;
 @ValidTakenAtOffset
 public class CreatePhotoRequest {
 
+    /**
+     * Spec#162: 写真1枚に付けられるキーワードの数（ID で数える）。
+     * 「3つまで」は画面で守る。画面は同じ意味のキーワード（例: Farm と Ranch）を1つと数えるため、ID では3つを超える
+     * ことがある。ここでは、1枚の写真をすべてのキーワードのページに出すような乱用だけを止める。
+     */
+    static final int MAX_TAG_COUNT = 20;
+
     @Size(max = 100, message = "施設名・店名は100文字以内で入力してください")
     private String placeName;
 
     @NotBlank(message = "S3オブジェクトキーは必須です")
-    @Pattern(regexp = "^(uploads|profile-images)/\\d+/[a-f0-9\\-]+\\.(jpg|jpeg|png|webp|heic)$",
+    @Pattern(regexp = "^uploads/\\d+/[a-f0-9\\-]+\\.(jpg|jpeg|png|webp|heic)$",
             message = "S3オブジェクトキーの形式が不正です")
     private String s3ObjectKey;
 
@@ -96,6 +103,7 @@ public class CreatePhotoRequest {
      * Spec#135: ユーザーが投稿時に選んだ全キーワードの tag_id 一覧（任意）。
      * AI 提案を残したもの + 手動追加したもの両方を含む。null/空は「キーワードなし投稿」扱い。
      */
+    @Size(max = MAX_TAG_COUNT, message = "キーワードは20個以内で指定してください")
     private List<Long> tagIds;
 
     /**
@@ -103,6 +111,7 @@ public class CreatePhotoRequest {
      * ここに含まれる tag_id は {@code photo_tags.assigned_by='AI'} で保存される。
      * それ以外の tag_id は {@code assigned_by='USER'} 扱い。
      */
+    @Size(max = MAX_TAG_COUNT, message = "キーワードは20個以内で指定してください")
     private List<Long> aiOriginatedTagIds;
 
     // Getters and Setters

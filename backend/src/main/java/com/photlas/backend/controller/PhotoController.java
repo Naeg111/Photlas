@@ -4,6 +4,7 @@ import com.photlas.backend.dto.CreatePhotoRequest;
 import com.photlas.backend.dto.PhotoBatchRequest;
 import com.photlas.backend.dto.PhotoDetailResponse;
 import com.photlas.backend.dto.PhotoResponse;
+import com.photlas.backend.dto.PhotoStatusResponse;
 import com.photlas.backend.dto.UpdatePhotoRequest;
 import com.photlas.backend.dto.UploadUrlRequest;
 import com.photlas.backend.dto.UploadUrlResponse;
@@ -13,6 +14,7 @@ import com.photlas.backend.exception.InvalidRequestException;
 import com.photlas.backend.exception.UserNotFoundException;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.service.PhotoService;
+import com.photlas.backend.service.PostQuotaService;
 import com.photlas.backend.service.S3Service;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -21,6 +23,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/v1/photos")
@@ -28,14 +31,20 @@ public class PhotoController {
 
     private static final List<String> ALLOWED_IMAGE_EXTENSIONS = List.of("jpg", "jpeg", "png", "webp", "heic");
 
+    /** Spec#162: 審査の状態を一度に確かめられる写真の数（1回の投稿で扱える枚数に合わせる） */
+    private static final int MAX_STATUS_COUNT = 20;
+
     private final PhotoService photoService;
     private final S3Service s3Service;
     private final UserRepository userRepository;
+    private final PostQuotaService postQuotaService;
 
-    public PhotoController(PhotoService photoService, S3Service s3Service, UserRepository userRepository) {
+    public PhotoController(PhotoService photoService, S3Service s3Service, UserRepository userRepository,
+                           PostQuotaService postQuotaService) {
         this.photoService = photoService;
         this.s3Service = s3Service;
         this.userRepository = userRepository;
+        this.postQuotaService = postQuotaService;
     }
 
     /**
@@ -95,6 +104,7 @@ public class PhotoController {
     /**
      * 写真アップロード用の署名付きURLを取得する
      * Spec#9: 写真アップロード処理
+     * Spec#162: 停止中のアカウントと、直近24時間の上限に達した人には発行しない
      *
      * @param request リクエストボディ（extension, contentType）
      * @param authentication 認証情報
@@ -113,6 +123,8 @@ public class PhotoController {
         String email = authentication.getName();
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UserNotFoundException("ユーザーが見つかりません"));
+
+        postQuotaService.consumeUploadUrl(user);
 
         // Spec#131: crop 情報がリクエストにあれば S3 metadata 経由で Lambda に渡す
         S3Service.UploadUrlResult result = s3Service.generatePresignedUploadUrl(
@@ -153,6 +165,26 @@ public class PhotoController {
                 "photo_id", photo.getPhotoId().toString(),
                 "moderation_status", photo.getModerationStatus()
         ));
+    }
+
+    /**
+     * Spec#162: 複数の写真の審査の状態をまとめて返す（投稿後の確認用）。
+     * 自分の写真だけを返し、ほかの人の写真や、ない写真は結果に含めない（エラーにもしない）。
+     *
+     * @param photoIds 写真 ID（1〜20個）
+     * @param authentication 認証情報
+     * @return 写真ごとの審査の状態（順序は保証しない）
+     */
+    @GetMapping("/statuses")
+    public ResponseEntity<List<PhotoStatusResponse>> getPhotoStatuses(
+            @RequestParam("ids") List<Long> photoIds,
+            Authentication authentication
+    ) {
+        // "1,,2" のような空の値は、Spring が null に変える
+        if (photoIds.isEmpty() || photoIds.size() > MAX_STATUS_COUNT || photoIds.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("ids は1〜20個の写真 ID で指定してください");
+        }
+        return ResponseEntity.ok(photoService.getPhotoStatuses(photoIds, authentication.getName()));
     }
 
     /**

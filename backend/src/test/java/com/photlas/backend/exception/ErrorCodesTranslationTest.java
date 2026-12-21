@@ -37,7 +37,14 @@ class ErrorCodesTranslationTest {
             ErrorCodes.INTERNAL_ERROR,
             // アカウント設定のデータエクスポートが settings.* の専用文言（次に使える日時入り）で表示する
             ErrorCodes.EXPORT_IN_PROGRESS,
-            ErrorCodes.EXPORT_RATE_LIMITED);
+            ErrorCodes.EXPORT_RATE_LIMITED,
+            // Spec#162: 投稿画面が、上限の数と待ち時間の入る専用の文言で表示する
+            ErrorCodes.POST_QUOTA_EXCEEDED,
+            ErrorCodes.ANALYZE_QUOTA_EXCEEDED,
+            ErrorCodes.UPLOAD_URL_QUOTA_EXCEEDED,
+            // Spec#162: 投稿画面が「完了」や「発行からやり直し」として扱い、文言を出さない
+            ErrorCodes.PHOTO_ALREADY_POSTED,
+            ErrorCodes.UPLOAD_NOT_FOUND);
 
     private static List<Field> codeFields() {
         List<Field> fields = new ArrayList<>();

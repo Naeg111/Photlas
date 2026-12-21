@@ -1,5 +1,7 @@
 package com.photlas.backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -12,6 +14,10 @@ public class ErrorResponse {
     private String message;
     private List<FieldError> errors;
     private LocalDateTime timestamp;
+
+    /** Spec#162: すでに投稿済みの写真の ID。{@code PHOTO_ALREADY_POSTED} のときだけ本文に入れる。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long photoId;
 
     public ErrorResponse() {
         this.timestamp = LocalDateTime.now();
@@ -68,6 +74,14 @@ public class ErrorResponse {
 
     public void setTimestamp(LocalDateTime timestamp) {
         this.timestamp = timestamp;
+    }
+
+    public Long getPhotoId() {
+        return photoId;
+    }
+
+    public void setPhotoId(Long photoId) {
+        this.photoId = photoId;
     }
 
     /**

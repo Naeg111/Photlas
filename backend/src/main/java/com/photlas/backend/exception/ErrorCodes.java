@@ -46,10 +46,19 @@ public final class ErrorCodes {
     public static final String PASSWORD_ALREADY_SET = "PASSWORD_ALREADY_SET";
     /** フロントはアカウント設定の settings.* の専用文言で表示する（errors.* の翻訳は持たない） */
     public static final String EXPORT_IN_PROGRESS = "EXPORT_IN_PROGRESS";
+    /**
+     * Spec#162: 同じファイルで、自分の写真がすでに投稿されている（本文に {@code photoId} が付く）。
+     * 投稿画面は「完了」として扱うため、errors.* の翻訳は持たない
+     */
+    public static final String PHOTO_ALREADY_POSTED = "PHOTO_ALREADY_POSTED";
 
     // ---- 429 ----
     /** フロントはアカウント設定の settings.* の専用文言（次に使える日時入り）で表示する（errors.* の翻訳は持たない） */
     public static final String EXPORT_RATE_LIMITED = "EXPORT_RATE_LIMITED";
+    /** Spec#162: 24時間の上限。投稿画面は、どれも同じ専用の文言（上限の数と待ち時間入り）で表示する（errors.* の翻訳は持たない） */
+    public static final String POST_QUOTA_EXCEEDED = "POST_QUOTA_EXCEEDED";
+    public static final String ANALYZE_QUOTA_EXCEEDED = "ANALYZE_QUOTA_EXCEEDED";
+    public static final String UPLOAD_URL_QUOTA_EXCEEDED = "UPLOAD_URL_QUOTA_EXCEEDED";
 
     // ---- 400（個別） ----
     public static final String EMAIL_REQUIRED = "EMAIL_REQUIRED";
@@ -69,6 +78,8 @@ public final class ErrorCodes {
     public static final String EMAIL_ALREADY_VERIFIED = "EMAIL_ALREADY_VERIFIED";
     public static final String SAME_EMAIL = "SAME_EMAIL";
     public static final String UNSUPPORTED_FILE_TYPE = "UNSUPPORTED_FILE_TYPE";
+    /** Spec#162: 投稿しようとしたファイルが S3 にない。投稿画面はアップロードからやり直す（errors.* の翻訳は持たない） */
+    public static final String UPLOAD_NOT_FOUND = "UPLOAD_NOT_FOUND";
 
     // ---- 撮影場所の指摘（400） ----
     public static final String SUGGESTION_DAILY_LIMIT = "SUGGESTION_DAILY_LIMIT";

@@ -33,7 +33,7 @@ import java.util.Set;
  * カテゴリ判定の優先度:
  *   1. SENSITIVE_PATHS（完全一致） → sensitive (3 req/分)
  *   2. /api/v1/auth/* 以下         → auth      (10 req/分, フォールバック含む)
- *   3. /api/v1/photos または /api/v1/photos/ 配下 → photo (30 req/分)
+ *   3. /api/v1/photos または /api/v1/photos/ 配下 → photo (150 req/分)
  *   4. 上記以外                     → general   (80 req/分)
  */
 @Component
@@ -195,7 +195,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /**
      * /api/v1/photos 完全一致、または /api/v1/photos/ 配下のみを photo カテゴリとする。
      * Spec#95: startsWith("/api/v1/photos") 単独だと /api/v1/photos-sitemap 等を
-     * 誤って photo カテゴリ（30 req/分）で縛ってしまうため、exact + prefix/ で分離。
+     * 誤って photo カテゴリで縛ってしまうため、exact + prefix/ で分離。
      */
     private boolean isPhotoEndpoint(String path) {
         return PHOTO_PATH_EXACT.equals(path) || path.startsWith(PHOTO_PATH_PREFIX);

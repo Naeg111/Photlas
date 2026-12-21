@@ -254,6 +254,33 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
+     * Spec#162: 24時間の上限（429 Too Many Requests + Retry-After）をハンドリング
+     *
+     * <p>普通の利用でも起きるため、1分あたりのレート制限の警報（{@code setup-app-ratelimit-alarm.sh}）が
+     * 数える文「レート制限超過」は、ログに書かない。
+     */
+    @ExceptionHandler(QuotaExceededException.class)
+    public ResponseEntity<ErrorResponse> handleQuotaExceededException(QuotaExceededException ex) {
+        logger.info("24時間の上限に達したため断りました: code={}, retryAfterSeconds={}",
+                ex.getCode(), ex.getRetryAfterSeconds());
+        ErrorResponse errorResponse = new ErrorResponse(ex.getCode(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(errorResponse);
+    }
+
+    /**
+     * Spec#162: すでに投稿済みの写真の送り直し（409 Conflict）をハンドリング
+     * 投稿画面が「完了」として扱い、審査の状態を確かめられるよう、写真の ID を返す。
+     */
+    @ExceptionHandler(PhotoAlreadyPostedException.class)
+    public ResponseEntity<ErrorResponse> handlePhotoAlreadyPostedException(PhotoAlreadyPostedException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.PHOTO_ALREADY_POSTED, ex.getMessage());
+        errorResponse.setPhotoId(ex.getPhotoId());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
+    }
+
+    /**
      * 未ハンドル例外のcatch-all（スタックトレース漏洩防止）
      */
     @ExceptionHandler(Exception.class)

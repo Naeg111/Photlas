@@ -4,6 +4,7 @@ import com.photlas.backend.dto.CreatePhotoRequest;
 import com.photlas.backend.entity.Category;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.User;
+import com.photlas.backend.exception.InvalidRequestException;
 import com.photlas.backend.repository.CategoryRepository;
 import com.photlas.backend.repository.PhotoRepository;
 import com.photlas.backend.repository.SpotRepository;
@@ -86,7 +87,7 @@ public class PhotoS3ValidationTest {
         request.setCategories(List.of("自然風景"));
 
         assertThatThrownBy(() -> photoService.createPhoto(request, testUser.getEmail()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(InvalidRequestException.class)
                 .hasMessageContaining("S3");
     }
 
