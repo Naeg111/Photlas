@@ -119,6 +119,8 @@ public class PostQuotaService {
         return switch (type) {
             case ANALYZE -> limits.getAnalyzeLimit();
             case UPLOAD_URL -> limits.getUploadUrlLimit();
+            case PROFILE_IMAGE_CHANGE -> limits.getProfileImageChangeLimit();
+            case PROFILE_IMAGE_UPLOAD_URL -> limits.getProfileImageUploadUrlLimit();
         };
     }
 

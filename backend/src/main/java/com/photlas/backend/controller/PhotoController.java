@@ -16,6 +16,7 @@ import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.service.PhotoService;
 import com.photlas.backend.service.PostQuotaService;
 import com.photlas.backend.service.S3Service;
+import com.photlas.backend.service.UploadKey;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -128,7 +129,7 @@ public class PhotoController {
 
         // Spec#131: crop 情報がリクエストにあれば S3 metadata 経由で Lambda に渡す
         S3Service.UploadUrlResult result = s3Service.generatePresignedUploadUrl(
-                "uploads",
+                UploadKey.PHOTO_FOLDER,
                 user.getId(),
                 request.getExtension(),
                 request.getContentType(),

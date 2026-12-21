@@ -5,9 +5,12 @@ import com.photlas.backend.entity.Photo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+import jakarta.persistence.LockModeType;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -371,6 +374,21 @@ public interface PhotoRepository extends JpaRepository<Photo, Long> {
      * 隔離すると、キーの頭に {@code quarantined/} が付くため、両方のキーを渡して探す。
      */
     Optional<Photo> findFirstByUserIdAndS3ObjectKeyIn(Long userId, Collection<String> s3ObjectKeys);
+
+    /**
+     * Spec#162: 写真の行をロックして読む。待つ時間の上限を付けるため、直接呼ばずに {@code RowLockService} を使うこと。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Photo p WHERE p.photoId = :photoId")
+    Optional<Photo> findByIdForUpdate(@Param("photoId") Long photoId);
+
+    /**
+     * Spec#162: キーのどれかで記録されている写真の行をロックして読む。
+     * 待つ時間の上限を付けるため、直接呼ばずに {@code RowLockService} を使うこと。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Photo p WHERE p.s3ObjectKey IN :s3ObjectKeys")
+    Optional<Photo> findByS3ObjectKeyInForUpdate(@Param("s3ObjectKeys") Collection<String> s3ObjectKeys);
 
     /**
      * Spec#162: 指定した ID の写真のうち、そのユーザーが投稿したものを返す。

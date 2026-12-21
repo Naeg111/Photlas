@@ -30,8 +30,8 @@ dependencies {
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
 	implementation 'io.jsonwebtoken:jjwt-impl:0.12.6'
 	implementation 'io.jsonwebtoken:jjwt-jackson:0.12.6'
-	implementation 'software.amazon.awssdk:s3:2.20.26'
-	implementation 'software.amazon.awssdk:rekognition:2.20.26'  // Spec#119: 写真カテゴリ自動入力
+	implementation 'software.amazon.awssdk:s3:2.27.9'  // Spec#162: PutObjectRequest.ifNoneMatch があるいちばん低い版
+	implementation 'software.amazon.awssdk:rekognition:2.27.9'  // Spec#119: 写真カテゴリ自動入力
 	implementation 'net.coobird:thumbnailator:0.4.20'  // Spec#119: Rekognition 送信前の画像縮小
 	implementation 'com.drewnoakes:metadata-extractor:2.19.0'  // Spec#132: EXIF 撮影情報の読み取り
 	implementation 'com.bucket4j:bucket4j-core:8.7.0'

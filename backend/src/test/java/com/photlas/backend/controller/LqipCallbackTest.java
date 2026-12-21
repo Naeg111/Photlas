@@ -100,7 +100,7 @@ public class LqipCallbackTest {
         testPhoto = new Photo();
         testPhoto.setSpotId(spot.getSpotId());
         testPhoto.setUserId(user.getId());
-        testPhoto.setS3ObjectKey("uploads/" + user.getId() + "/lqip-test.jpg");
+        testPhoto.setS3ObjectKey("uploads/" + user.getId() + "/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg");
         testPhoto.setShotAt(LocalDateTime.now());
         testPhoto.setModerationStatus(CodeConstants.MODERATION_STATUS_PUBLISHED);
         testPhoto = photoRepository.save(testPhoto);
@@ -135,17 +135,17 @@ public class LqipCallbackTest {
     }
 
     @Test
-    @DisplayName("Spec#125 Cycle1 - 存在しない s3_object_key は 404 を返す（レース条件用）")
-    void testCallback_NonExistentS3Key_Returns404() throws Exception {
+    @DisplayName("Spec#125 Cycle1 - いないユーザーの s3_object_key は 400 を返す（Spec#162）")
+    void testCallback_UnknownUserKey_ReturnsBadRequest() throws Exception {
         Map<String, Object> request = new HashMap<>();
-        request.put(FIELD_S3_OBJECT_KEY, "uploads/999/nonexistent.jpg");
+        request.put(FIELD_S3_OBJECT_KEY, "uploads/99999999/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg");
         request.put(FIELD_LQIP_DATA_URL, SAMPLE_LQIP_DATA_URL);
 
         mockMvc.perform(post(ENDPOINT)
                 .header(API_KEY_HEADER, VALID_API_KEY)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isBadRequest());
     }
 
     @Test

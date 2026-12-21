@@ -95,7 +95,7 @@ public class ModerationCallbackTest {
         testPhoto = new Photo();
         testPhoto.setSpotId(spot.getSpotId());
         testPhoto.setUserId(user.getId());
-        testPhoto.setS3ObjectKey("uploads/" + user.getId() + "/test.jpg");
+        testPhoto.setS3ObjectKey("uploads/" + user.getId() + "/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg");
         testPhoto.setShotAt(LocalDateTime.now());
         testPhoto.setModerationStatus(CodeConstants.MODERATION_STATUS_PENDING_REVIEW);
         testPhoto = photoRepository.save(testPhoto);
@@ -106,7 +106,7 @@ public class ModerationCallbackTest {
     void testModerationCallback_Safe_PublishesPhoto() throws Exception {
         Map<String, Object> request = Map.of(
                 "s3_object_key", testPhoto.getS3ObjectKey(),
-                "status", "PUBLISHED",
+                "status", CodeConstants.MODERATION_STATUS_PUBLISHED,
                 "confidence_score", 0.1
         );
 
@@ -125,7 +125,7 @@ public class ModerationCallbackTest {
     void testModerationCallback_Unsafe_QuarantinesPhoto() throws Exception {
         Map<String, Object> request = Map.of(
                 "s3_object_key", testPhoto.getS3ObjectKey(),
-                "status", "QUARANTINED",
+                "status", CodeConstants.MODERATION_STATUS_QUARANTINED,
                 "confidence_score", 0.85
         );
 
@@ -144,7 +144,7 @@ public class ModerationCallbackTest {
     void testModerationCallback_InvalidApiKey_Returns401() throws Exception {
         Map<String, Object> request = Map.of(
                 "s3_object_key", testPhoto.getS3ObjectKey(),
-                "status", "PUBLISHED",
+                "status", CodeConstants.MODERATION_STATUS_PUBLISHED,
                 "confidence_score", 0.1
         );
 
@@ -194,11 +194,11 @@ public class ModerationCallbackTest {
     }
 
     @Test
-    @DisplayName("Spec#54 - 存在しないS3キーでコールバック → 404")
-    void testModerationCallback_NonExistentS3Key_Returns404() throws Exception {
+    @DisplayName("Spec#162 - いないユーザーのS3キーでコールバック → 400")
+    void testModerationCallback_UnknownUserKey_ReturnsBadRequest() throws Exception {
         Map<String, Object> request = Map.of(
-                "s3_object_key", "uploads/999/nonexistent.jpg",
-                "status", "PUBLISHED",
+                "s3_object_key", "uploads/99999999/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg",
+                "status", CodeConstants.MODERATION_STATUS_PUBLISHED,
                 "confidence_score", 0.1
         );
 
@@ -206,7 +206,7 @@ public class ModerationCallbackTest {
                 .header(API_KEY_HEADER, TEST_API_KEY)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -236,7 +236,7 @@ public class ModerationCallbackTest {
     void testModerationCallback_NoApiKeyHeader_Returns400() throws Exception {
         Map<String, Object> request = Map.of(
                 "s3_object_key", testPhoto.getS3ObjectKey(),
-                "status", "PUBLISHED",
+                "status", CodeConstants.MODERATION_STATUS_PUBLISHED,
                 "confidence_score", 0.1
         );
 
@@ -289,8 +289,8 @@ public class ModerationCallbackTest {
     // ===== Spec#54: S3隔離フロー整合性テスト =====
 
     @Test
-    @DisplayName("Spec#54 - QUARANTINEDコールバック時にs3_object_keyがquarantined/プレフィックス付きに更新される")
-    void testModerationCallback_Quarantined_S3ObjectKeyUpdated() throws Exception {
+    @DisplayName("Spec#162 - QUARANTINEDコールバック時は、ファイルを移すまでs3_object_keyを変えない")
+    void testModerationCallback_Quarantined_S3ObjectKeyUnchangedUntilMoved() throws Exception {
         Map<String, Object> request = Map.of(
                 "s3_object_key", testPhoto.getS3ObjectKey(),
                 "status", CodeConstants.MODERATION_STATUS_QUARANTINED,
@@ -304,7 +304,7 @@ public class ModerationCallbackTest {
                 .andExpect(status().isOk());
 
         Photo updated = photoRepository.findById(testPhoto.getPhotoId()).orElseThrow();
-        assertThat(updated.getS3ObjectKey()).startsWith("quarantined/");
+        assertThat(updated.getS3ObjectKey()).isEqualTo(testPhoto.getS3ObjectKey()).startsWith("uploads/");
     }
 
     @Test
@@ -334,13 +334,13 @@ public class ModerationCallbackTest {
     void testModerationCallback_ProfileImage_Quarantined_ResetsImage() throws Exception {
         // Given: プロフィール画像を設定
         User user = userRepository.findByEmail("test@example.com").orElseThrow();
-        String profileS3Key = "profile-images/" + user.getId() + "/photo.jpg";
+        String profileS3Key = "profile-images/" + user.getId() + "/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg";
         user.setProfileImageS3Key(profileS3Key);
         userRepository.save(user);
 
         Map<String, Object> request = Map.of(
                 "s3_object_key", profileS3Key,
-                "status", "QUARANTINED",
+                "status", CodeConstants.MODERATION_STATUS_QUARANTINED,
                 "confidence_score", 0.9
         );
 
@@ -361,13 +361,13 @@ public class ModerationCallbackTest {
     void testModerationCallback_ProfileImage_Published_KeepsImage() throws Exception {
         // Given: プロフィール画像を設定
         User user = userRepository.findByEmail("test@example.com").orElseThrow();
-        String profileS3Key = "profile-images/" + user.getId() + "/safe.jpg";
+        String profileS3Key = "profile-images/" + user.getId() + "/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg";
         user.setProfileImageS3Key(profileS3Key);
         userRepository.save(user);
 
         Map<String, Object> request = Map.of(
                 "s3_object_key", profileS3Key,
-                "status", "PUBLISHED",
+                "status", CodeConstants.MODERATION_STATUS_PUBLISHED,
                 "confidence_score", 0.05
         );
 

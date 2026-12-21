@@ -1,9 +1,7 @@
 package com.photlas.backend.controller;
 
 import com.photlas.backend.dto.ErrorResponse;
-import com.photlas.backend.entity.Photo;
-import com.photlas.backend.exception.PhotoNotFoundException;
-import com.photlas.backend.repository.PhotoRepository;
+import com.photlas.backend.service.UploadResultService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,15 +36,18 @@ public class LqipCallbackController {
     @Value("${moderation.api-key:test-moderation-api-key}")
     private String validApiKey;
 
-    private final PhotoRepository photoRepository;
+    private final UploadResultService uploadResultService;
 
-    public LqipCallbackController(PhotoRepository photoRepository) {
-        this.photoRepository = photoRepository;
+    public LqipCallbackController(UploadResultService uploadResultService) {
+        this.uploadResultService = uploadResultService;
     }
 
     /**
      * LQIP コールバック。
      * Lambda が生成した data URL 形式の LQIP を photos.lqip_data_url に保存する。
+     *
+     * Spec#162: 写真の投稿より先に届いたときは、取っておいて 200 を返す。
+     * キーか data URL の形が正しくないときと、キーのユーザーがいないときは 400 を返す。
      *
      * リクエスト: { "s3_object_key": "uploads/.../abc.jpg", "lqip_data_url": "data:image/webp;base64,..." }
      * 認証: X-API-Key ヘッダ
@@ -78,14 +79,9 @@ public class LqipCallbackController {
                             "lqip_data_url exceeds max size (" + MAX_LQIP_DATA_URL_LENGTH + " bytes)"));
         }
 
-        Photo photo = photoRepository.findByS3ObjectKey(s3ObjectKey)
-                .orElseThrow(() -> new PhotoNotFoundException("写真が見つかりません: " + s3ObjectKey));
+        uploadResultService.receiveLqip(s3ObjectKey, lqipDataUrl);
 
-        photo.setLqipDataUrl(lqipDataUrl);
-        photoRepository.save(photo);
-
-        logger.info("LQIP saved: photoId={}, s3_object_key={}, lqip_size={} chars",
-                photo.getPhotoId(), s3ObjectKey, lqipDataUrl.length());
+        logger.info("LQIP saved: s3_object_key={}, lqip_size={} chars", s3ObjectKey, lqipDataUrl.length());
 
         return ResponseEntity.ok().build();
     }

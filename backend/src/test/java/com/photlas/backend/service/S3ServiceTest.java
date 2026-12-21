@@ -2,7 +2,11 @@ package com.photlas.backend.service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.net.URI;
 import java.net.URLDecoder;
@@ -11,6 +15,12 @@ import java.util.Arrays;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 /**
  * Spec#100: S3Service のタグベース孤立ファイル対応のテスト
@@ -97,6 +107,75 @@ class S3ServiceTest {
             restoreSystemProperty("aws.accessKeyId", prevAk);
             restoreSystemProperty("aws.secretAccessKey", prevSk);
         }
+    }
+
+    // ============================================================
+    // Spec#162: 上書きの禁止と、ファイルの移動
+    // ============================================================
+
+    @Test
+    @DisplayName("Spec#162 - アップロード URL の署名に If-None-Match が入り、キーの拡張子は小文字になる（写真・プロフィール画像）")
+    void presignedUrlForbidsOverwrite() throws Exception {
+        String prevAk = System.getProperty("aws.accessKeyId");
+        String prevSk = System.getProperty("aws.secretAccessKey");
+        System.setProperty("aws.accessKeyId", "test-access-key-id");
+        System.setProperty("aws.secretAccessKey", "test-secret-access-key");
+        try {
+            S3Service s3Service = new S3Service();
+            setField(s3Service, "bucketName", "test-bucket");
+            setField(s3Service, "region", "ap-northeast-1");
+
+            for (String folder : new String[]{"uploads", "profile-images"}) {
+                S3Service.UploadUrlResult result =
+                        s3Service.generatePresignedUploadUrl(folder, 1L, "JPG", "image/jpeg");
+                String query = URLDecoder.decode(
+                        URI.create(result.getUploadUrl()).getRawQuery(), StandardCharsets.UTF_8);
+
+                assertThat(query).containsPattern("X-Amz-SignedHeaders=[^&]*if-none-match");
+                // 新しい版の SDK が既定で付けるチェックサムは、ブラウザが送れず署名が合わなくなるため、付いていないこと
+                assertThat(query.toLowerCase()).doesNotContain("checksum");
+                assertThat(UploadKey.parse(result.getObjectKey()).value()).endsWith(".jpg");
+            }
+        } finally {
+            restoreSystemProperty("aws.accessKeyId", prevAk);
+            restoreSystemProperty("aws.secretAccessKey", prevSk);
+        }
+    }
+
+    @Test
+    @DisplayName("Spec#162 - アップロードの条件は「同じキーにファイルがまだないときだけ」（If-None-Match: *）")
+    void buildPutObjectRequestSetsIfNoneMatch() {
+        S3Service s3Service = new S3Service();
+        setField(s3Service, "bucketName", "test-bucket");
+
+        assertThat(s3Service.buildPutObjectRequestForUpload("uploads/1/a.jpg", "image/jpeg", null, null, null)
+                .ifNoneMatch()).isEqualTo("*");
+    }
+
+    private static S3Service serviceWithCopyError(String errorCode) {
+        S3Client client = mock(S3Client.class);
+        when(client.copyObject(any(CopyObjectRequest.class))).thenThrow((S3Exception) S3Exception.builder()
+                .statusCode(404)
+                .awsErrorDetails(AwsErrorDetails.builder().errorCode(errorCode).build())
+                .build());
+        S3Service s3Service = spy(new S3Service());
+        setField(s3Service, "bucketName", "test-bucket");
+        doReturn(client).when(s3Service).getS3Client();
+        return s3Service;
+    }
+
+    @Test
+    @DisplayName("Spec#162 - moveIfExists: 移動元のファイルがなければ false を返す")
+    void moveIfExistsReturnsFalseWhenSourceMissing() {
+        assertThat(serviceWithCopyError("NoSuchKey").moveIfExists("a", "b")).isFalse();
+    }
+
+    @Test
+    @DisplayName("Spec#162 - moveIfExists: バケットがないなどのほかの 404 は、ファイルがない扱いにせずエラーにする")
+    void moveIfExistsThrowsOnOtherErrors() {
+        S3Service s3Service = serviceWithCopyError("NoSuchBucket");
+
+        assertThatThrownBy(() -> s3Service.moveIfExists("a", "b")).isInstanceOf(S3Exception.class);
     }
 
     // ============================================================

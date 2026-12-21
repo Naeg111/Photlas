@@ -60,6 +60,12 @@ public final class ErrorCodes {
     public static final String ANALYZE_QUOTA_EXCEEDED = "ANALYZE_QUOTA_EXCEEDED";
     public static final String UPLOAD_URL_QUOTA_EXCEEDED = "UPLOAD_URL_QUOTA_EXCEEDED";
 
+    /**
+     * Spec#162: プロフィール画像の変更（24時間で1回）か、そのアップロード URL の発行（24時間で5回）の上限。
+     * 画面はどちらも同じ専用の文言（待ち時間入り）で表示する（errors.* の翻訳は持たない）
+     */
+    public static final String PROFILE_IMAGE_CHANGE_LIMITED = "PROFILE_IMAGE_CHANGE_LIMITED";
+
     // ---- 503 ----
     /**
      * Spec#162: 同じ人のほかの処理が終わるのを待ちきれなかった（少し待てばやり直せる）。
@@ -87,6 +93,11 @@ public final class ErrorCodes {
     public static final String UNSUPPORTED_FILE_TYPE = "UNSUPPORTED_FILE_TYPE";
     /** Spec#162: 投稿しようとしたファイルが S3 にない。投稿画面はアップロードからやり直す（errors.* の翻訳は持たない） */
     public static final String UPLOAD_NOT_FOUND = "UPLOAD_NOT_FOUND";
+    /**
+     * Spec#162: アップロードしたファイルが、保存する前に審査で隔離された。
+     * 投稿とプロフィール画像で文言が違うため、画面ごとの専用の文言で表示する（errors.* の翻訳は持たない）
+     */
+    public static final String UPLOAD_QUARANTINED = "UPLOAD_QUARANTINED";
 
     // ---- 撮影場所の指摘（400） ----
     public static final String SUGGESTION_DAILY_LIMIT = "SUGGESTION_DAILY_LIMIT";

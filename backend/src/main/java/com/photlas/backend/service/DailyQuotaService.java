@@ -75,6 +75,17 @@ public class DailyQuotaService {
         return QuotaUsage.of(recentCalls.size(), Duration.between(recentCalls.get(0), now));
     }
 
+    /**
+     * いちばん新しい1回を、数えなかったことにする。記録がなければ何もしない。
+     *
+     * @param type   操作の種類
+     * @param userId ユーザー ID
+     */
+    public void cancelLatest(DailyQuotaType type, Long userId) {
+        callsByKey.asMap().computeIfPresent(new CounterKey(type, userId),
+                (key, calls) -> calls.size() <= 1 ? null : List.copyOf(calls.subList(0, calls.size() - 1)));
+    }
+
     /** テスト用: 記録を持っているユーザーと種類の組の数。 */
     long countTrackedUsers() {
         callsByKey.cleanUp();

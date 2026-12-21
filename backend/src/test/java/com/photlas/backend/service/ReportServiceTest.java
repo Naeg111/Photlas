@@ -151,8 +151,7 @@ public class ReportServiceTest {
         reportService.createReport(TEST_PHOTO_ID, request, TEST_REPORTER_USER_ID);
 
         // Then
-        assertThat(photo.getModerationStatus()).isEqualTo(CodeConstants.MODERATION_STATUS_QUARANTINED);
-        verify(quarantineService).quarantinePhoto(photo);
+        verify(quarantineService).quarantineReportedPhoto(TEST_PHOTO_ID);
     }
 
     @Test

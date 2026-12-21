@@ -129,6 +129,12 @@ public final class CodeConstants {
     /** スマホアプリの照合（時刻合わせ QR など。Spec#165） */
     public static final int SHOT_AT_OFFSET_SOURCE_APP_MATCHING = 1602;
 
+    // ========== 1700番台: UploadFileTask.task_type（Spec#162） ==========
+    /** 隔離したファイルを quarantined/ へ移す */
+    public static final int UPLOAD_FILE_TASK_QUARANTINE = 1701;
+    /** 使わなくなったファイルを消す */
+    public static final int UPLOAD_FILE_TASK_DELETE = 1702;
+
     // ========== JWT用role文字列変換 ==========
 
     /** DB数値コード → JWT用文字列 */

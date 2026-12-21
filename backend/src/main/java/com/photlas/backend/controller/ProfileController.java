@@ -21,8 +21,10 @@ import com.photlas.backend.exception.UnauthorizedException;
 import com.photlas.backend.repository.UserOAuthConnectionRepository;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.service.PhotoService;
+import com.photlas.backend.service.ProfileImageQuotaService;
 import com.photlas.backend.service.ProfileService;
 import com.photlas.backend.service.S3Service;
+import com.photlas.backend.service.UploadKey;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -50,18 +52,21 @@ public class ProfileController {
     private final S3Service s3Service;
     private final UserRepository userRepository;
     private final UserOAuthConnectionRepository userOAuthConnectionRepository;
+    private final ProfileImageQuotaService profileImageQuotaService;
 
     public ProfileController(
             ProfileService profileService,
             PhotoService photoService,
             S3Service s3Service,
             UserRepository userRepository,
-            UserOAuthConnectionRepository userOAuthConnectionRepository) {
+            UserOAuthConnectionRepository userOAuthConnectionRepository,
+            ProfileImageQuotaService profileImageQuotaService) {
         this.profileService = profileService;
         this.photoService = photoService;
         this.s3Service = s3Service;
         this.userRepository = userRepository;
         this.userOAuthConnectionRepository = userOAuthConnectionRepository;
+        this.profileImageQuotaService = profileImageQuotaService;
     }
 
     /**
@@ -101,6 +106,7 @@ public class ProfileController {
     /**
      * プロフィール画像アップロード用の署名付きURL発行
      * POST /api/v1/users/me/profile-image/presigned-url
+     * Spec#162: 24時間で5回まで。画像を変更したあとの24時間は、変更できないので発行もしない
      */
     @PostMapping("/me/profile-image/presigned-url")
     public ResponseEntity<UploadUrlResponse> getProfileImagePresignedUrl(
@@ -114,8 +120,10 @@ public class ProfileController {
             throw new InvalidRequestException(ErrorCodes.UNSUPPORTED_FILE_TYPE, "対応していないファイル形式です");
         }
 
+        profileImageQuotaService.consumeUploadUrl(user.getId());
+
         S3Service.UploadUrlResult result = s3Service.generatePresignedUploadUrl(
-                "profile-images", user.getId(), request.getExtension(), request.getContentType());
+                UploadKey.PROFILE_IMAGE_FOLDER, user.getId(), request.getExtension(), request.getContentType());
 
         return ResponseEntity.ok(new UploadUrlResponse(result.getUploadUrl(), result.getObjectKey()));
     }

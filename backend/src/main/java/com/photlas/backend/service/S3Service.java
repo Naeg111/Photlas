@@ -8,8 +8,11 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.Tagging;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -17,6 +20,9 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -26,7 +32,13 @@ import java.util.UUID;
 @Service
 public class S3Service {
 
-    private static final int PRESIGNED_URL_EXPIRATION_MINUTES = 10;
+    /**
+     * アップロード URL の期限。
+     * Spec#162: 隔離や削除でファイルを動かすのは、この時間がたってから（{@code UploadFileTaskService}）。
+     */
+    static final int PRESIGNED_URL_EXPIRATION_MINUTES = 10;
+
+    private static final String ERROR_CODE_NO_SUCH_KEY = "NoSuchKey";
 
     /**
      * Spec#162: S3 への1回の呼び出し（再試行も含む）にかけてよい時間。
@@ -59,6 +71,14 @@ public class S3Service {
      * 変更時は 3 箇所同時に変えること。
      */
     public static final String S3_CACHE_CONTROL_VALUE = "public, max-age=31536000, immutable";
+
+    /**
+     * Spec#162: 「同じキーにファイルがまだないときだけ書き込む」条件（{@code If-None-Match} ヘッダーの値）。
+     * アップロード URL は期限内なら何度でも使えるため、付けないと、公開されたあとで別の画像に差し替えたり、
+     * 何度も上げ直して審査の料金を使わせたりできる。
+     * 署名に入るので、フロントエンド (apiClient.ts の S3_IF_NONE_MATCH_VALUE) も同じ値を送る。
+     */
+    public static final String S3_IF_NONE_MATCH_VALUE = "*";
 
     // Spec#131: S3 オブジェクトメタデータのキー（"x-amz-meta-" は AWS SDK が自動付与）
     /**
@@ -141,7 +161,9 @@ public class S3Service {
             String folder, Long userId, String extension, String contentType,
             Double cropCenterX, Double cropCenterY, Double cropZoom) {
         // オブジェクトキーを生成: folder/userId/uuid.extension
-        String objectKey = String.format("%s/%d/%s.%s", folder, userId, UUID.randomUUID(), extension);
+        // Spec#162: 審査の結果は小文字の拡張子のキーしか受け付けない（UploadKey）ため、小文字にそろえる
+        String objectKey = String.format("%s/%d/%s.%s",
+                folder, userId, UUID.randomUUID(), extension.toLowerCase(Locale.ROOT));
 
         PutObjectRequest putObjectRequest = buildPutObjectRequestForUpload(
                 objectKey, contentType, cropCenterX, cropCenterY, cropZoom);
@@ -176,6 +198,7 @@ public class S3Service {
                 .key(objectKey)
                 .contentType(contentType)
                 .cacheControl(S3_CACHE_CONTROL_VALUE)
+                .ifNoneMatch(S3_IF_NONE_MATCH_VALUE)
                 .tagging(STATUS_TAG_KEY + "=" + STATUS_TAG_VALUE_PENDING);
 
         if (cropCenterX != null && cropCenterY != null && cropZoom != null) {
@@ -351,6 +374,43 @@ public class S3Service {
                 .build();
 
         getS3Client().deleteObject(deleteRequest);
+    }
+
+    /**
+     * Spec#162: S3 オブジェクトがあれば別のキーに移動する。
+     *
+     * @param sourceKey 移動元のS3オブジェクトキー
+     * @param destinationKey 移動先のS3オブジェクトキー
+     * @return 移動したら true。移動元がなければ false
+     */
+    public boolean moveIfExists(String sourceKey, String destinationKey) {
+        try {
+            moveS3Object(sourceKey, destinationKey);
+            return true;
+        } catch (S3Exception e) {
+            // 404 にはバケットがない場合も含まれるため、ステータスではなくエラーコードで見分ける
+            if (e.awsErrorDetails() != null && ERROR_CODE_NO_SUCH_KEY.equals(e.awsErrorDetails().errorCode())) {
+                return false;
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Spec#162: S3 オブジェクトを置いた時刻を返す。
+     *
+     * @param s3ObjectKey S3オブジェクトキー
+     * @return 置いた時刻（オブジェクトがなければ空）
+     */
+    public Optional<Instant> findLastModified(String s3ObjectKey) {
+        try {
+            return Optional.of(getS3Client().headObject(HeadObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(s3ObjectKey)
+                    .build()).lastModified());
+        } catch (NoSuchKeyException e) {
+            return Optional.empty();
+        }
     }
 
     /**

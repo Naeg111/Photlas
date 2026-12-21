@@ -4,15 +4,25 @@ import com.photlas.backend.dto.UpdateProfileRequest;
 import com.photlas.backend.dto.UpdateSnsLinksRequest;
 import com.photlas.backend.dto.UserProfileResponse;
 import com.photlas.backend.entity.CodeConstants;
+import com.photlas.backend.entity.UploadFileTask;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.entity.UserSnsLink;
+import com.photlas.backend.exception.ErrorCodes;
+import com.photlas.backend.exception.InvalidRequestException;
 import com.photlas.backend.exception.UnauthorizedException;
 import com.photlas.backend.exception.UserNotFoundException;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.repository.UserSnsLinkRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.core.exception.SdkException;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,6 +34,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class ProfileService {
+
+    private static final Logger logger = LoggerFactory.getLogger(ProfileService.class);
 
     /**
      * Spec#102: 登録可能なSNSプラットフォーム一覧。
@@ -42,14 +54,32 @@ public class ProfileService {
     private final UserRepository userRepository;
     private final UserSnsLinkRepository userSnsLinkRepository;
     private final S3Service s3Service;
+    private final RowLockService rowLockService;
+    private final UploadResultService uploadResultService;
+    private final UploadFileTaskService uploadFileTaskService;
+    private final ProfileImageQuotaService profileImageQuotaService;
+    private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
 
     public ProfileService(
             UserRepository userRepository,
             UserSnsLinkRepository userSnsLinkRepository,
-            S3Service s3Service) {
+            S3Service s3Service,
+            RowLockService rowLockService,
+            UploadResultService uploadResultService,
+            UploadFileTaskService uploadFileTaskService,
+            ProfileImageQuotaService profileImageQuotaService,
+            PlatformTransactionManager transactionManager,
+            Clock clock) {
         this.userRepository = userRepository;
         this.userSnsLinkRepository = userSnsLinkRepository;
         this.s3Service = s3Service;
+        this.rowLockService = rowLockService;
+        this.uploadResultService = uploadResultService;
+        this.uploadFileTaskService = uploadFileTaskService;
+        this.profileImageQuotaService = profileImageQuotaService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     /**
@@ -88,10 +118,6 @@ public class ProfileService {
 
         user.setUsername(request.getUsername());
 
-        if (request.getProfileImageS3Key() != null) {
-            user.setProfileImageS3Key(request.getProfileImageS3Key());
-        }
-
         userRepository.save(user);
 
         return getMyProfile(email);
@@ -99,18 +125,42 @@ public class ProfileService {
 
     /**
      * プロフィール画像を更新
-     * S3キーのプレフィックスがログインユーザーのIDと一致するか検証する。
+     *
+     * <p>Spec#162: 変更は24時間で1回まで。同時に2回変更したり、審査の結果の到着とすれ違ったりしないよう、
+     * ユーザーの行をロックしてから確かめる。アカウントで最初の保存と、今の画像の送り直しは数えない。</p>
+     *
+     * @throws com.photlas.backend.exception.QuotaExceededException 変更の上限に達している場合
+     * @throws InvalidRequestException 保存する前に審査で隔離されていた場合（UPLOAD_QUARANTINED。数えない）
      */
     @Transactional
     public String updateProfileImage(String email, String objectKey) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UnauthorizedException(ERROR_USER_NOT_FOUND));
+        validateOwnProfileImage(objectKey, user.getId());
 
-        // S3キーの正当性チェック: profile-images/{userId}/ で始まるか検証
-        String expectedPrefix = "profile-images/" + user.getId() + "/";
-        if (!objectKey.startsWith(expectedPrefix)) {
+        user = rowLockService.lockUser(user.getId());
+        if (!objectKey.equals(user.getProfileImageS3Key())) {
+            changeProfileImage(user, objectKey);
+        }
+        return s3Service.generateCdnUrl(objectKey);
+    }
+
+    private void validateOwnProfileImage(String objectKey, Long userId) {
+        UploadKey key = UploadKey.parse(objectKey);
+        if (key.isPhoto() || !key.userId().equals(userId)) {
             throw new IllegalArgumentException("不正なオブジェクトキーです");
         }
+    }
+
+    private void changeProfileImage(User user, String objectKey) {
+        if (uploadResultService.isQuarantined(objectKey)) {
+            throw new InvalidRequestException(ErrorCodes.UPLOAD_QUARANTINED, "審査で隔離された画像は設定できません");
+        }
+        boolean isCounted = user.hasSavedProfileImage();
+        if (isCounted) {
+            profileImageQuotaService.validateCanChange(user.getId());
+        }
+        uploadFileTaskService.cancelDelete(objectKey);
 
         // Spec#100: ユーザー保存の前にタグを registered に更新する。
         // タグ更新が失敗した場合はユーザー保存を行わずエラーを返す。
@@ -120,25 +170,53 @@ public class ProfileService {
                 S3Service.STATUS_TAG_VALUE_REGISTERED);
 
         user.setProfileImageS3Key(objectKey);
-        userRepository.save(user);
-
-        return s3Service.generateCdnUrl(objectKey);
+        user.setHasSavedProfileImage(true);
+        userRepository.saveAndFlush(user);
+        uploadResultService.applyToSavedProfileImage(user);
+        if (isCounted) {
+            profileImageQuotaService.recordChange(user.getId());
+        }
     }
 
     /**
      * プロフィール画像を削除（S3上のファイルも削除）
+     *
+     * <p>Spec#162: S3 のファイルは、置いてから10分（アップロード URL の期限）たってから消す。
+     * たっていれば、DB の確定のあとすぐに消す。</p>
      */
-    @Transactional
     public void deleteProfileImage(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UnauthorizedException(ERROR_USER_NOT_FOUND));
+        String key = user.getProfileImageS3Key();
+        if (key == null) {
+            return;
+        }
+        // S3 との通信は、ユーザーの行をロックする前に済ませる
+        UploadFileTask deleteTask = new UploadFileTask(
+                CodeConstants.UPLOAD_FILE_TASK_DELETE, key, user.getId(), findUploadedAt(key));
+        transactionTemplate.executeWithoutResult(status -> clearProfileImage(deleteTask));
+    }
 
-        String oldKey = user.getProfileImageS3Key();
+    private void clearProfileImage(UploadFileTask deleteTask) {
+        User user = rowLockService.lockUser(deleteTask.getUserId());
+        if (!deleteTask.getS3ObjectKey().equals(user.getProfileImageS3Key())) {
+            // 確かめているあいだに、別の画像に変わったか、審査で外された
+            return;
+        }
         user.setProfileImageS3Key(null);
         userRepository.save(user);
+        uploadFileTaskService.schedule(deleteTask);
+    }
 
-        if (oldKey != null) {
-            s3Service.deleteS3Object(oldKey);
+    /** ファイルを置いた時刻を返す。S3 から読めなければ今の時刻とみなし、10分たってから消す側に倒す。 */
+    private LocalDateTime findUploadedAt(String key) {
+        try {
+            return s3Service.findLastModified(key)
+                    .map(uploadedAt -> LocalDateTime.ofInstant(uploadedAt, clock.getZone()))
+                    .orElseGet(() -> LocalDateTime.now(clock));
+        } catch (SdkException e) {
+            logger.warn("プロフィール画像を置いた時刻を読めませんでした: s3Key={}", key, e);
+            return LocalDateTime.now(clock);
         }
     }
 

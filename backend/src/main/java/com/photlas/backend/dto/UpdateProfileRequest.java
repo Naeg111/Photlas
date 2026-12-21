@@ -4,18 +4,17 @@ import com.photlas.backend.validation.ValidUsername;
 
 /**
  * Spec#98: username バリデーション強化 - @ValidUsername で統一（@NotNull/@Size を削除）
+ * Spec#162: 画像のキーは受け付けない（送られても無視する）。画像の登録は、持ち主と審査の結果を確かめる
+ * {@code PUT /api/v1/users/me/profile-image} だけにする。
  */
 public class UpdateProfileRequest {
     @ValidUsername
     private String username;
 
-    private String profileImageS3Key;
-
     public UpdateProfileRequest() {}
 
-    public UpdateProfileRequest(String username, String profileImageS3Key) {
+    public UpdateProfileRequest(String username) {
         this.username = username;
-        this.profileImageS3Key = profileImageS3Key;
     }
 
     // Getters and Setters
@@ -25,13 +24,5 @@ public class UpdateProfileRequest {
 
     public void setUsername(String username) {
         this.username = username;
-    }
-
-    public String getProfileImageS3Key() {
-        return profileImageS3Key;
-    }
-
-    public void setProfileImageS3Key(String profileImageS3Key) {
-        this.profileImageS3Key = profileImageS3Key;
     }
 }

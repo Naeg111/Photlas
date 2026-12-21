@@ -3,6 +3,7 @@ package com.photlas.backend.entity;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
@@ -11,8 +12,12 @@ import java.util.Objects;
 /**
  * ユーザーエンティティ
  * Photlasアプリケーションのユーザー情報を表します。
+ *
+ * <p>Spec#162: 変えた列だけを更新する（{@code @DynamicUpdate}）。すべての列を書くと、表示名などを変えているあいだに
+ * 審査で外されたプロフィール画像を、読んだときの古い値に戻してしまうため。</p>
  */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class User {
     @Id
@@ -39,6 +44,10 @@ public class User {
 
     @Column(name = "profile_image_s3_key", length = 512)
     private String profileImageS3Key;
+
+    /** Spec#162: 一度でもプロフィール画像を保存したことがあるか（削除しても true のまま） */
+    @Column(name = "has_saved_profile_image", nullable = false)
+    private boolean hasSavedProfileImage = false;
 
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
@@ -147,6 +156,14 @@ public class User {
 
     public void setProfileImageS3Key(String profileImageS3Key) {
         this.profileImageS3Key = profileImageS3Key;
+    }
+
+    public boolean hasSavedProfileImage() {
+        return hasSavedProfileImage;
+    }
+
+    public void setHasSavedProfileImage(boolean hasSavedProfileImage) {
+        this.hasSavedProfileImage = hasSavedProfileImage;
     }
 
     public boolean isEmailVerified() {

@@ -89,7 +89,8 @@ public class PhotoService {
     private final ObjectMapper objectMapper;
     private final TagService tagService;
     private final PostQuotaService postQuotaService;
-    private final UserLockService userLockService;
+    private final RowLockService rowLockService;
+    private final UploadResultService uploadResultService;
     private final TransactionTemplate transactionTemplate;
 
     public PhotoService(
@@ -108,7 +109,8 @@ public class PhotoService {
             TagService tagService,
             ObjectMapper objectMapper,
             PostQuotaService postQuotaService,
-            UserLockService userLockService,
+            RowLockService rowLockService,
+            UploadResultService uploadResultService,
             PlatformTransactionManager transactionManager
     ) {
         this.photoRepository = photoRepository;
@@ -126,7 +128,8 @@ public class PhotoService {
         this.tagService = tagService;
         this.objectMapper = objectMapper;
         this.postQuotaService = postQuotaService;
-        this.userLockService = userLockService;
+        this.rowLockService = rowLockService;
+        this.uploadResultService = uploadResultService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -163,13 +166,22 @@ public class PhotoService {
         // 停止された直後や、隔離でファイルが移ったあとの送り直しも「投稿済み」と伝えるため、最初に確かめる
         validateNotPostedYet(s3ObjectKey, user.getId());
         accountSuspensionService.validateNotSuspended(user);
+        // 隔離したファイルは移してあることもあるため、S3 のファイルより先に確かめる
+        validateNotQuarantined(s3ObjectKey);
         if (!s3Service.existsInS3(s3ObjectKey)) {
             throw new InvalidRequestException(ErrorCodes.UPLOAD_NOT_FOUND, "S3上にファイルが存在しません");
         }
     }
 
+    /** Spec#162: 投稿する前に審査で隔離されたファイルは、投稿させない。 */
+    private void validateNotQuarantined(String s3ObjectKey) {
+        if (uploadResultService.isQuarantined(s3ObjectKey)) {
+            throw new InvalidRequestException(ErrorCodes.UPLOAD_QUARANTINED, "審査で隔離されたファイルは投稿できません");
+        }
+    }
+
     private void validateNotPostedYet(String s3ObjectKey, Long userId) {
-        List<String> possibleKeys = List.of(s3ObjectKey, QuarantineService.QUARANTINED_PREFIX + s3ObjectKey);
+        List<String> possibleKeys = List.of(s3ObjectKey, QuarantineService.toQuarantinedKey(s3ObjectKey));
         photoRepository.findFirstByUserIdAndS3ObjectKeyIn(userId, possibleKeys).ifPresent(photo -> {
             throw new PhotoAlreadyPostedException(photo.getPhotoId());
         });
@@ -180,11 +192,7 @@ public class PhotoService {
      * 2枚を同時に送ったり、別のタブから送ったりしても、上限を超えないようにするため。
      */
     private PhotoResponse savePostedPhoto(CreatePhotoRequest request, Long userId, LocalDateTime takenAt) {
-        User user = userLockService.lockUser(userId);
-        // 同じ写真が同時に送られると、ロックを待つあいだに投稿が済んでいることがあるため、もう一度確かめる
-        validateNotPostedYet(request.getS3ObjectKey(), userId);
-        postQuotaService.validateCanPost(userId);
-
+        User user = lockUserForPosting(request.getS3ObjectKey(), userId);
         Spot spot = findOrCreateSpot(request, user);
         List<Category> categories = (request.getCategories() != null && !request.getCategories().isEmpty())
                 ? convertCategoriesToEntities(request.getCategories())
@@ -206,8 +214,20 @@ public class PhotoService {
         logger.info("写真を投稿しました: photoId={}, userId={}, spotId={}",
                 savedPhoto.getPhotoId(), userId, spot.getSpotId());
         saveAnalyzeResult(savedPhoto.getPhotoId(), request, categories);
+        uploadResultService.applyToPostedPhoto(savedPhoto);
         // 新規投稿なのでis_favoritedはfalse
         return buildPhotoResponse(savedPhoto, spot, user, false);
+    }
+
+    /** Spec#162: ユーザーの行をロックし、待つあいだに変わりうることを確かめ直す。 */
+    private User lockUserForPosting(String s3ObjectKey, Long userId) {
+        User user = rowLockService.lockUser(userId);
+        // 同じ写真が同時に送られると、ロックを待つあいだに投稿が済んでいることがある
+        validateNotPostedYet(s3ObjectKey, userId);
+        // S3 のファイルを確かめているあいだに、隔離の結果が届いていることがある
+        validateNotQuarantined(s3ObjectKey);
+        postQuotaService.validateCanPost(userId);
+        return user;
     }
 
     private Photo buildPhoto(CreatePhotoRequest request, LocalDateTime takenAt) {

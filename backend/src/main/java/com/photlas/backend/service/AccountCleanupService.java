@@ -28,13 +28,16 @@ public class AccountCleanupService {
     private final PhotoRepository photoRepository;
     private final SpotRepository spotRepository;
     private final S3Service s3Service;
+    private final UploadResultService uploadResultService;
 
     public AccountCleanupService(UserRepository userRepository, PhotoRepository photoRepository,
-                                  SpotRepository spotRepository, S3Service s3Service) {
+                                  SpotRepository spotRepository, S3Service s3Service,
+                                  UploadResultService uploadResultService) {
         this.userRepository = userRepository;
         this.photoRepository = photoRepository;
         this.spotRepository = spotRepository;
         this.s3Service = s3Service;
+        this.uploadResultService = uploadResultService;
     }
 
     /**
@@ -94,6 +97,9 @@ public class AccountCleanupService {
                         user.getId(), user.getProfileImageS3Key(), e);
             }
         }
+
+        // Spec#162: 取っておいた審査の結果（隔離の記録も含む）と、そのファイルを削除
+        uploadResultService.deleteAllForUser(user.getId());
 
         // 写真をDB上から削除
         if (!photos.isEmpty()) {

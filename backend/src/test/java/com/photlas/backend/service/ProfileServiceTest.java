@@ -188,7 +188,7 @@ class ProfileServiceTest {
     @Test
     @DisplayName("Spec#100 - updateProfileImage: ユーザー保存前にタグを status=registered に更新する")
     void testUpdateProfileImage_UpdatesTagToRegisteredBeforeUserSave() {
-        String objectKey = "profile-images/" + testUser.getId() + "/spec100-test.jpg";
+        String objectKey = "profile-images/" + testUser.getId() + "/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg";
 
         profileService.updateProfileImage(testUser.getEmail(), objectKey);
 
@@ -210,7 +210,7 @@ class ProfileServiceTest {
                         org.mockito.ArgumentMatchers.eq(S3Service.STATUS_TAG_VALUE_REGISTERED)
                 );
 
-        String objectKey = "profile-images/" + testUser.getId() + "/spec100-fail.jpg";
+        String objectKey = "profile-images/" + testUser.getId() + "/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg";
 
         assertThatThrownBy(() -> profileService.updateProfileImage(testUser.getEmail(), objectKey))
                 .isInstanceOf(RuntimeException.class);
