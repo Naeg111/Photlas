@@ -37,6 +37,21 @@ public record UploadKey(String value, boolean isPhoto, Long userId) {
         return new UploadKey(value, PHOTO_FOLDER.equals(matcher.group(1)), Long.valueOf(matcher.group(2)));
     }
 
+    /**
+     * そのユーザーがアップロードしたプロフィール画像のキーかを返す。
+     * 以前は、他人の写真のキーもプロフィール画像として保存できた。DB に残っているキーのファイルを動かす・消す前に
+     * これを確かめ、他人のファイルに触れないようにする。
+     *
+     * @param value  キー
+     * @param userId ユーザー ID
+     */
+    public static boolean isOwnProfileImage(String value, Long userId) {
+        Matcher matcher = FORMAT.matcher(value);
+        return matcher.matches()
+                && PROFILE_IMAGE_FOLDER.equals(matcher.group(1))
+                && Long.valueOf(matcher.group(2)).equals(userId);
+    }
+
     /** DB に記録されている可能性のあるキー。隔離してファイルを移すと、頭に {@code quarantined/} が付く。 */
     public List<String> possibleKeys() {
         return List.of(value, QuarantineService.toQuarantinedKey(value));

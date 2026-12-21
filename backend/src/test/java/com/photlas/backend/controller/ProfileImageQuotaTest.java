@@ -13,6 +13,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -237,6 +238,22 @@ class ProfileImageQuotaTest extends ModerationTestBase {
 
         assertThat(countFileTasks(key)).isEqualTo(1);
         verify(s3Service, never()).deleteS3Object(any());
+    }
+
+    @Test
+    @DisplayName("Spec#162 - 他人の写真のキーが設定されたプロフィール画像を削除しても、その写真のファイルは消さない")
+    void testDelete_SomeoneElsesFile_IsNotDeleted() throws Exception {
+        String victimKey = newKey(createUser("victim", CodeConstants.ROLE_USER));
+        s3Objects.put(victimKey, clock.instant());
+        user.setProfileImageS3Key(victimKey);
+        userRepository.saveAndFlush(user);
+        clock.advance(Duration.ofMinutes(11));
+
+        deleteImage().andExpect(status().isNoContent());
+
+        assertThat(reloadUser().getProfileImageS3Key()).isNull();
+        assertThat(countFileTasks(victimKey)).isZero();
+        verify(s3Service, after(500).never()).deleteS3Object(any());
     }
 
     @Test

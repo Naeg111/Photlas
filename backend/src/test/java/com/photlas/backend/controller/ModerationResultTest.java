@@ -296,6 +296,12 @@ class ModerationResultTest extends ModerationTestBase {
         assertThat(countStoredResults(key)).isZero();
     }
 
+    @Test
+    @DisplayName("Spec#162 - キーのない結果は 400")
+    void testMissingKey_ReturnsBadRequest() throws Exception {
+        sendModeration(null, PUBLISHED).andExpect(status().isBadRequest());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "https://example.com/tracker.png",

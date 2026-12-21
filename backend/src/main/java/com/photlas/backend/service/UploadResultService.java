@@ -150,6 +150,7 @@ public class UploadResultService {
 
     /**
      * 通報が集まったプロフィール画像を外す。ファイルは隔離の場所へ移し、同じ画像を設定し直せないようにする。
+     * 本人がアップロードしたプロフィール画像でなければ、外すだけでファイルは動かさない。
      *
      * @param userId 通報されたユーザーの ID
      * @return 外したら true。画像を設定していなければ false
@@ -162,7 +163,9 @@ public class UploadResultService {
             return false;
         }
         user.setProfileImageS3Key(null);
-        store(findOrCreate(key, userId), ModerationResult.quarantinedByReport());
+        if (UploadKey.isOwnProfileImage(key, userId)) {
+            store(findOrCreate(key, userId), ModerationResult.quarantinedByReport());
+        }
         return true;
     }
 

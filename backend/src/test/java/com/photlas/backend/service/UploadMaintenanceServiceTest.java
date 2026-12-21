@@ -233,6 +233,27 @@ class UploadMaintenanceServiceTest extends ModerationTestBase {
         assertThat(s3Objects).containsOnlyKeys("quarantined/" + key);
     }
 
+    @Test
+    @DisplayName("Spec#162 - 他人の写真のキーが設定されたプロフィール画像は、通報で外しても、その写真のファイルは動かさない")
+    void testReportedProfileImage_SomeoneElsesFile_IsNotMoved() {
+        User victim = createUser("victim", CodeConstants.ROLE_USER);
+        String victimKey = newKey(victim);
+        s3Objects.put(victimKey, clock.instant());
+        Photo victimPhoto = savePhoto(victim, spot, victimKey, PUBLISHED);
+        user.setProfileImageS3Key(victimKey);
+        userRepository.saveAndFlush(user);
+
+        reportTwice(reporter -> reportService.createProfileReport(user.getId(),
+                new ReportRequest(CodeConstants.REASON_COPYRIGHT_INFRINGEMENT, "他人の写真"), reporter.getId()));
+        clock.advance(Duration.ofMinutes(11));
+        maintenanceService.runMaintenance();
+
+        assertThat(reloadUser().getProfileImageS3Key()).isNull();
+        assertThat(s3Objects).containsOnlyKeys(victimKey);
+        assertThat(countStoredResults(victimKey)).isZero();
+        assertThat(reload(victimPhoto).getModerationStatus()).isEqualTo(PUBLISHED);
+    }
+
     // ========== 管理者の承認 ==========
 
     @Test

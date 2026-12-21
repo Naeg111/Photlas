@@ -146,8 +146,7 @@ public class ProfileService {
     }
 
     private void validateOwnProfileImage(String objectKey, Long userId) {
-        UploadKey key = UploadKey.parse(objectKey);
-        if (key.isPhoto() || !key.userId().equals(userId)) {
+        if (!UploadKey.isOwnProfileImage(objectKey, userId)) {
             throw new IllegalArgumentException("不正なオブジェクトキーです");
         }
     }
@@ -182,7 +181,8 @@ public class ProfileService {
      * プロフィール画像を削除（S3上のファイルも削除）
      *
      * <p>Spec#162: S3 のファイルは、置いてから10分（アップロード URL の期限）たってから消す。
-     * たっていれば、DB の確定のあとすぐに消す。</p>
+     * たっていれば、DB の確定のあとすぐに消す。本人がアップロードしたプロフィール画像でなければ、
+     * 設定を外すだけでファイルは消さない。</p>
      */
     public void deleteProfileImage(String email) {
         User user = userRepository.findByEmail(email)
@@ -205,7 +205,9 @@ public class ProfileService {
         }
         user.setProfileImageS3Key(null);
         userRepository.save(user);
-        uploadFileTaskService.schedule(deleteTask);
+        if (UploadKey.isOwnProfileImage(deleteTask.getS3ObjectKey(), user.getId())) {
+            uploadFileTaskService.schedule(deleteTask);
+        }
     }
 
     /** ファイルを置いた時刻を返す。S3 から読めなければ今の時刻とみなし、10分たってから消す側に倒す。 */
