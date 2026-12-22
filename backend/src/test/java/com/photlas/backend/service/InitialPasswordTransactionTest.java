@@ -18,6 +18,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,7 +58,7 @@ class InitialPasswordTransactionTest extends SocialLoginTestBase {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService executor = Executors.newCachedThreadPool();
     private User user;
 
     @BeforeEach
@@ -97,6 +99,21 @@ class InitialPasswordTransactionTest extends SocialLoginTestBase {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT failed_attempts FROM password_setup_codes WHERE user_id = ?", Integer.class, user.getId()))
                 .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 間違えたコードを同時に5回送っても、すべて数え、そのあとは正しいコードでも設定できない")
+    void testConcurrentWrongCodes_AllCounted() throws Exception {
+        Callable<Void> tryWrongCode = () -> {
+            setPassword(FIRST_PASSWORD, "000000");
+            return null;
+        };
+
+        for (Future<Void> attempt : executor.invokeAll(Collections.nCopies(5, tryWrongCode))) {
+            assertThatThrownBy(attempt::get).hasCauseInstanceOf(InvalidRequestException.class);
+        }
+
+        assertThatThrownBy(() -> setPassword(FIRST_PASSWORD, CODE)).isInstanceOf(InvalidRequestException.class);
     }
 
     @Test
