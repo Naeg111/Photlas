@@ -1,5 +1,6 @@
 package com.photlas.backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.photlas.backend.entity.User;
 
 import java.time.LocalDateTime;
@@ -8,11 +9,28 @@ public class RegisterResponse {
     private UserResponse user;
     private String token;
 
+    /** Spec#163: 更新用トークン。アプリからのログインのときだけ本文に入れる */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String refreshToken;
+
     public RegisterResponse() {}
 
     public RegisterResponse(UserResponse user, String token) {
         this.user = user;
         this.token = token;
+    }
+
+    public RegisterResponse(UserResponse user, AppSessionTokens tokens) {
+        this(user, tokens.token());
+        this.refreshToken = tokens.refreshToken();
+    }
+
+    public String getRefreshToken() {
+        return refreshToken;
+    }
+
+    public void setRefreshToken(String refreshToken) {
+        this.refreshToken = refreshToken;
     }
 
     public UserResponse getUser() {

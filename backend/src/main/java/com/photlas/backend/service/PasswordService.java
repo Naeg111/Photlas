@@ -36,6 +36,7 @@ public class PasswordService {
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final EmailService emailService;
     private final EmailTemplateService emailTemplateService;
+    private final AppSessionService appSessionService;
 
     @Value("${app.frontend-url:https://photlas.jp}")
     private String frontendUrl;
@@ -45,12 +46,14 @@ public class PasswordService {
             PasswordEncoder passwordEncoder,
             PasswordResetTokenRepository passwordResetTokenRepository,
             EmailService emailService,
-            EmailTemplateService emailTemplateService) {
+            EmailTemplateService emailTemplateService,
+            AppSessionService appSessionService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.emailService = emailService;
         this.emailTemplateService = emailTemplateService;
+        this.appSessionService = appSessionService;
     }
 
     /**
@@ -117,6 +120,7 @@ public class PasswordService {
         String hashedPassword = passwordEncoder.encode(newPassword);
         user.setPasswordHash(hashedPassword);
         userRepository.save(user);
+        appSessionService.revokeAll(user.getId());
 
         passwordResetTokenRepository.delete(resetToken);
 
@@ -149,6 +153,7 @@ public class PasswordService {
         // 将来の条件変更に備えて dismissed_at を明示クリア
         user.setPasswordRecommendationDismissedAt(null);
         userRepository.save(user);
+        appSessionService.revokeAll(user.getId());
 
         sendPasswordChangedNotification(email, user);
     }
@@ -178,6 +183,7 @@ public class PasswordService {
         String hashedPassword = passwordEncoder.encode(newPassword);
         user.setPasswordHash(hashedPassword);
         userRepository.save(user);
+        appSessionService.revokeAll(user.getId());
 
         sendPasswordChangedNotification(email, user);
     }

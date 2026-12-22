@@ -170,7 +170,8 @@ public class EmailChangeTest {
                 .param("token", "valid-token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email", is(NEW_EMAIL)))
-                .andExpect(jsonPath("$.token").exists());
+                // Spec#163: ログインし直してもらうため、通行証は返さない
+                .andExpect(jsonPath("$.token").doesNotExist());
 
         // メールアドレスが変更されていることを確認
         User user = userRepository.findById(testUser.getId()).orElseThrow();

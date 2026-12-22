@@ -39,6 +39,8 @@ class ModerationConcurrencyTest extends ModerationTestBase {
     private AdminModerationService adminModerationService;
     @Autowired
     private TransactionTemplate transactionTemplate;
+    @Autowired
+    private RowLockService rowLockService;
 
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
 
@@ -185,6 +187,25 @@ class ModerationConcurrencyTest extends ModerationTestBase {
 
         assertThat(reloadUser().getUsername()).isEqualTo("renamed");
         assertThat(reloadUser().getProfileImageS3Key()).isNull();
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 写真を拒否するときは、写真より先にユーザーをロックする")
+    void testRejectPhoto_LocksUserBeforePhoto() {
+        Photo photo = savePhoto(user, spot, uploadPhoto(), PENDING);
+
+        Future<?> reject = transactionTemplate.execute(status -> {
+            rowLockService.lockUser(user.getId());
+            Future<?> started = executor.submit(
+                    () -> adminModerationService.rejectPhoto(photo.getPhotoId(), "違反"));
+            assertDoesNotThrow(() -> assertStillWaiting(started));
+            // 逆の順だと、ここで写真のロックを持つ相手とお互いに待ち合ってしまう
+            assertThat(rowLockService.findAndLockPhoto(photo.getPhotoId())).isPresent();
+            return started;
+        });
+
+        assertDoesNotThrow(() -> reject.get(10, TimeUnit.SECONDS));
+        assertThat(reload(photo).getModerationStatus()).isEqualTo(REMOVED);
     }
 
     private void runInOtherThread(Callable<?> task) {

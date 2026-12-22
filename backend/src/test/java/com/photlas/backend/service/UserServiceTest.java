@@ -49,6 +49,7 @@ public class UserServiceTest {
 
     // ===== AuthService用モック =====
     @Mock private UserRepository userRepository;
+    @Mock private AppSessionService appSessionService;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtService jwtService;
     @Mock private JavaMailSender mailSender;

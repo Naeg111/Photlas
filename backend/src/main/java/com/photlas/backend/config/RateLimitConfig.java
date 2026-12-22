@@ -35,6 +35,26 @@ public class RateLimitConfig {
      */
     private static int generalRateLimit = 80;
 
+    /**
+     * Spec#163: 通行証の取り直しの、端末ごとのレート制限（デフォルト: 10リクエスト/分）
+     */
+    private static int refreshPerDeviceRateLimit = 10;
+
+    /**
+     * Spec#163: 通行証の取り直しの、IP ごとのレート制限（デフォルト: 60リクエスト/分）
+     */
+    private static int refreshPerIpRateLimit = 60;
+
+    @Value("${rate-limit.refresh-per-device:10}")
+    public void setRefreshPerDeviceRateLimit(int limit) {
+        refreshPerDeviceRateLimit = limit;
+    }
+
+    @Value("${rate-limit.refresh-per-ip:60}")
+    public void setRefreshPerIpRateLimit(int limit) {
+        refreshPerIpRateLimit = limit;
+    }
+
     @Value("${rate-limit.auth:10}")
     public void setAuthRateLimit(int limit) {
         authRateLimit = limit;
@@ -53,6 +73,14 @@ public class RateLimitConfig {
     @Value("${rate-limit.general:80}")
     public void setGeneralRateLimit(int limit) {
         generalRateLimit = limit;
+    }
+
+    public static int getRefreshPerDeviceRateLimit() {
+        return refreshPerDeviceRateLimit;
+    }
+
+    public static int getRefreshPerIpRateLimit() {
+        return refreshPerIpRateLimit;
     }
 
     public static int getAuthRateLimit() {
