@@ -10,7 +10,12 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Spec#163: 更新用トークンのリポジトリ。 */
+/**
+ * Spec#163: 更新用トークンのリポジトリ。
+ *
+ * <p>まとめて更新するメソッドは、読み込み済みの {@link RefreshToken} には反映されない。
+ * 同じトランザクションで続けて読むときは、{@code EntityManager.refresh} で読み直すこと。</p>
+ */
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);

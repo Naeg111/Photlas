@@ -112,6 +112,9 @@ public class AppSessionService {
      *
      * <p>使い回しを見つけたときの無効化は、例外を投げても取り消さない（{@code noRollbackFor}）。</p>
      *
+     * <p>取り替えから60秒以内は、古いトークンを持つ人ならだれにでも同じ新しいトークンを渡す。盗まれた場合も同じだが、
+     * 応答が届かなかった端末をログアウトさせないために受け入れている。</p>
+     *
      * @param rawToken 更新用トークン
      * @return 新しい通行証と更新用トークン
      * @throws InvalidRefreshTokenException 無効・期限切れ・使い回しの場合

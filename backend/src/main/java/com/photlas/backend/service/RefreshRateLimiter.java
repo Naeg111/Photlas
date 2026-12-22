@@ -16,6 +16,9 @@ import java.util.UUID;
  * <p>携帯の回線では多くの人が同じ IP を共有するため、IP ではなく端末ごとに数える。
  * 端末はリクエストの本文のトークンから分かるため、フィルターではなくサービスから呼ぶ。
  * でたらめなトークンの大量送信は、{@code RateLimitFilter} の IP ごとの上限で止める。</p>
+ *
+ * <p>回数は {@code RateLimitFilter} と同じく、サーバーのメモリで数える。今の本番はサーバーが1台なので足りるが、
+ * 台数を増やすと上限が台数分に増えるため、そのときは両方の数え方を見直すこと。</p>
  */
 @Component
 public class RefreshRateLimiter {
