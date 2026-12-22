@@ -207,6 +207,22 @@ describe('authFetch', () => {
       expect(storage.getToken()).toBe(FIRST_TOKEN)
     })
 
+    it('Spec#163 - 取り直しを待つ間に画面が通信を中止したら、やり直さず中止として知らせ、ログインは保つ', async () => {
+      const controller = new AbortController()
+      // 本物の fetch と同じく、中止済みの signal を渡されたら送らずに AbortError にする
+      mockFetch.mockImplementation(async (_url, init) => {
+        init?.signal?.throwIfAborted()
+        return expiredResponse()
+      })
+      requestRenewal.mockImplementation(async () => {
+        controller.abort()
+        return { status: 'renewed', accessToken: SECOND_TOKEN }
+      })
+
+      await expect(authFetch(URL, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+      expect(storage.getToken()).toBe(SECOND_TOKEN)
+    })
+
     it('Spec#163 - 送っている間に別の人がログインしたら、前の人の操作をその人の通行証でやり直さない', async () => {
       mockFetch.mockImplementationOnce(async () => {
         storage.clear()

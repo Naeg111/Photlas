@@ -6,9 +6,11 @@ import com.photlas.backend.dto.RegisterRequest;
 import com.photlas.backend.dto.SetInitialPasswordRequest;
 import com.photlas.backend.dto.UpdateProfileRequest;
 import com.photlas.backend.dto.UpdateSnsLinksRequest;
+import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.PasswordResetToken;
 import com.photlas.backend.entity.Spot;
 import com.photlas.backend.entity.User;
+import com.photlas.backend.entity.UserOAuthConnection;
 import com.photlas.backend.repository.PhotoRepository;
 import com.photlas.backend.repository.SpotRepository;
 import com.photlas.backend.exception.AccountSuspendedException;
@@ -560,6 +562,19 @@ public class UserServiceTest {
 
         assertThat(result).isEqualTo(NEW_USERNAME);
         verify(userRepository).save(argThat(u -> NEW_USERNAME.equals(u.getUsername())));
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 自分の情報: 知らない SNS のコードがあっても、分かる SNS だけを返す")
+    void testGetMyProfile_UnknownProviderCode_IsSkipped() {
+        UserOAuthConnection unknown = connection(OAuthProvider.LINE);
+        unknown.setProviderCode(9999);
+        when(userRepository.findByEmail(TEST_EMAIL))
+                .thenReturn(Optional.of(createMockUser(1L, TEST_EMAIL, TEST_USERNAME)));
+        when(userOAuthConnectionRepository.findByUserId(1L))
+                .thenReturn(List.of(unknown, connection(OAuthProvider.GOOGLE)));
+
+        assertThat(profileService.getMyProfile(TEST_EMAIL).getOauthProviders()).containsExactly("GOOGLE");
     }
 
     // ===== Spec#72: ソフトデリート（論理削除） =====

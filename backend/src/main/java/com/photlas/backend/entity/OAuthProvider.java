@@ -1,5 +1,9 @@
 package com.photlas.backend.entity;
 
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.Optional;
+
 /**
  * Spec#81 - OAuth プロバイダー列挙型。
  *
@@ -37,12 +41,20 @@ public enum OAuthProvider {
      * @throws IllegalArgumentException 未定義コードのとき
      */
     public static OAuthProvider fromCode(int code) {
-        for (OAuthProvider provider : values()) {
-            if (provider.code == code) {
-                return provider;
-            }
-        }
-        throw new IllegalArgumentException("不明な OAuthProvider コード: " + code);
+        return findByCode(code)
+                .orElseThrow(() -> new IllegalArgumentException("不明な OAuthProvider コード: " + code));
+    }
+
+    /**
+     * Spec#163: 数値コードから enum 値を探す。知らないコードを例外にせず、読み飛ばしたいときに使う。
+     *
+     * @param code 数値コード
+     * @return 対応する OAuthProvider。知らないコードと null は空
+     */
+    public static Optional<OAuthProvider> findByCode(Integer code) {
+        return Arrays.stream(values())
+                .filter(provider -> Objects.equals(provider.code, code))
+                .findFirst();
     }
 
     /**

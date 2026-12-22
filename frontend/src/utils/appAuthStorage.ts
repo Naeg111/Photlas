@@ -96,6 +96,7 @@ function createSession(
  *
  * 端末の時計はずれていることがあるので、期限の時刻とは比べず、経過した時間で判定する。
  * performance.now() は端末のスリープ中に止まることがあり、Date.now() は時計を直すとずれるため、長いほうを使う。
+ * 時計が進められたときは早めに取り直すことになるが、通信が1回増えるだけで害はない。
  */
 function startRenewalTimer(token: string): () => boolean {
   const renewAfterMs = readLifetimeMs(token) * RENEW_AT_LIFETIME_RATIO

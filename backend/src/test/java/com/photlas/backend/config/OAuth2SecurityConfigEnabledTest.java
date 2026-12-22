@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,6 +23,8 @@ import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -125,6 +128,19 @@ class OAuth2SecurityConfigEnabledTest extends SocialLoginTestBase {
                 .andExpect(status().is3xxRedirection())
                 .andReturn();
         assertThat(result.getResponse().getHeader("Location")).contains("error=");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"confirm-link", "set-password", "password-code"})
+    @DisplayName("Spec#163 - SNS ログインの範囲から外した API も、別オリジンの画面からの事前確認（preflight）が通る")
+    void apiOutsideOAuthChain_allowsPreflight(String api) throws Exception {
+        String origin = "http://localhost:5173";
+        mockMvc.perform(options("/api/v1/auth/oauth2/" + api)
+                        .header(HttpHeaders.ORIGIN, origin)
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization, content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin));
     }
 
     @Test

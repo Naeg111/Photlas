@@ -320,9 +320,11 @@ public class ProfileService {
         return response;
     }
 
+    /** 知らないコードは読み飛ばす。新しい SNS を足したあとに前の版へ戻したとき、自分の情報の全体がエラーになるのを防ぐ。 */
     private List<String> findOAuthProviderNames(Long userId) {
         return userOAuthConnectionRepository.findByUserId(userId).stream()
-                .map(connection -> OAuthProvider.fromCode(connection.getProviderCode()).name())
+                .flatMap(connection -> OAuthProvider.findByCode(connection.getProviderCode()).stream())
+                .map(OAuthProvider::name)
                 .toList();
     }
 

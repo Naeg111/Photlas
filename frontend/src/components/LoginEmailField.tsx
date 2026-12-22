@@ -15,9 +15,9 @@ export function LoginEmailField({ loginEmail }: Readonly<LoginEmailFieldProps>) 
 
   return (
     <div>
-      <Label htmlFor="login-email">{t('auth.oauth.loginEmail')}</Label>
+      <Label htmlFor="initial-password-email">{t('auth.oauth.loginEmail')}</Label>
       <Input
-        id="login-email"
+        id="initial-password-email"
         type="email"
         autoComplete="username"
         value={loginEmail}
