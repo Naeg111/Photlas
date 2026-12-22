@@ -9,8 +9,10 @@ import { getAuthStorage, type RenewableSession } from './authStorage'
 
 const ACCESS_TOKEN_INVALID_CODE = 'ACCESS_TOKEN_INVALID'
 
-export interface AuthFetchInit extends Omit<RequestInit, 'headers'> {
+export interface AuthFetchInit extends Omit<RequestInit, 'headers' | 'body'> {
   headers?: Record<string, string> | Headers
+  /** 通行証を取り直したあと同じ本文をもう一度送るので、一度しか読めない ReadableStream は渡せない */
+  body?: Exclude<BodyInit, ReadableStream>
 }
 
 /**

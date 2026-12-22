@@ -63,7 +63,7 @@ function buildHeaders(headers: Record<string, string>, body: unknown): Headers {
  * - FormData / string → そのまま（FormData は Content-Type を自動付与させない）
  * - それ以外 → JSON.stringify
  */
-function buildBody(body: unknown): BodyInit | undefined {
+function buildBody(body: unknown): string | FormData | undefined {
   if (body === undefined || body === null) return undefined
   if (body instanceof FormData) return body
   if (typeof body === 'string') return body

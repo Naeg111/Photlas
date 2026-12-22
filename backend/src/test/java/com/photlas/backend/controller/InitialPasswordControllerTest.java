@@ -86,6 +86,21 @@ class InitialPasswordControllerTest extends SocialLoginTestBase {
     }
 
     @Test
+    @DisplayName("Spec#163 - 本文でほかの人のメールアドレスを送っても、設定されるのは通行証の本人だけ")
+    void testSetPassword_WithOtherEmailInBody_OnlyChangesSelf() throws Exception {
+        User other = userRepository.saveAndFlush(
+                new User("otherpw", "other-password@example.com", null, CodeConstants.ROLE_USER));
+
+        mockMvc.perform(json(post(SET_PASSWORD_URL),
+                        "{\"password\":\"" + PASSWORD + "\",\"email\":\"" + other.getEmail() + "\"}")
+                        .header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk());
+
+        assertThat(userRepository.findById(other.getId()).orElseThrow().getPasswordHash()).isNull();
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getPasswordHash()).isNotNull();
+    }
+
+    @Test
     @DisplayName("Spec#163 - すでにパスワードがある人は、この API では変えられない")
     void testSetPassword_AlreadySet_Conflict() throws Exception {
         setPassword(PASSWORD).andExpect(status().isOk());

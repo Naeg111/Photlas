@@ -6,6 +6,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { toast } from 'sonner'
 import i18n from './i18n'
 import { sentAuthorizations } from './test/authToken'
+import { createAppAuthStorage } from './utils/appAuthStorage'
+import { setAuthStorage, webAuthStorage } from './utils/authStorage'
 import App from './App'
 import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './config/app'
 
@@ -633,6 +635,35 @@ describe('App - Spec#28: App.tsx再構築', () => {
       // 未認証メニュー項目は表示されない
       expect(screen.queryByRole('button', { name: /^ログイン$/i })).not.toBeInTheDocument()
       expect(screen.queryByText(/新規アカウント作成/)).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - アプリで通行証が切れていて今は取り直せないときは、ログアウトせず再試行できるようにする', async () => {
+      const expiredToken = `header.${btoa(JSON.stringify({ iat: 1000, exp: 4600 }))}.signature`
+      const storage = createAppAuthStorage(async () => ({ status: 'unavailable' }))
+      storage.save(expiredToken, JSON.stringify({ userId: 1, username: 'testuser', email: 'a@b.com' }), true)
+      setAuthStorage(storage)
+      vi.stubGlobal('fetch', vi.fn(async () =>
+        new Response(JSON.stringify({ code: 'ACCESS_TOKEN_INVALID' }), { status: 401 })
+      ))
+      const toastErrorSpy = vi.spyOn(toast, 'error')
+
+      try {
+        renderApp()
+        skipSplashScreen()
+        switchToRealTimers()
+
+        await waitFor(() => {
+          expect(toastErrorSpy).toHaveBeenCalledWith(
+            'ユーザー情報の取得に失敗しました',
+            expect.objectContaining({ action: expect.objectContaining({ label: '再試行' }) })
+          )
+        })
+        expect(storage.getToken()).toBe(expiredToken)
+      } finally {
+        setAuthStorage(webAuthStorage)
+        toastErrorSpy.mockRestore()
+        vi.unstubAllGlobals()
+      }
     })
 
     it('Spec#163 - 「パスワード設定のすすめ」から設定でき、終わったらログアウトしてログイン画面を出す', async () => {

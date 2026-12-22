@@ -8,6 +8,8 @@ import com.photlas.backend.support.SocialLoginTestBase;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.mock.web.MockHttpSession;
@@ -112,6 +114,17 @@ class OAuth2SecurityConfigEnabledTest extends SocialLoginTestBase {
         assertThat(location).contains("client_id=dummy-line-id");
         String decoded = URLDecoder.decode(location, StandardCharsets.UTF_8);
         assertThat(decoded).contains("/api/v1/auth/oauth2/callback/line");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"google", "line"})
+    @DisplayName("Spec#163 - 戻り先も SNS ログインの処理が受け取る（始めていないログインは、失敗として画面に戻す）")
+    void callbackEndpoint_handledByOAuthChain(String provider) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/auth/oauth2/callback/" + provider)
+                        .param("code", "unknown").param("state", "unknown"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        assertThat(result.getResponse().getHeader("Location")).contains("error=");
     }
 
     @Test
