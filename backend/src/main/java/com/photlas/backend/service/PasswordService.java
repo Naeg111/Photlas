@@ -37,6 +37,7 @@ public class PasswordService {
     private final EmailService emailService;
     private final EmailTemplateService emailTemplateService;
     private final AppSessionService appSessionService;
+    private final RowLockService rowLockService;
 
     @Value("${app.frontend-url:https://photlas.jp}")
     private String frontendUrl;
@@ -47,13 +48,15 @@ public class PasswordService {
             PasswordResetTokenRepository passwordResetTokenRepository,
             EmailService emailService,
             EmailTemplateService emailTemplateService,
-            AppSessionService appSessionService) {
+            AppSessionService appSessionService,
+            RowLockService rowLockService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.emailService = emailService;
         this.emailTemplateService = emailTemplateService;
         this.appSessionService = appSessionService;
+        this.rowLockService = rowLockService;
     }
 
     /**
@@ -141,8 +144,11 @@ public class PasswordService {
      */
     @Transactional
     public void setInitialPassword(String email, String newPassword) {
-        User user = userRepository.findByEmail(email)
+        Long userId = userRepository.findByEmail(email)
+                .map(User::getId)
                 .orElseThrow(() -> new UnauthorizedException(ERROR_USER_NOT_FOUND));
+        // Spec#163: 同時に2回送られても先に設定したパスワードを上書きしないよう、行をロックしてから有無を確かめる
+        User user = rowLockService.lockUser(userId);
 
         if (user.getPasswordHash() != null) {
             throw new ConflictException(ErrorCodes.PASSWORD_ALREADY_SET, "パスワードは既に設定されています。変更するには updatePassword を使用してください。");

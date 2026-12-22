@@ -60,6 +60,7 @@ public class UserServiceTest {
 
     // ===== PasswordService用モック =====
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Mock private RowLockService rowLockService;
     @InjectMocks private PasswordService passwordService;
 
     // ===== ProfileService用モック =====
@@ -405,6 +406,7 @@ public class UserServiceTest {
         oauthOnly.setPasswordHash(null);
         oauthOnly.setPasswordRecommendationDismissedAt(java.time.LocalDateTime.now().minusDays(1));
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(oauthOnly));
+        when(rowLockService.lockUser(oauthOnly.getId())).thenReturn(oauthOnly);
         when(passwordEncoder.encode(NEW_PASSWORD)).thenReturn("$2a$10$freshhash");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -425,6 +427,7 @@ public class UserServiceTest {
         User normal = createMockUser(1L, TEST_EMAIL, TEST_USERNAME);
         // password_hash != null がデフォルト
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(normal));
+        when(rowLockService.lockUser(normal.getId())).thenReturn(normal);
 
         assertThatThrownBy(() -> passwordService.setInitialPassword(TEST_EMAIL, NEW_PASSWORD))
                 .isInstanceOf(ConflictException.class)
