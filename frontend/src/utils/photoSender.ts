@@ -222,6 +222,10 @@ async function post(
   }
 }
 
+/**
+ * 直した内容が反映されたか（hasIgnoredEdits）の判定にだけ使う。
+ * 実は投稿できていたのに「断られた」と見誤っても、同じキーの送り直しは 409 になるので、二重には投稿されない
+ */
 function isRejectedByServer(error: unknown): boolean {
   return error instanceof ApiError && error.status < 500
 }

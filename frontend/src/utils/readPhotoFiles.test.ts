@@ -108,6 +108,18 @@ describe('readPhotoFiles', () => {
     expect(result.rejected.map(({ reason }) => reason)).toEqual(['duplicate', 'duplicate'])
   })
 
+  it('同じ写真を同時に読み取っていて、先の写真の縮小画像がまだできていなくても、追加しない', async () => {
+    mockExif({ 'a.jpg': acceptedExif({ takenAt: '2025-11-11T14:30:00' }) })
+    vi.mocked(createPhotoThumbnail).mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(THUMBNAIL), 10))
+    )
+
+    const result = await readPhotoFiles([jpeg('a.jpg'), jpeg('a.jpg')], [], MAX_COUNT)
+
+    expect(names(result)).toEqual(['a.jpg'])
+    expect(result.rejected.map(({ reason }) => reason)).toEqual(['duplicate'])
+  })
+
   it('使えない写真を外したあとの枚数が上限以内なら、すべて返す（22枚のうち3枚を外して19枚）', async () => {
     const files = Array.from({ length: 22 }, (_, i) => jpeg(`${i}.jpg`))
     mockExif(Object.fromEntries([0, 1, 2].map((i) => [`${i}.jpg`, { status: 'rejected', reason: 'no_taken_at' }])))

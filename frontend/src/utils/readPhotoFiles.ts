@@ -69,6 +69,7 @@ async function readPhotoFile(
   const result = await extractExif(file)
   if (result.status === 'rejected') return result.reason
   if (known.some((photo) => isSamePhoto(photo, file, result.exif.takenAt))) return 'duplicate'
+  // 縮小画像ができるのを待たずに足す。待つと、同時に読み取っている同じ写真を見逃すため
   known.push({ file, exif: result.exif })
 
   return createDraft(file, result.exif)
