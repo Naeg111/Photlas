@@ -148,6 +148,27 @@ class AuthExchangeControllerTest {
     }
 
     @Test
+    @DisplayName("Spec#163 - 連携の確認を待つ間に退会した人は、確認しても連携もログインもできない")
+    void testExchange_PendingLinkOfDeletedUser_CannotLogIn() throws Exception {
+        String code = authExchangeService.issueForLink(
+                new PendingOAuthLink(user.getId(), OAuthProvider.LINE, "line-user", user.getEmail()), CHALLENGE);
+        user.setDeletedAt(LocalDateTime.now());
+        userRepository.saveAndFlush(user);
+
+        String body = exchange(code, VERIFIER, "APP").andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        String linkToken = objectMapper.readTree(body).path("linkConfirmationToken").asText();
+
+        mockMvc.perform(post("/api/v1/auth/oauth2/confirm-link").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", linkToken, "clientType", "APP"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.ACCOUNT_DELETED));
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_oauth_connections WHERE user_id = ?",
+                Integer.class, user.getId())).isZero();
+    }
+
+    @Test
     @DisplayName("Spec#163 - コードや code_verifier がない・形が違う要求は400にする")
     void testExchange_InvalidInput_ReturnsBadRequest() throws Exception {
         exchange(null, VERIFIER, "APP").andExpect(status().isBadRequest());

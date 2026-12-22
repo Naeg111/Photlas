@@ -218,6 +218,14 @@ class AppleLoginControllerTest extends SocialLoginTestBase {
 
     // ---------- Google・LINE と同じ判定 ----------
 
+    @Test
+    @DisplayName("Spec#163 - メールアドレスが確認済みかどうかは、文字列でも真偽値でも読み取れる")
+    void testLogin_BooleanEmailVerified_IsAccepted() throws Exception {
+        login(identityToken().claim("email_verified", true).compact()).andExpect(status().isOk());
+        login(identityToken().claim("email_verified", false).compact()).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("OAUTH_EMAIL_NOT_VERIFIED"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"false", "missing"})
     @DisplayName("Spec#163 - Apple が確認していないメールアドレスでは、ログインさせない")
