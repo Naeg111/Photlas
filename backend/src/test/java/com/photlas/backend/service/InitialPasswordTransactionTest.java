@@ -6,15 +6,15 @@ import com.photlas.backend.entity.User;
 import com.photlas.backend.exception.ConflictException;
 import com.photlas.backend.exception.InvalidRequestException;
 import com.photlas.backend.repository.UserRepository;
+import com.photlas.backend.support.SocialLoginTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
@@ -27,14 +27,17 @@ import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * Spec#163: 初回パスワード設定の、保存・取り消し・同時実行のテスト。
  * 本物のコミットとロックで確かめるため、テスト全体をトランザクションで包まない。
  */
-@SpringBootTest
-@ActiveProfiles("test")
-class InitialPasswordTransactionTest {
+class InitialPasswordTransactionTest extends SocialLoginTestBase {
 
     private static final String EMAIL = "initial-password-tx@example.com";
     private static final String FIRST_PASSWORD = "FirstPassword1";
@@ -42,6 +45,8 @@ class InitialPasswordTransactionTest {
 
     @Autowired
     private PasswordService passwordService;
+    @Autowired
+    private PasswordSetupCodeService passwordSetupCodeService;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -74,10 +79,7 @@ class InitialPasswordTransactionTest {
     void testConcurrentSetInitialPassword_KeepsFirstPassword() {
         Future<?> second = transactionTemplate.execute(status -> {
             setPassword(FIRST_PASSWORD, CODE);
-            Future<?> started = executor.submit(() -> setPassword("SecondPassword1", CODE));
-            assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS))
-                    .as("先の設定が終わるのを待つ").isInstanceOf(TimeoutException.class);
-            return started;
+            return startAndExpectWaiting(() -> setPassword("SecondPassword1", CODE));
         });
 
         assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS))
@@ -95,6 +97,43 @@ class InitialPasswordTransactionTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT failed_attempts FROM password_setup_codes WHERE user_id = ?", Integer.class, user.getId()))
                 .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 間違えたコードを確かめている間に送り直しても、新しいコードを古いコードで上書きしない")
+    void testResendDuringVerification_NewCodeWorks() throws Exception {
+        Future<?> resend = transactionTemplate.execute(status -> {
+            assertThatThrownBy(() -> setPassword(FIRST_PASSWORD, "000000"))
+                    .isInstanceOf(InvalidRequestException.class);
+            return startAndExpectWaiting(() -> passwordSetupCodeService.sendCode(EMAIL));
+        });
+        resend.get(10, TimeUnit.SECONDS);
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(emailService).send(eq(EMAIL), contains("確認コード"), body.capture());
+        String newCode = body.getValue().lines().filter(line -> line.matches("\\d{6}")).findFirst().orElseThrow();
+        setPassword(FIRST_PASSWORD, newCode);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getPasswordHash()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Spec#163 - パスワードを設定している間に送り直しても、設定が終わったあとなので、コードを送らずに断る")
+    void testResendDuringSetPassword_Rejected() {
+        Future<?> resend = transactionTemplate.execute(status -> {
+            setPassword(FIRST_PASSWORD, CODE);
+            return startAndExpectWaiting(() -> passwordSetupCodeService.sendCode(EMAIL));
+        });
+
+        assertThatThrownBy(() -> resend.get(10, TimeUnit.SECONDS)).hasCauseInstanceOf(ConflictException.class);
+        verify(emailService, never()).send(any(), contains("確認コード"), any());
+    }
+
+    /** 別のスレッドで始め、今のトランザクションが終わるのを待って止まることを確かめる。 */
+    private Future<?> startAndExpectWaiting(Runnable operation) {
+        Future<?> started = executor.submit(operation);
+        assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS))
+                .as("先の処理が終わるのを待つ").isInstanceOf(TimeoutException.class);
+        return started;
     }
 
     private void setPassword(String password, String code) {

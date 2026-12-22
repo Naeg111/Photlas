@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -38,6 +39,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -197,6 +200,21 @@ class InitialPasswordControllerTest extends SocialLoginTestBase {
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
                 .andExpect(jsonPath("$.code").value(ErrorCodes.PASSWORD_CODE_QUOTA_EXCEEDED));
         verify(emailService, times(10)).send(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Spec#163 - メールを送れなかったコードは残さず、24時間の回数にも数えない")
+    void testSendCode_MailFailure_IsCancelled() throws Exception {
+        doThrow(new MailSendException("SMTP error")).when(emailService).send(any(), any(), any());
+        for (int i = 0; i < 10; i++) {
+            sendCode(EMAIL).andExpect(status().isInternalServerError());
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM password_setup_codes WHERE user_id = ?", Integer.class, user.getId()))
+                .isZero();
+
+        doNothing().when(emailService).send(any(), any(), any());
+        sendCode(EMAIL).andExpect(status().isOk());
     }
 
     @Test

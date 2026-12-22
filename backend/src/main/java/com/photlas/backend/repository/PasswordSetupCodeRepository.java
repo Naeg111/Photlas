@@ -27,6 +27,12 @@ public interface PasswordSetupCodeRepository extends JpaRepository<PasswordSetup
     void replace(@Param("userId") Long userId, @Param("codeHash") String codeHash,
                  @Param("expiresAt") LocalDateTime expiresAt);
 
+    /** 送れなかった確認コードを消す。その間に送り直した新しいコードは消さないよう、ハッシュも比べる。 */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM PasswordSetupCode c WHERE c.userId = :userId AND c.codeHash = :codeHash")
+    void deleteUnsent(@Param("userId") Long userId, @Param("codeHash") String codeHash);
+
     /** 期限の過ぎた確認コードを消す。 */
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM PasswordSetupCode c WHERE c.expiresAt < :now")

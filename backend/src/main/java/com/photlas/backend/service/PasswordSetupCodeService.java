@@ -11,8 +11,10 @@ import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.util.TokenGenerator;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -26,41 +28,52 @@ import java.util.Optional;
 @Service
 public class PasswordSetupCodeService {
 
-    /** 変えるときは、画面とメールの文言（「10分」）も直すこと */
-    private static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
-    /** 1人が直近24時間に送れる回数 */
+    /** 変えるときは、画面とメールの文言（「10分」）も直すこと（ずれるとテストが失敗する） */
+    static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
+    /**
+     * 1人が直近24時間に送れる回数。
+     * 送り直すと間違えた回数は0に戻るので、コードを試せるのは24時間で最大50回（10回 × 5回）。100万通りあるので、まず当たらない。
+     */
     private static final int DAILY_SEND_LIMIT = 10;
+    private static final DailyQuotaType QUOTA_TYPE = DailyQuotaType.PASSWORD_SETUP_CODE;
     private static final String MAIL_TEMPLATE = "email.passwordSetupCode";
+    private static final String ERROR_USER_NOT_FOUND = "ユーザーが見つかりません";
 
     private final UserRepository userRepository;
     private final PasswordSetupCodeRepository passwordSetupCodeRepository;
     private final PasswordEncoder passwordEncoder;
+    private final RowLockService rowLockService;
     private final DailyQuotaService dailyQuotaService;
     private final EmailTemplateService emailTemplateService;
     private final EmailService emailService;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     public PasswordSetupCodeService(
             UserRepository userRepository,
             PasswordSetupCodeRepository passwordSetupCodeRepository,
             PasswordEncoder passwordEncoder,
+            RowLockService rowLockService,
             DailyQuotaService dailyQuotaService,
             EmailTemplateService emailTemplateService,
             EmailService emailService,
+            PlatformTransactionManager transactionManager,
             Clock clock) {
         this.userRepository = userRepository;
         this.passwordSetupCodeRepository = passwordSetupCodeRepository;
         this.passwordEncoder = passwordEncoder;
+        this.rowLockService = rowLockService;
         this.dailyQuotaService = dailyQuotaService;
         this.emailTemplateService = emailTemplateService;
         this.emailService = emailService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
     /**
      * 新しい確認コードを、本人のメールアドレスに送る。前に送ったコードは使えなくなる。
      *
-     * <p>メールの送信は時間がかかるため、DB の接続を使い続けないよう、トランザクションで包まない。</p>
+     * <p>メールの送信は時間がかかるため、DB の接続やロックを使い続けないよう、保存を終えてから送る。</p>
      *
      * @param email ログイン中のユーザーのメールアドレス
      * @throws UnauthorizedException  ユーザーが存在しない場合
@@ -69,18 +82,17 @@ public class PasswordSetupCodeService {
      */
     public void sendCode(String email) {
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new UnauthorizedException("ユーザーが見つかりません"));
-        if (user.getPasswordHash() != null) {
-            throw new ConflictException(ErrorCodes.PASSWORD_ALREADY_SET, "パスワードは既に設定されています");
-        }
-        consumeDailyQuota(user.getId());
-
+                .orElseThrow(() -> new UnauthorizedException(ERROR_USER_NOT_FOUND));
         String code = TokenGenerator.generateSixDigitCode();
-        passwordSetupCodeRepository.replace(
-                user.getId(), passwordEncoder.encode(code), LocalDateTime.now(clock).plus(CODE_LIFETIME));
-        emailService.send(user.getEmail(),
-                emailTemplateService.subject(MAIL_TEMPLATE, user),
-                emailTemplateService.body(MAIL_TEMPLATE, user, code));
+        String codeHash = passwordEncoder.encode(code);
+
+        transactionTemplate.executeWithoutResult(status -> replaceCode(user.getId(), codeHash));
+        try {
+            sendMail(user, code);
+        } catch (RuntimeException e) {
+            cancelUnsentCode(user.getId(), codeHash);
+            throw e;
+        }
     }
 
     /**
@@ -110,11 +122,34 @@ public class PasswordSetupCodeService {
         return true;
     }
 
-    private void consumeDailyQuota(Long userId) {
-        DailyQuotaType type = DailyQuotaType.PASSWORD_SETUP_CODE;
-        if (!dailyQuotaService.tryConsume(type, userId, DAILY_SEND_LIMIT)) {
-            throw new QuotaExceededException(type.getExceededErrorCode(),
-                    dailyQuotaService.getUsage(type, userId).secondsUntilNextSlot());
+    /** コードを確かめている途中で差し替えると、新しいコードが古いコードで上書きされるため、ユーザーの行をロックして待つ。 */
+    private void replaceCode(Long userId, String codeHash) {
+        if (rowLockService.lockUser(userId).getPasswordHash() != null) {
+            throw new ConflictException(ErrorCodes.PASSWORD_ALREADY_SET, "パスワードは既に設定されています");
         }
+        consumeDailyQuota(userId);
+        passwordSetupCodeRepository.replace(userId, codeHash, LocalDateTime.now(clock).plus(CODE_LIFETIME));
+    }
+
+    private void consumeDailyQuota(Long userId) {
+        if (!dailyQuotaService.tryConsume(QUOTA_TYPE, userId, DAILY_SEND_LIMIT)) {
+            throw new QuotaExceededException(QUOTA_TYPE.getExceededErrorCode(),
+                    dailyQuotaService.getUsage(QUOTA_TYPE, userId).secondsUntilNextSlot());
+        }
+    }
+
+    private void sendMail(User user, String code) {
+        emailService.send(user.getEmail(),
+                emailTemplateService.subject(MAIL_TEMPLATE, user),
+                emailTemplateService.body(MAIL_TEMPLATE, user, code));
+    }
+
+    /**
+     * メールの障害が続いたときに、1通も届かないまま上限に達しないよう、送れなかった分は数えない。
+     * コードも消す。残すと、障害の間は送る回数の上限が効かず、何度も当てずっぽうで試せてしまうため。
+     */
+    private void cancelUnsentCode(Long userId, String codeHash) {
+        passwordSetupCodeRepository.deleteUnsent(userId, codeHash);
+        dailyQuotaService.cancelLatest(QUOTA_TYPE, userId);
     }
 }

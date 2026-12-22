@@ -139,6 +139,20 @@ class PasswordRecommendationServiceTest {
     }
 
     @Test
+    @DisplayName("Spec#163 - 知らない SNS のコードは読み飛ばし、分かる SNS がなければバナーを出さない")
+    void unknownProviderCode_isSkipped() {
+        UserOAuthConnection unknown = lineConnection();
+        unknown.setProviderCode(9999);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(newUser(USER_ID, null, false, null)));
+
+        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(unknown, appleConnection()));
+        assertThat(service.evaluate(EMAIL).provider()).isEqualTo("APPLE");
+
+        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(unknown));
+        assertThat(service.evaluate(EMAIL).shouldRecommend()).isFalse();
+    }
+
+    @Test
     @DisplayName("Spec#163 - Apple だけとつながっている人には APPLE を返す")
     void appleOnlyUser_returnsApple() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(newUser(USER_ID, null, false, null)));

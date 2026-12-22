@@ -50,7 +50,8 @@ class EmailTemplateServiceTest {
     @DisplayName("Spec#163 - 確認コードのメールに、コード・有効期限・連絡先が入る。件名にはコードを出さない")
     void passwordSetupCodeBodyContainsCode(String language) {
         assertThat(service.body("email.passwordSetupCode", language, "012345"))
-                .contains("\n012345\n").contains("10").contains("support@photlas.jp");
+                .contains("\n012345\n").contains("support@photlas.jp")
+                .containsPattern(PasswordSetupCodeWordingTest.LIFETIME_PATTERN);
         assertThat(service.subject("email.passwordSetupCode", language, "012345"))
                 .contains("Photlas").doesNotContain("012345");
     }
