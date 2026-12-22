@@ -117,6 +117,8 @@
         "link": "Link",
         "cancel": "Cancel"
       },
+      "loginEmail": "Email address used to log in",
+      "appleOnlyPasswordNote": "Signing in with Apple is only available in the iOS app. To log in on the web or Android, you need a password.",
       "passwordRecommend": {
         "title": "Would you like to set a password?",
         "description": "We recommend setting a password so you can sign in even if {{provider}} becomes unavailable.",
@@ -372,6 +374,13 @@
     "currentPasswordWrong": "Current password is incorrect",
     "passwordInvalidFormat": "Invalid password format",
     "passwordChangeFailed": "Failed to change password",
+    "setPassword": "Set Password",
+    "setPasswordDescription": "Once you set a password, you can also log in with your email address and password.",
+    "setPasswordNotice": "You will need to log in again after setting it.",
+    "setPasswordButton": "Set password",
+    "settingPassword": "Setting...",
+    "passwordSet": "Password set. Please log in with your new password",
+    "setPasswordFailed": "Failed to set password",
     "passwordChanged": "Password changed",
     "plan": "Plan",
     "currentPlan": "Current Plan",

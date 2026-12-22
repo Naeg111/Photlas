@@ -11,16 +11,22 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { toast } from "sonner";
 import { API_V1_URL } from "../config/api";
 import { useAuth } from "../contexts/AuthContext";
+import { useLoginMethods } from "../hooks/useLoginMethods";
+import { authFetch } from "../utils/authFetch";
+import { InitialPasswordSection } from "./InitialPasswordSection";
 
 /**
  * Spec#20: アカウント設定ダイアログ
- * Spec#38: 認証トークン取得をAuthContextから行うよう修正
  */
 
 interface AccountSettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currentEmail: string;
+  /** Spec#163: 開いたときに、パスワードの設定の欄を選んだ状態にするか */
+  shouldFocusPassword?: boolean;
+  /** Spec#163: 初めてパスワードを設定し、ログアウトしたあとに呼ぶ */
+  onInitialPasswordSet?: () => void;
 }
 
 /** Content-Disposition ヘッダーから filename を抽出する。失敗時は null。 */
@@ -41,10 +47,15 @@ export function AccountSettingsDialog({
   open,
   onOpenChange,
   currentEmail,
+  shouldFocusPassword = false,
+  onInitialPasswordSet,
 }: Readonly<AccountSettingsDialogProps>) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { getAuthToken, logout } = useAuth();
+  const loginMethods = useLoginMethods();
+  const oauthProviders = loginMethods?.oauthProviders ?? [];
+  const isAppleOnly = oauthProviders.length === 1 && oauthProviders[0] === "APPLE";
 
   // メールアドレス変更
   const [newEmail, setNewEmail] = useState("");
@@ -78,21 +89,16 @@ export function AccountSettingsDialog({
 
     setIsEmailLoading(true);
     try {
-      // Spec#38: AuthContextからトークンを取得
-      const token = getAuthToken();
-      if (!token) {
+      if (!getAuthToken()) {
         toast.error(t('settings.loginRequired'));
         return;
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_V1_URL}/users/me/email`,
         {
           method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             new_email: newEmail,
             current_password: emailPassword,
@@ -140,21 +146,16 @@ export function AccountSettingsDialog({
 
     setIsPasswordLoading(true);
     try {
-      // Spec#38: AuthContextからトークンを取得
-      const token = getAuthToken();
-      if (!token) {
+      if (!getAuthToken()) {
         toast.error(t('settings.loginRequired'));
         return;
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_V1_URL}/users/me/password`,
         {
           method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             current_password: currentPassword,
             new_password: newPassword,
@@ -184,6 +185,14 @@ export function AccountSettingsDialog({
     }
   };
 
+  // Spec#163: 設定するとサーバーがすべての端末のログインを無効にするので、この端末もログアウトする
+  const handleInitialPasswordSet = () => {
+    toast.success(t('settings.passwordSet'), { duration: 8000 });
+    logout();
+    onOpenChange(false);
+    onInitialPasswordSet?.();
+  };
+
   // アカウント削除処理
   const handleAccountDelete = async () => {
     if (!deletePassword) {
@@ -193,21 +202,16 @@ export function AccountSettingsDialog({
 
     setIsDeleteLoading(true);
     try {
-      // Spec#38: AuthContextからトークンを取得
-      const token = getAuthToken();
-      if (!token) {
+      if (!getAuthToken()) {
         toast.error(t('settings.loginRequired'));
         return;
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_V1_URL}/users/me`,
         {
           method: "DELETE",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             password: deletePassword,
           }),
@@ -238,8 +242,7 @@ export function AccountSettingsDialog({
       toast.error(t('settings.exportPasswordRequired'));
       return;
     }
-    const token = getAuthToken();
-    if (!token) {
+    if (!getAuthToken()) {
       toast.error(t('settings.loginRequired'));
       return;
     }
@@ -250,12 +253,9 @@ export function AccountSettingsDialog({
     setReceivedBytes(0);
 
     try {
-      const response = await fetch(`${API_V1_URL}/users/me/export`, {
+      const response = await authFetch(`${API_V1_URL}/users/me/export`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password: exportPassword }),
         signal: controller.signal,
       });
@@ -432,52 +432,61 @@ export function AccountSettingsDialog({
 
           <Separator />
 
-          {/* パスワード変更 */}
-          <div className="space-y-4">
-            <h3 className="font-medium">{t('settings.changePassword')}</h3>
-            <div className="space-y-4 mt-5">
-              <div>
-                <Label htmlFor="current-password">{t('settings.currentPassword')}</Label>
-                <Input
-                  id="current-password"
-                  type="password"
-                  className="mt-2"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  maxLength={20}
-                />
+          {/* パスワードの設定（まだない人）・変更（ある人と、調べられなかったとき） */}
+          {loginMethods?.hasPassword === false ? (
+            <InitialPasswordSection
+              loginEmail={currentEmail}
+              isAppleOnly={isAppleOnly}
+              shouldFocus={shouldFocusPassword}
+              onPasswordSet={handleInitialPasswordSet}
+            />
+          ) : (
+            <div className="space-y-4">
+              <h3 className="font-medium">{t('settings.changePassword')}</h3>
+              <div className="space-y-4 mt-5">
+                <div>
+                  <Label htmlFor="current-password">{t('settings.currentPassword')}</Label>
+                  <Input
+                    id="current-password"
+                    type="password"
+                    className="mt-2"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    maxLength={20}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="new-password">{t('settings.newPassword')}</Label>
+                  <Input
+                    id="new-password"
+                    type="password"
+                    className="mt-2"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    maxLength={20}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="confirm-password">{t('settings.newPasswordConfirm')}</Label>
+                  <Input
+                    id="confirm-password"
+                    type="password"
+                    className="mt-2"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    maxLength={20}
+                  />
+                </div>
+                <Button
+                  className="w-full mt-2"
+                  onClick={handlePasswordChange}
+                  disabled={isPasswordLoading || !currentPassword || !newPassword || !confirmPassword}
+                >
+                  {isPasswordLoading ? t('settings.changing') : t('settings.changePasswordButton')}
+                </Button>
               </div>
-              <div>
-                <Label htmlFor="new-password">{t('settings.newPassword')}</Label>
-                <Input
-                  id="new-password"
-                  type="password"
-                  className="mt-2"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  maxLength={20}
-                />
-              </div>
-              <div>
-                <Label htmlFor="confirm-password">{t('settings.newPasswordConfirm')}</Label>
-                <Input
-                  id="confirm-password"
-                  type="password"
-                  className="mt-2"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  maxLength={20}
-                />
-              </div>
-              <Button
-                className="w-full mt-2"
-                onClick={handlePasswordChange}
-                disabled={isPasswordLoading || !currentPassword || !newPassword || !confirmPassword}
-              >
-                {isPasswordLoading ? t('settings.changing') : t('settings.changePasswordButton')}
-              </Button>
             </div>
-          </div>
+          )}
 
           <Separator />
 

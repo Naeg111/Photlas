@@ -117,6 +117,8 @@
         "link": "連携する",
         "cancel": "キャンセル"
       },
+      "loginEmail": "ログインに使うメールアドレス",
+      "appleOnlyPasswordNote": "Apple でのログインは iOS アプリだけで使えます。Web や Android でログインするには、パスワードが必要です。",
       "passwordRecommend": {
         "title": "パスワードを設定しませんか？",
         "description": "{{provider}} アカウントが利用できなくなった場合でもログインできるよう、パスワードを設定することをおすすめします。",
@@ -360,6 +362,13 @@
     "currentPasswordWrong": "現在のパスワードが正しくありません",
     "passwordInvalidFormat": "パスワードの形式が正しくありません",
     "passwordChangeFailed": "パスワードの変更に失敗しました",
+    "setPassword": "パスワードの設定",
+    "setPasswordDescription": "パスワードを設定すると、メールアドレスとパスワードでもログインできます。",
+    "setPasswordNotice": "設定すると、ログインし直しになります。",
+    "setPasswordButton": "パスワードを設定する",
+    "settingPassword": "設定中...",
+    "passwordSet": "パスワードを設定しました。新しいパスワードでログインしてください",
+    "setPasswordFailed": "パスワードの設定に失敗しました",
     "passwordChanged": "パスワードを変更しました",
     "plan": "プラン",
     "currentPlan": "現在のプラン",

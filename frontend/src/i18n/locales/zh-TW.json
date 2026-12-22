@@ -117,6 +117,8 @@
         "link": "連結",
         "cancel": "取消"
       },
+      "loginEmail": "用於登入的電子郵件地址",
+      "appleOnlyPasswordNote": "Apple 登入僅可在 iOS 應用程式中使用。若要在網頁或 Android 上登入，需要設定密碼。",
       "passwordRecommend": {
         "title": "要設定密碼嗎？",
         "description": "建議您設定密碼，以便在 {{provider}} 帳號無法使用時也能登入。",
@@ -360,6 +362,13 @@
     "currentPasswordWrong": "目前密碼不正確",
     "passwordInvalidFormat": "密碼格式無效",
     "passwordChangeFailed": "變更密碼失敗",
+    "setPassword": "設定密碼",
+    "setPasswordDescription": "設定密碼後，您也可以使用電子郵件地址和密碼登入。",
+    "setPasswordNotice": "設定後需要重新登入。",
+    "setPasswordButton": "設定密碼",
+    "settingPassword": "設定中...",
+    "passwordSet": "密碼已設定。請使用新密碼登入",
+    "setPasswordFailed": "密碼設定失敗",
     "passwordChanged": "密碼已變更",
     "plan": "方案",
     "currentPlan": "目前方案",

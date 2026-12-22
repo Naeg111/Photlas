@@ -117,6 +117,8 @@
         "link": "关联",
         "cancel": "取消"
       },
+      "loginEmail": "用于登录的邮箱地址",
+      "appleOnlyPasswordNote": "Apple 登录仅可在 iOS 应用中使用。若要在网页或 Android 上登录，需要设置密码。",
       "passwordRecommend": {
         "title": "要设置密码吗？",
         "description": "建议您设置密码，以便在 {{provider}} 账户无法使用时也能登录。",
@@ -360,6 +362,13 @@
     "currentPasswordWrong": "当前密码不正确",
     "passwordInvalidFormat": "密码格式无效",
     "passwordChangeFailed": "密码更改失败",
+    "setPassword": "设置密码",
+    "setPasswordDescription": "设置密码后，您也可以使用邮箱地址和密码登录。",
+    "setPasswordNotice": "设置后需要重新登录。",
+    "setPasswordButton": "设置密码",
+    "settingPassword": "设置中...",
+    "passwordSet": "密码已设置。请使用新密码登录",
+    "setPasswordFailed": "密码设置失败",
     "passwordChanged": "密码已更改",
     "plan": "套餐",
     "currentPlan": "当前套餐",

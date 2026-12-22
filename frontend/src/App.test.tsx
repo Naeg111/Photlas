@@ -5,6 +5,7 @@ import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { toast } from 'sonner'
 import i18n from './i18n'
+import { sentAuthorizations } from './test/authToken'
 import App from './App'
 import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './config/app'
 
@@ -632,6 +633,45 @@ describe('App - Spec#28: App.tsx再構築', () => {
       // 未認証メニュー項目は表示されない
       expect(screen.queryByRole('button', { name: /^ログイン$/i })).not.toBeInTheDocument()
       expect(screen.queryByText(/新規アカウント作成/)).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - 「パスワード設定のすすめ」から設定でき、終わったらログアウトしてログイン画面を出す', async () => {
+      const respondJson = (body: unknown) =>
+        new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/password-recommendation')) {
+          return respondJson({ shouldRecommend: true, provider: 'GOOGLE' })
+        }
+        if (url.endsWith('/users/me')) {
+          return respondJson({ userId: 1, hasPassword: false, oauthProviders: ['GOOGLE'] })
+        }
+        if (url.endsWith('/auth/oauth2/set-password')) return respondJson({ message: 'ok' })
+        return respondJson([])
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      try {
+        renderApp()
+        skipSplashScreen()
+        const user = switchToRealTimers()
+
+        await user.click(await screen.findByRole('button', { name: 'パスワードを設定する' }))
+
+        const passwordInput = await screen.findByLabelText('新しいパスワード')
+        await waitFor(() => expect(passwordInput).toHaveFocus())
+        await user.type(passwordInput, 'NewPass123')
+        await user.type(screen.getByLabelText('新しいパスワード（確認）'), 'NewPass123')
+        await user.click(screen.getByRole('button', { name: 'パスワードを設定する' }))
+
+        expect(await screen.findByRole('heading', { name: 'ログイン' })).toBeInTheDocument()
+        expect(screen.queryByText('アカウント設定')).not.toBeInTheDocument()
+        expect(localStorageMock.removeItem).toHaveBeenCalledWith('auth_token')
+        const setPasswordCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/set-password'))
+        expect(sentAuthorizations([setPasswordCall!])).toEqual(['Bearer fake-token'])
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it('opens AccountSettingsDialog from TopMenuPanel', async () => {

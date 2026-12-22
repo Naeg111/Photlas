@@ -51,6 +51,39 @@ describe('PasswordRecommendationBanner', () => {
     expect(screen.getByRole('button', { name: 'パスワードを設定する' })).toBeInTheDocument()
   })
 
+  it.each(['GOOGLE', 'APPLE'])(
+    'Spec#163 - ログインに使うメールアドレスを出す（%s）',
+    async (provider) => {
+      mockFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify({ shouldRecommend: true, provider }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      renderBanner(vi.fn())
+
+      expect(await screen.findByText('a@b.com')).toBeInTheDocument()
+      expect(screen.getByText(/ログインに使うメールアドレス/)).toBeInTheDocument()
+    }
+  )
+
+  it('Spec#163 - Apple だけで登録した人には、Web や Android で必要なことを出す', async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ shouldRecommend: true, provider: 'APPLE' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    renderBanner(vi.fn())
+
+    expect(
+      await screen.findByText(
+        'Apple でのログインは iOS アプリだけで使えます。Web や Android でログインするには、パスワードが必要です。'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/アカウントが利用できなくなった場合でも/)).not.toBeInTheDocument()
+  })
+
   it('shouldRecommend=false のとき何もレンダリングしない', async () => {
     mockFetch.mockResolvedValueOnce(
       new Response(JSON.stringify({ shouldRecommend: false, provider: null }), {

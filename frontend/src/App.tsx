@@ -75,6 +75,7 @@ import { useDialogState } from './hooks/useDialogState'
 import { useHeadingIndicator, isHeadingIndicatorAvailable } from './hooks/useHeadingIndicator'
 import { transformMonths, transformTimesOfDay, transformWeathers, transformDeviceTypes, transformCategories, categoryNamesToIds } from './utils/filterTransform'
 import { fetchCategories } from './utils/apiClient'
+import { authFetch } from './utils/authFetch'
 import { EMAIL_JUST_VERIFIED_KEY } from './pages/EmailVerificationPage'
 import { EMAIL_JUST_CHANGED_KEY } from './pages/ConfirmEmailChangePage'
 import { ROLE_ADMIN } from './utils/codeConstants'
@@ -145,6 +146,9 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
   // ダイアログを閉じた時点で個別にリセットする。
   const [signUpFromWall, setSignUpFromWall] = useState(false)
   const [loginFromWall, setLoginFromWall] = useState(false)
+
+  // Spec#163: アカウント設定を、パスワードの欄を選んだ状態で開くか
+  const [shouldFocusPassword, setShouldFocusPassword] = useState(false)
 
   // Spec#118: 登録壁が他の関連ダイアログ（about / login / signUp）と重なるのを避ける
   const isRelatedDialogOpen =
@@ -333,14 +337,11 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
     if (!isAuthenticated) return
     if (usersMeCheckedRef.current) return
     usersMeCheckedRef.current = true
-    const token = getAuthToken()
-    if (!token) return
+    if (!getAuthToken()) return
 
     const checkUserStatus = async () => {
       try {
-        const response = await fetch(`${API_V1_URL}/users/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
+        const response = await authFetch(`${API_V1_URL}/users/me`)
         if (!response.ok) {
           if (response.status === 401) {
             // §4.17: 401 はセッション切れ → 自動ログアウト
@@ -493,6 +494,17 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
    */
   const handleSignUpClick = () => {
     dialog.open('signUp')
+  }
+
+  // Spec#163: 「パスワード設定のすすめ」から、アカウント設定のパスワードの欄を開く
+  const handleOpenPasswordSection = () => {
+    setShouldFocusPassword(true)
+    dialog.open('accountSettings')
+  }
+
+  const handleAccountSettingsOpenChange = (open: boolean) => {
+    dialog.getProps('accountSettings').onOpenChange(open)
+    if (!open) setShouldFocusPassword(false)
   }
 
   // マイページハンドラー
@@ -866,11 +878,17 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
       {user && dialog.isOpen('accountSettings') && (
         <Suspense fallback={null}>
           <AccountSettingsDialog
-            {...dialog.getProps('accountSettings')}
+            open
+            onOpenChange={handleAccountSettingsOpenChange}
             currentEmail={user.email}
+            shouldFocusPassword={shouldFocusPassword}
+            onInitialPasswordSet={() => dialog.open('login')}
           />
         </Suspense>
       )}
+
+      {/* Spec#81 Phase 5e: OAuth のみユーザー向けパスワード設定推奨バナー */}
+      <PasswordRecommendationBanner onOpenPasswordSection={handleOpenPasswordSection} />
 
       {/* ProfileDialog - ユーザープロフィール表示 */}
       {(user || viewingUser) && (
@@ -1041,8 +1059,6 @@ function MainApp() {
       <AnimatePresence>
         {isLoading && <SplashScreen />}
       </AnimatePresence>
-      {/* Spec#81 Phase 5e: OAuth のみユーザー向けパスワード設定推奨バナー */}
-      <PasswordRecommendationBanner />
       <MainContent
         onMapReady={handleMapReady}
         onInitialSpotsLoaded={handleInitialSpotsLoaded}

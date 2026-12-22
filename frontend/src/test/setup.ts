@@ -55,6 +55,9 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 })
 
+// jsdom には scrollIntoView がない
+Element.prototype.scrollIntoView = vi.fn()
+
 // Spec#14: IntersectionObserverのモック（embla-carousel用）
 global.IntersectionObserver = class IntersectionObserver {
   constructor() {}

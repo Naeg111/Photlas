@@ -117,6 +117,8 @@
         "link": "연결하기",
         "cancel": "취소"
       },
+      "loginEmail": "로그인에 사용하는 이메일 주소",
+      "appleOnlyPasswordNote": "Apple 로그인은 iOS 앱에서만 사용할 수 있습니다. 웹이나 Android에서 로그인하려면 비밀번호가 필요합니다.",
       "passwordRecommend": {
         "title": "비밀번호를 설정하시겠습니까?",
         "description": "{{provider}} 계정을 사용할 수 없게 되더라도 로그인할 수 있도록 비밀번호를 설정하는 것을 권장합니다.",
@@ -360,6 +362,13 @@
     "currentPasswordWrong": "현재 비밀번호가 올바르지 않습니다",
     "passwordInvalidFormat": "비밀번호 형식이 올바르지 않습니다",
     "passwordChangeFailed": "비밀번호 변경에 실패했습니다",
+    "setPassword": "비밀번호 설정",
+    "setPasswordDescription": "비밀번호를 설정하면 이메일 주소와 비밀번호로도 로그인할 수 있습니다.",
+    "setPasswordNotice": "설정하면 다시 로그인해야 합니다.",
+    "setPasswordButton": "비밀번호 설정하기",
+    "settingPassword": "설정 중...",
+    "passwordSet": "비밀번호를 설정했습니다. 새 비밀번호로 로그인해 주세요",
+    "setPasswordFailed": "비밀번호 설정에 실패했습니다",
     "passwordChanged": "비밀번호를 변경했습니다",
     "plan": "플랜",
     "currentPlan": "현재 플랜",
