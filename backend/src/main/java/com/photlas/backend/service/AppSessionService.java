@@ -80,7 +80,8 @@ public class AppSessionService {
     public AppSessionTokens start(User user) {
         String verifiedPasswordHash = user.getPasswordHash();
         User lockedUser = rowLockService.lockUser(user.getId());
-        // 本人確認のあと、ロックを待つ間にパスワードが変わっていたら、古いパスワードでのログインになる
+        // 本人確認のあと、ロックを待つ間にパスワードが変わっていたら、古いパスワードでのログインになる。
+        // SNS だけで登録した人はパスワードがなく、両方 null で一致するので、そのまま通る
         if (!Objects.equals(verifiedPasswordHash, lockedUser.getPasswordHash())) {
             throw new UnauthorizedException("ログイン中にパスワードが変更されました");
         }
@@ -143,6 +144,7 @@ public class AppSessionService {
     @Transactional
     public void end(String rawToken) {
         refreshTokenRepository.findByTokenHash(TokenHasher.sha256Hex(rawToken)).ifPresent(token -> {
+            // 同時の取り直しを待たせるためのロック。ユーザーが削除済みならトークンも消えているので、結果は見ない
             rowLockService.findAndLockUser(token.getUserId());
             refreshTokenRepository.revokeByFamilyId(token.getFamilyId(), LocalDateTime.now(clock));
         });

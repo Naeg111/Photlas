@@ -8,7 +8,9 @@ import com.photlas.backend.exception.AdminAppLoginNotAllowedException;
 import com.photlas.backend.exception.InvalidRefreshTokenException;
 import com.photlas.backend.repository.RefreshTokenRepository;
 import com.photlas.backend.repository.UserRepository;
+import com.photlas.backend.util.SecurityAuditLogger;
 import com.photlas.backend.util.TokenHasher;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +20,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,6 +46,16 @@ class AppSessionServiceTest {
     private TokenCleanupService tokenCleanupService;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private RefreshTokenGraceCipher graceCipher;
+    @Autowired
+    private RefreshRateLimiter refreshRateLimiter;
+    @Autowired
+    private RowLockService rowLockService;
+    @Autowired
+    private SecurityAuditLogger securityAuditLogger;
+    @Autowired
+    private EntityManager entityManager;
 
     private User user;
 
@@ -109,6 +124,24 @@ class AppSessionServiceTest {
         AppSessionTokens retried = appSessionService.refresh(first.refreshToken());
 
         assertThat(retried.refreshToken()).isEqualTo(second.refreshToken());
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 猶予は取り替えからちょうど60秒までで、それを少しでも過ぎたら断る")
+    void testRefresh_GraceBoundary() {
+        AppSessionTokens first = appSessionService.start(user);
+        AppSessionTokens second = appSessionService.refresh(first.refreshToken());
+        LocalDateTime usedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        refreshTokenRepository.flush();
+        jdbcTemplate.update("UPDATE refresh_tokens SET used_at = ? WHERE token_hash = ?",
+                usedAt, TokenHasher.sha256Hex(first.refreshToken()));
+
+        AppSessionTokens atLimit = serviceAt(usedAt.plusSeconds(60)).refresh(first.refreshToken());
+        assertThat(atLimit.refreshToken()).isEqualTo(second.refreshToken());
+
+        AppSessionService justAfterLimit = serviceAt(usedAt.plusSeconds(60).plus(1, ChronoUnit.MICROS));
+        assertThatThrownBy(() -> justAfterLimit.refresh(first.refreshToken()))
+                .isInstanceOf(InvalidRefreshTokenException.class);
     }
 
     @Test
@@ -219,6 +252,13 @@ class AppSessionServiceTest {
         jdbcTemplate.update("DELETE FROM users WHERE id = ?", user.getId());
 
         assertThat(countRows("TRUE")).isZero();
+    }
+
+    /** 時計だけを指定した時刻で止めたサービスを作る。 */
+    private AppSessionService serviceAt(LocalDateTime now) {
+        ZoneId zone = ZoneId.systemDefault();
+        return new AppSessionService(refreshTokenRepository, graceCipher, refreshRateLimiter, rowLockService,
+                jwtService, securityAuditLogger, entityManager, Clock.fixed(now.atZone(zone).toInstant(), zone));
     }
 
     private void assertRefreshRejected(String refreshToken) {
