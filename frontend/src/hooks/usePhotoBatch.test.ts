@@ -291,6 +291,22 @@ describe('usePhotoBatch (Spec#162)', () => {
       expect(events('ai_prefill_shown')).toEqual([{ categories_count: 1, weather_filled: true }])
     })
 
+    it('解析できた写真ごとに、カテゴリーの決まり方（親カテゴリー・EXIF のルール）を計測する（Spec#132）', async () => {
+      vi.mocked(analyzeDraft).mockResolvedValue(
+        analyzedPhoto({
+          parentFallbacks: [{ childLabel: 'Husky', parentLabel: 'Dog', categoryCode: 207 }],
+          exifRulesFired: [{ rule: 'R1', categoryCode: 204, boostValue: 30, createdNewCandidate: true }],
+        })
+      )
+      await post(await openWith(readyDraft('a')))
+      expect(events('ai_parent_fallback_used')).toEqual([
+        { child_label: 'Husky', parent_label: 'Dog', category_code: 207 },
+      ])
+      expect(events('ai_exif_rule_fired')).toEqual([
+        { rule: 'R1', category_code: 204, boost_value: 30, created_new_candidate: true },
+      ])
+    })
+
     it('同時に4枚まで解析し、そのあいだは操作できない', async () => {
       const pending = Array.from({ length: 6 }, () => deferred<ReturnType<typeof analyzedPhoto>>())
       let next = 0
