@@ -6,7 +6,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { useAuth } from '../contexts/AuthContext'
+import { authFetch } from '../utils/authFetch'
 import { API_V1_URL } from '../config/api'
 import { useLatest } from '../hooks/useLatest'
 import {
@@ -33,7 +33,6 @@ export default function AdminDeletedUserDetailPage() {
   useRobotsNoindex()
   const { userId } = useParams<{ userId: string }>()
   const navigate = useNavigate()
-  const { getAuthToken } = useAuth()
   const { t, i18n } = useTranslation()
   // fetchDetail を t に依存させず、言語の切り替えで再取得しないよう、ref 経由で今の言語の t を使う。
   // ref を使うのは useEffect の依存に入る fetchDetail だけ。ほかのハンドラーは依存に入らないので t のままでよい。
@@ -55,18 +54,10 @@ export default function AdminDeletedUserDetailPage() {
   const [isHoldDialogOpen, setIsHoldDialogOpen] = useState(false)
   const [holdUntil, setHoldUntil] = useState('')
 
-  const getAuthHeaders = useCallback(() => ({
-    Authorization: `Bearer ${getAuthToken()}`,
-    'Content-Type': 'application/json',
-  }), [getAuthToken])
-
   const fetchDetail = useCallback(async () => {
     setIsLoading(true)
     try {
-      const response = await fetch(
-        `${API_V1_URL}/admin/deleted-users/${userId}`,
-        { headers: { Authorization: `Bearer ${getAuthToken()}` } }
-      )
+      const response = await authFetch(`${API_V1_URL}/admin/deleted-users/${userId}`)
       if (response.ok) {
         setDetail(await response.json())
       } else {
@@ -78,7 +69,7 @@ export default function AdminDeletedUserDetailPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [userId, getAuthToken])
+  }, [userId])
 
   useEffect(() => {
     fetchDetail()
@@ -91,11 +82,11 @@ export default function AdminDeletedUserDetailPage() {
     }
     setIsDeleting(true)
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_V1_URL}/admin/deleted-users/${userId}`,
         {
           method: 'DELETE',
-          headers: getAuthHeaders(),
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ confirm_email: confirmEmail }),
         }
       )
@@ -114,11 +105,11 @@ export default function AdminDeletedUserDetailPage() {
 
   const handleSetHold = async () => {
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_V1_URL}/admin/deleted-users/${userId}/hold`,
         {
           method: 'POST',
-          headers: getAuthHeaders(),
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ hold_until: holdUntil + 'T00:00:00' }),
         }
       )
@@ -136,9 +127,9 @@ export default function AdminDeletedUserDetailPage() {
 
   const handleRemoveHold = async () => {
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_V1_URL}/admin/deleted-users/${userId}/hold`,
-        { method: 'DELETE', headers: getAuthHeaders() }
+        { method: 'DELETE' }
       )
       if (response.ok) {
         toast.success(t('admin.deletedUser.removeHoldSuccess'))
@@ -153,10 +144,7 @@ export default function AdminDeletedUserDetailPage() {
 
   const handleExport = async () => {
     try {
-      const response = await fetch(
-        `${API_V1_URL}/admin/deleted-users/${userId}/export`,
-        { headers: { Authorization: `Bearer ${getAuthToken()}` } }
-      )
+      const response = await authFetch(`${API_V1_URL}/admin/deleted-users/${userId}/export`)
       if (response.ok) {
         const data = await response.json()
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })

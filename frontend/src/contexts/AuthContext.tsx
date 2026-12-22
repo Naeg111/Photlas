@@ -7,17 +7,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
 import i18n, { applyAccountLanguage, loadLanguageResource } from '../i18n'
 import { type SupportedLanguage } from '../i18n'
+import { authFetch } from '../utils/authFetch'
+import { AUTH_CHANGED_EVENT, getAuthStorage } from '../utils/authStorage'
+import { readJwtPayload } from '../utils/jwt'
 import { clearViewedPhotoIds } from '../utils/registrationWall'
-
-/**
- * AuthProvider 外部から localStorage / sessionStorage の auth 情報変更を通知するためのカスタムイベント名。
- * OAuthCallbackPage 等が直接ストレージに書き込んだ後にこのイベントを dispatch すると、
- * AuthProvider が再読み込みして state を更新する。
- *
- * iOS PWA では window.location.reload() が WKWebView の viewport state を回復しないため、
- * リロード代わりにイベント駆動で auth 状態を伝播させる用途で導入。
- */
-export const AUTH_CHANGED_EVENT = 'photlas-auth-changed'
 
 interface User {
   userId: number
@@ -39,6 +32,11 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
+function isTokenExpired(token: string): boolean {
+  const expiresAt = readJwtPayload(token)?.exp
+  return expiresAt !== undefined && expiresAt * 1000 < Date.now()
+}
+
 interface AuthProviderProps {
   children: ReactNode
 }
@@ -52,8 +50,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * 初回マウントと、外部イベント（AUTH_CHANGED_EVENT）の両方から呼ばれる。
    */
   const loadAuthFromStorage = useCallback(() => {
-    const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token')
-    const savedUser = localStorage.getItem('auth_user') || sessionStorage.getItem('auth_user')
+    const storage = getAuthStorage()
+    const token = storage.getToken()
+    const savedUser = storage.getUserJson()
 
     if (!token || !savedUser) {
       // 保存されていない: 未ログイン状態
@@ -62,17 +61,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       return
     }
 
-    try {
-      // JWTトークンの有効期限チェック
-      const payloadBase64 = token.split('.')[1]
-      if (payloadBase64) {
-        const payload = JSON.parse(atob(payloadBase64))
-        if (payload.exp && payload.exp * 1000 < Date.now()) {
-          logout()
-          return
-        }
-      }
+    // Spec#163: 取り直せる通行証（アプリ）は、期限が切れていてもログインを保つ
+    if (!storage.getRenewableSession() && isTokenExpired(token)) {
+      logout()
+      return
+    }
 
+    try {
       const parsedUser = JSON.parse(savedUser)
       if (!parsedUser.userId) {
         // userIdがない古いデータの場合は再ログインを要求
@@ -102,10 +97,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [loadAuthFromStorage])
 
   const login = useCallback((userData: User, token: string, remember: boolean) => {
-    const storage = remember ? localStorage : sessionStorage
-
-    storage.setItem('auth_token', token)
-    storage.setItem('auth_user', JSON.stringify(userData))
+    getAuthStorage().save(token, JSON.stringify(userData), remember)
 
     // Spec#93: ログイン時にDBの言語設定をi18nとlocalStorageに反映
     void applyAccountLanguage(userData.language)
@@ -118,18 +110,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [])
 
   const logout = useCallback(() => {
-    // 両方のストレージから削除
-    localStorage.removeItem('auth_token')
-    localStorage.removeItem('auth_user')
-    sessionStorage.removeItem('auth_token')
-    sessionStorage.removeItem('auth_user')
-
+    getAuthStorage().clear()
     setUser(null)
     setIsAuthenticated(false)
   }, [])
 
   const getAuthToken = useCallback((): string | null => {
-    return localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token')
+    return getAuthStorage().getToken()
   }, [])
 
   /**
@@ -140,8 +127,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setUser(prev => {
       if (!prev) return prev
       const newUser = { ...prev, ...updatedUser }
-      const storage = localStorage.getItem('auth_token') ? localStorage : sessionStorage
-      storage.setItem('auth_user', JSON.stringify(newUser))
+      getAuthStorage().saveUserJson(JSON.stringify(newUser))
       return newUser
     })
   }, [])
@@ -156,23 +142,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     await i18n.changeLanguage(language)
     localStorage.setItem('photlas-language', language)
 
-    if (isAuthenticated) {
-      const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token')
-      if (token) {
-        try {
-          const { API_V1_URL } = await import('../config/api')
-          await fetch(`${API_V1_URL}/users/me/language`, {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`,
-            },
-            body: JSON.stringify({ language }),
-          })
-          updateUser({ language })
-        } catch {
-          // API failure is non-critical; local change already applied
-        }
+    if (isAuthenticated && getAuthStorage().getToken()) {
+      try {
+        const { API_V1_URL } = await import('../config/api')
+        await authFetch(`${API_V1_URL}/users/me/language`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ language }),
+        })
+        updateUser({ language })
+      } catch {
+        // API failure is non-critical; local change already applied
       }
     }
   }, [isAuthenticated, updateUser])

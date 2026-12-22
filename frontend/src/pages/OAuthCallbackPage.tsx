@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useRobotsNoindex } from '../hooks/useRobotsNoindex'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { AUTH_CHANGED_EVENT } from '../contexts/AuthContext'
 import { OAUTH_LOGIN_TOAST_FLAG_KEY } from '../config/app'
 import { applyAccountLanguage } from '../i18n'
+import { AUTH_CHANGED_EVENT, getAuthStorage } from '../utils/authStorage'
 
 /**
  * Spec#81 Phase 5a - OAuth コールバックページ。
@@ -141,20 +141,15 @@ async function completeLogin(
   }
   const userData = await response.json()
 
-  // localStorage / sessionStorage への書き込みは AuthProvider の login で一元管理できるが、
-  // OAuth ログインは常に remember=true（localStorage）で保持する設計
-  // AuthContext を useAuth 経由で呼ぶため、下記の DOM イベント経由で親に通知する方法を採る:
-  //   dispatchEvent で Custom Event を投げ、MainApp 側で useAuth().login を呼ぶ
-  // ただし、直接 AuthContext を呼ぶ方がシンプルなので、ここでは一旦 localStorage に直接書く
-  // （AuthProvider の useEffect が起動時に拾う想定）
-  localStorage.setItem('auth_token', accessToken)
-  localStorage.setItem('auth_user', JSON.stringify({
+  // OAuth ログインは、いつもログインを保持する（localStorage に保存する）。
+  // ここではフックの useAuth().login を呼べないため、保存先に直接書き、下のイベントで AuthProvider に知らせる
+  getAuthStorage().save(accessToken, JSON.stringify({
     userId: userData.userId,
     username: userData.username,
     email: userData.email,
     role: userData.role,
     language: userData.language,
-  }))
+  }), true)
 
   // Spec#93: ログイン後は DB の言語設定で表示言語と localStorage を上書きする。
   // PWA では直後に画面を読み直すため、localStorage への保存を先に済ませておく（applyAccountLanguage 内で同期的に保存）。

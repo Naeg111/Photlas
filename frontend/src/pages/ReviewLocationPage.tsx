@@ -11,7 +11,8 @@ import { LoginDialog } from '../components/LoginDialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Button } from '../components/ui/button'
 import { useAuth } from '../contexts/AuthContext'
-import { ApiError, getAuthHeaders } from '../utils/apiClient'
+import { ApiError } from '../utils/apiClient'
+import { authFetch } from '../utils/authFetch'
 import { fetchJson } from '../utils/fetchJson'
 import { getErrorCode, translateErrorCode } from '../utils/apiErrorMessage'
 import { getRateLimitInlineMessage } from '../utils/notifyIfRateLimited'
@@ -176,15 +177,7 @@ export default function ReviewLocationPage() {
     const fetchReviewData = async () => {
       setIsLoading(true)
       try {
-        const response = await fetch(
-          `${API_V1_URL}/location-suggestions/review?token=${token}`,
-          {
-            headers: {
-              ...getAuthHeaders(),
-              'Content-Type': 'application/json',
-            },
-          }
-        )
+        const response = await authFetch(`${API_V1_URL}/location-suggestions/review?token=${token}`)
         if (!response.ok) {
           const data = await response.json().catch(() => null)
           throw new Error(translateErrorCode(getErrorCode(data), t, 'reviewLocation.fetchFailed'))
@@ -208,10 +201,7 @@ export default function ReviewLocationPage() {
     try {
       await fetchJson(
         `${API_V1_URL}/location-suggestions/review/${action}?token=${token}`,
-        {
-          method: 'POST',
-          headers: getAuthHeaders() as Record<string, string>,
-        }
+        { method: 'POST', requireAuth: true }
       )
       setIsResolved(true)
       setResolvedMessage(

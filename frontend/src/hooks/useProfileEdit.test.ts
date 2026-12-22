@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { toast } from 'sonner'
+import { setTestAuthToken } from '../test/authToken'
 import { useProfileEdit } from './useProfileEdit'
 import i18n from '../i18n'
 
@@ -10,14 +11,6 @@ vi.mock('sonner', () => ({
     success: vi.fn(),
     error: vi.fn(),
   },
-}))
-
-// AuthContextのモック
-const mockGetAuthToken = vi.fn(() => 'test-token')
-vi.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({
-    getAuthToken: mockGetAuthToken,
-  }),
 }))
 
 // URL.createObjectURLのモック
@@ -38,6 +31,7 @@ describe('useProfileEdit', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockFetch.mockReset()
+    setTestAuthToken('test-token')
   })
 
   describe('表示名編集', () => {

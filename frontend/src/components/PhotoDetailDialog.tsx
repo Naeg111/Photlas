@@ -9,7 +9,7 @@ import 'mapbox-gl/dist/mapbox-gl.css'
 import { PinSvg } from './PinSvg'
 import { ProtectedImage } from './figma/ProtectedImage'
 import { LqipPlaceholder } from './LqipPlaceholder'
-import { getAuthHeaders } from '../utils/apiClient'
+import { authFetch } from '../utils/authFetch'
 import { buildRateLimitApiError, notifyIfRateLimited } from '../utils/notifyIfRateLimited'
 import { notifyReportFailure } from '../utils/notifyReportFailure'
 import { readErrorCode, translateErrorCode } from '../utils/apiErrorMessage'
@@ -288,12 +288,9 @@ async function fetchPhotoIdsPage(
     if (filterParams.tag_ids?.length) body.tagIds = filterParams.tag_ids
   }
 
-  const response = await fetch(API_SPOTS_PHOTOS_LIST, {
+  const response = await authFetch(API_SPOTS_PHOTOS_LIST, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeaders(),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
 
@@ -308,9 +305,7 @@ async function fetchPhotoIdsPage(
 }
 
 async function fetchPhotoDetailById(photoId: number): Promise<PhotoDetail> {
-  const response = await fetch(`${API_PHOTOS}/${photoId}`, {
-    headers: getAuthHeaders(),
-  })
+  const response = await authFetch(`${API_PHOTOS}/${photoId}`)
 
   if (!response.ok) {
     if (response.status === 429) {
@@ -329,12 +324,9 @@ async function fetchPhotoDetailById(photoId: number): Promise<PhotoDetail> {
  * （順序は保証されないので呼び出し側で photoId を見て対応付ける）。
  */
 async function fetchPhotoDetailsBatchApi(photoIds: number[]): Promise<PhotoDetail[]> {
-  const response = await fetch(`${API_PHOTOS}/batch`, {
+  const response = await authFetch(`${API_PHOTOS}/batch`, {
     method: 'POST',
-    headers: {
-      ...getAuthHeaders(),
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ photoIds }),
   })
 
@@ -833,10 +825,7 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
     }
     const checkSuggestionStatus = async () => {
       try {
-        const response = await fetch(
-          `${API_PHOTOS}/${currentPhotoId}/location-suggestions/status`,
-          { headers: getAuthHeaders() }
-        )
+        const response = await authFetch(`${API_PHOTOS}/${currentPhotoId}/location-suggestions/status`)
         if (response.ok) {
           const data = await response.json()
           const hasSuggested = data.hasSuggested === true
@@ -866,13 +855,7 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
 
     try {
       const method = prevFavorited ? 'DELETE' : 'POST'
-      const response = await fetch(
-        `${API_PHOTOS}/${currentPhotoId}/favorite`,
-        {
-          method,
-          headers: getAuthHeaders(),
-        }
-      )
+      const response = await authFetch(`${API_PHOTOS}/${currentPhotoId}/favorite`, { method })
 
       if (!response.ok) {
         // APIエラー時はリバート
@@ -901,12 +884,9 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
 
     setIsReportLoading(true)
     try {
-      const response = await fetch(`${API_PHOTOS}/${currentPhotoId}/report`, {
+      const response = await authFetch(`${API_PHOTOS}/${currentPhotoId}/report`, {
         method: 'POST',
-        headers: {
-          ...getAuthHeaders(),
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           reason: data.reason,
           details: data.details,
@@ -939,12 +919,9 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
     if (!currentPhotoId) return
 
     try {
-      const response = await fetch(`${API_PHOTOS}/${currentPhotoId}/location-suggestions`, {
+      const response = await authFetch(`${API_PHOTOS}/${currentPhotoId}/location-suggestions`, {
         method: 'POST',
-        headers: {
-          ...getAuthHeaders(),
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ latitude, longitude }),
       })
 
@@ -968,10 +945,7 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
 
     setIsDeleteLoading(true)
     try {
-      const response = await fetch(`${API_PHOTOS}/${currentPhotoId}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      })
+      const response = await authFetch(`${API_PHOTOS}/${currentPhotoId}`, { method: 'DELETE' })
 
       if (response.ok) {
         toast.success(t('photo.deleteSuccess'))
@@ -1083,12 +1057,9 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
 
     setIsSaving(true)
     try {
-      const response = await fetch(`${API_PHOTOS}/${currentPhotoId}`, {
+      const response = await authFetch(`${API_PHOTOS}/${currentPhotoId}`, {
         method: 'PUT',
-        headers: {
-          ...getAuthHeaders(),
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           weather: editWeather !== '' ? editWeather : null,
           // Spec#162: weather の null は「変更なし」なので、空にしたときは消すことを別に伝える

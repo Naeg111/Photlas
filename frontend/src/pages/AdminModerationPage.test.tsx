@@ -7,6 +7,7 @@ import AdminModerationPage from './AdminModerationPage'
 import i18n from '../i18n'
 import { ROLE_ADMIN, REASON_ADULT_CONTENT, REASON_VIOLENCE } from '../utils/codeConstants'
 import { _resetRateLimitNotifyDebounce } from '../utils/notifyIfRateLimited'
+import { sentAuthorizations, setTestAuthToken } from '../test/authToken'
 
 /**
  * Spec#54: 管理者モデレーションページのテスト
@@ -70,6 +71,7 @@ describe('AdminModerationPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     _resetRateLimitNotifyDebounce()
+    setTestAuthToken('test-admin-token')
     Object.defineProperty(globalThis, 'fetch', {
       value: mockFetch,
       writable: true,
@@ -355,6 +357,7 @@ describe('AdminModerationPage', () => {
     })
 
     expect(screen.getByTestId('moderation-item-2')).toBeInTheDocument()
+    expect(sentAuthorizations(mockFetch.mock.calls)).toEqual(Array(2).fill('Bearer test-admin-token'))
   })
 
   it('承認のお知らせは言語設定に合わせて出る（英語なら Photo approved）', async () => {
@@ -492,6 +495,7 @@ describe('AdminModerationPage', () => {
     })
 
     expect(screen.getByTestId('moderation-item-1')).toBeInTheDocument()
+    expect(sentAuthorizations(mockFetch.mock.calls)).toEqual(Array(2).fill('Bearer test-admin-token'))
   })
 
   // Spec#96 PR2c: 429 レート制限ハンドリング（notifyIfRateLimited 経由のトースト）

@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { sentAuthorizations, setTestAuthToken } from '../test/authToken'
 import AdminDeletedUsersPage from './AdminDeletedUsersPage'
 import { ROLE_ADMIN } from '../utils/codeConstants'
 import i18n from '../i18n'
@@ -16,17 +17,10 @@ afterAll(() => {
   global.fetch = originalFetch
 })
 
-// Mock useAuth
-vi.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({
-    getAuthToken: () => 'test-admin-token',
-    user: { role: ROLE_ADMIN },
-  }),
-}))
-
 describe('AdminDeletedUsersPage', () => {
   beforeEach(() => {
     mockFetch.mockReset()
+    setTestAuthToken('test-admin-token')
   })
 
   it('should render page title', async () => {
@@ -71,6 +65,7 @@ describe('AdminDeletedUsersPage', () => {
 
     expect(await screen.findByText('deleted@example.com')).toBeInTheDocument()
     expect(screen.getByText('deleteduser')).toBeInTheDocument()
+    expect(sentAuthorizations(mockFetch.mock.calls)).toEqual(['Bearer test-admin-token'])
   })
 
   it('Spec#93 追加対応: 言語設定が英語なら英語で表示する', async () => {

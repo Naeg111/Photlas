@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search, UserX } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { useAuth } from '../contexts/AuthContext'
+import { authFetch } from '../utils/authFetch'
 import { API_V1_URL } from '../config/api'
 
 interface DeletedUser {
@@ -23,7 +23,6 @@ interface DeletedUser {
 export default function AdminDeletedUsersPage() {
   useRobotsNoindex()
   const navigate = useNavigate()
-  const { getAuthToken } = useAuth()
   const { t } = useTranslation()
   const [users, setUsers] = useState<DeletedUser[]>([])
   const [search, setSearch] = useState('')
@@ -32,14 +31,10 @@ export default function AdminDeletedUsersPage() {
   const fetchUsers = useCallback(async (searchQuery?: string) => {
     setIsLoading(true)
     try {
-      const token = getAuthToken()
       const params = new URLSearchParams()
       if (searchQuery) params.set('search', searchQuery)
 
-      const response = await fetch(
-        `${API_V1_URL}/admin/deleted-users?${params.toString()}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      )
+      const response = await authFetch(`${API_V1_URL}/admin/deleted-users?${params.toString()}`)
       if (response.ok) {
         const data = await response.json()
         setUsers(data.content || [])
@@ -49,7 +44,7 @@ export default function AdminDeletedUsersPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [getAuthToken])
+  }, [])
 
   useEffect(() => {
     fetchUsers()

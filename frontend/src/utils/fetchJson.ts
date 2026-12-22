@@ -12,7 +12,8 @@
  * URL は呼び出し側で完全 URL（`${API_V1_URL}/...`）を渡す。相対パス prepend は行わない。
  */
 
-import { ApiError, getAuthHeaders } from './apiClient'
+import { ApiError } from './apiClient'
+import { authFetch } from './authFetch'
 
 /** Retry-After ヘッダ欠落時の既定秒数（サーバ実装と揃える） */
 export const DEFAULT_RETRY_AFTER_SECONDS = 60
@@ -31,10 +32,8 @@ export async function fetchJson<T = unknown>(
 ): Promise<T> {
   const { method = 'GET', body, headers = {}, requireAuth = false, signal } = options
 
-  const finalHeaders = buildHeaders(headers, body, requireAuth)
-  const finalBody = buildBody(body)
-
-  const response = await fetch(url, { method, headers: finalHeaders, body: finalBody, signal })
+  const init = { method, headers: buildHeaders(headers, body), body: buildBody(body), signal }
+  const response = await (requireAuth ? authFetch(url, init) : fetch(url, init))
 
   if (!response.ok) {
     throw await buildApiError(response)
@@ -46,25 +45,13 @@ export async function fetchJson<T = unknown>(
 /**
  * リクエストヘッダを組み立てる。
  * - FormData 以外のボディには Content-Type: application/json を既定で付与（明示指定があれば上書きしない）
- * - requireAuth=true なら getAuthHeaders() の内容を追加
  */
-function buildHeaders(
-  headers: Record<string, string>,
-  body: unknown,
-  requireAuth: boolean
-): Headers {
+function buildHeaders(headers: Record<string, string>, body: unknown): Headers {
   const finalHeaders = new Headers(headers)
 
   const needsJsonContentType = body !== undefined && body !== null && !(body instanceof FormData)
   if (needsJsonContentType && !finalHeaders.has('Content-Type')) {
     finalHeaders.set('Content-Type', 'application/json')
-  }
-
-  if (requireAuth) {
-    const authHeaders = getAuthHeaders() as Record<string, string>
-    for (const [k, v] of Object.entries(authHeaders)) {
-      finalHeaders.set(k, v)
-    }
   }
 
   return finalHeaders

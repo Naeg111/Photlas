@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import ProfileDialog from './ProfileDialog'
 import { PLATFORM_TWITTER, PLATFORM_INSTAGRAM } from '../utils/codeConstants'
 import { _resetRateLimitNotifyDebounce } from '../utils/notifyIfRateLimited'
+import { setTestAuthToken } from '../test/authToken'
 
 // sonner (toast) のモック
 vi.mock('sonner', () => ({
@@ -31,11 +32,9 @@ vi.mock('sonner', () => ({
 
 // Spec#36: AuthContextのモック
 const mockUpdateUser = vi.fn()
-const mockGetAuthToken = vi.fn(() => 'mock-token')
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({
     updateUser: mockUpdateUser,
-    getAuthToken: mockGetAuthToken,
   }),
 }))
 
@@ -130,6 +129,7 @@ describe('ProfileDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     _resetRateLimitNotifyDebounce()
+    setTestAuthToken('mock-token')
     // デフォルトではAPIが空レスポンスを返す
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -364,7 +364,7 @@ describe('ProfileDialog', () => {
       await waitFor(() => {
         expect(global.fetch).toHaveBeenCalledWith(
           expect.stringContaining('/api/v1/users/me/photos'),
-          expect.any(Object)
+          { headers: { Authorization: 'Bearer mock-token' } }
         )
       })
     })
@@ -381,10 +381,8 @@ describe('ProfileDialog', () => {
       )
 
       await waitFor(() => {
-        expect(global.fetch).toHaveBeenCalledWith(
-          expect.stringContaining('/api/v1/users/456/photos'),
-          expect.any(Object)
-        )
+        // 誰でも見られる情報なので、通行証は付けない
+        expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/v1/users/456/photos'))
       })
     })
 
