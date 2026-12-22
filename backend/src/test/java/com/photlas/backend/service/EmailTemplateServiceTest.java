@@ -3,6 +3,8 @@ package com.photlas.backend.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.MessageSource;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
 
@@ -33,6 +35,14 @@ class EmailTemplateServiceTest {
         source.setFallbackToSystemLocale(false);
         source.setCacheSeconds(-1);
         service = new EmailTemplateService(source);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ja", "en", "ko", "zh-CN", "zh-TW"})
+    @DisplayName("Spec#163 - 初回のパスワード設定のお知らせに、宛名とログインに使うメールアドレスが入る")
+    void passwordSetBodyContainsLoginEmail(String language) {
+        assertThat(service.body("email.passwordSet", language, "taro", "taro@example.com"))
+                .contains("taro").contains("taro@example.com").contains("support@photlas.jp");
     }
 
     @Test

@@ -196,6 +196,7 @@ public class AuthController {
      * Spec#81 Phase 4h: OAuth のみユーザー向け初回パスワード設定エンドポイント。
      *
      * <p>認証済み OAuth のみユーザー (password_hash == null) が任意でパスワードを設定する。
+     * Spec#163: 本人は通行証で確かめる（SNS ログインのセッションでは通さない）。
      * 内部的には {@link PasswordService#setInitialPassword} を呼び、成功時は
      * password_recommendation_dismissed_at が NULL リセットされる。
      */

@@ -116,6 +116,8 @@ public class UserServiceTest {
         return switch (key) {
             case "email.passwordChanged" -> en
                     ? "[Photlas] Password Changed" : "【Photlas】パスワードが変更されました";
+            case "email.passwordSet" -> en
+                    ? "[Photlas] Password Set" : "【Photlas】パスワードが設定されました";
             case "email.passwordReset" -> en
                     ? "[Photlas] Password Reset" : "【Photlas】パスワードの再設定";
             case "email.verification" -> en
@@ -412,7 +414,9 @@ public class UserServiceTest {
                 "$2a$10$freshhash".equals(u.getPasswordHash())
                         && u.getPasswordRecommendationDismissedAt() == null
         ));
-        verify(emailService).send(eq(TEST_EMAIL), contains("パスワード"), anyString());
+        // Spec#163: ログインに使うメールアドレスを、専用のメールで知らせる
+        verify(emailTemplateService).body("email.passwordSet", oauthOnly, TEST_USERNAME, TEST_EMAIL);
+        verify(emailService).send(eq(TEST_EMAIL), contains("パスワードが設定されました"), anyString());
     }
 
     @Test

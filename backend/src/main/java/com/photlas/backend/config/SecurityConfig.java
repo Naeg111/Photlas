@@ -41,6 +41,7 @@ public class SecurityConfig {
 
     // エンドポイントパス定数
     private static final String AUTH_ENDPOINT_PATTERN = "/api/v1/auth/**";
+    private static final String SET_INITIAL_PASSWORD_ENDPOINT = "/api/v1/auth/oauth2/set-password";
     private static final String HEALTH_ENDPOINT = "/api/v1/health";
     private static final String ERROR_ENDPOINT = "/error";
     private static final String SPOTS_ENDPOINT = "/api/v1/spots";
@@ -127,6 +128,8 @@ public class SecurityConfig {
             )
             // 認可設定
             .authorizeHttpRequests(authz -> authz
+                // Spec#163: ログイン中の本人だけが使う。認証エンドポイントの permitAll より先にマッチさせる
+                .requestMatchers(SET_INITIAL_PASSWORD_ENDPOINT).authenticated()
                 .requestMatchers(AUTH_ENDPOINT_PATTERN).permitAll()     // 認証エンドポイント
                 .requestMatchers(HEALTH_ENDPOINT).permitAll()            // ヘルスチェック
                 .requestMatchers(ERROR_ENDPOINT).permitAll()             // エラーページ

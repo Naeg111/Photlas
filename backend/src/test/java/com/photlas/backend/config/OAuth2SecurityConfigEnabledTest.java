@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <ul>
  *   <li>Authorization endpoint base URI: {@code /api/v1/auth/oauth2/authorization}</li>
  *   <li>Redirection (callback) endpoint base URI: {@code /api/v1/auth/oauth2/callback/*}</li>
- *   <li>{@code securityMatcher("/api/v1/auth/oauth2/**")} でスコープを限定</li>
+ *   <li>{@code securityMatcher} で、認可開始とコールバックのパスだけに限定（Spec#163）</li>
  *   <li>{@code @Order(1)} で既存 SecurityConfig より先に評価</li>
  *   <li>{@code SessionCreationPolicy.IF_REQUIRED}（OAuth state 管理のため）</li>
  * </ul>
@@ -119,7 +119,7 @@ class OAuth2SecurityConfigEnabledTest extends SocialLoginTestBase {
     void springDefaultAuthorizationPath_notHandledByOAuthChain() throws Exception {
         MvcResult result = mockMvc.perform(get("/oauth2/authorization/google")).andReturn();
         String location = result.getResponse().getHeader("Location");
-        // OAuth フィルタチェインの securityMatcher は /api/v1/auth/oauth2/** のみなので、
+        // OAuth フィルタチェインの securityMatcher は /api/v1/auth/oauth2/ の下だけなので、
         // 既存 SecurityConfig の filter chain で処理される。Google へ 302 にはならない。
         if (result.getResponse().getStatus() == 302 && location != null) {
             assertThat(location).doesNotStartWith("https://accounts.google.com/");

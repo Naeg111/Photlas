@@ -139,6 +139,25 @@ class PasswordRecommendationServiceTest {
     }
 
     @Test
+    @DisplayName("Spec#163 - Apple だけとつながっている人には APPLE を返す")
+    void appleOnlyUser_returnsApple() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(newUser(USER_ID, null, false, null)));
+        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(appleConnection()));
+
+        assertThat(service.evaluate(EMAIL).provider()).isEqualTo("APPLE");
+    }
+
+    @Test
+    @DisplayName("Spec#163 - Apple とほかの SNS につながっている人には、Web や Android でも使えるほかの SNS を返す")
+    void appleAndLineUser_returnsLine() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(newUser(USER_ID, null, false, null)));
+        when(userOAuthConnectionRepository.findByUserId(USER_ID))
+                .thenReturn(List.of(appleConnection(), lineConnection()));
+
+        assertThat(service.evaluate(EMAIL).provider()).isEqualTo("LINE");
+    }
+
+    @Test
     @DisplayName("ユーザーが見つからない場合は UnauthorizedException")
     void userNotFound_throwsUnauthorized() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
@@ -194,6 +213,14 @@ class PasswordRecommendationServiceTest {
         c.setUserId(USER_ID);
         c.setProviderCode(OAuthProvider.GOOGLE.getCode());
         c.setProviderUserId("google-sub-1");
+        return c;
+    }
+
+    private static UserOAuthConnection appleConnection() {
+        UserOAuthConnection c = new UserOAuthConnection();
+        c.setUserId(USER_ID);
+        c.setProviderCode(OAuthProvider.APPLE.getCode());
+        c.setProviderUserId("apple-sub-1");
         return c;
     }
 

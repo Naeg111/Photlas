@@ -155,7 +155,7 @@ public class PasswordService {
         userRepository.save(user);
         appSessionService.revokeAll(user.getId());
 
-        sendPasswordChangedNotification(email, user);
+        sendPasswordSetNotification(user);
     }
 
     /**
@@ -190,18 +190,36 @@ public class PasswordService {
 
     /**
      * Spec#113 グループ C: パスワード変更完了の通知メールを送信。
-     * 失敗時は WARN ログのみで業務操作は成功扱い（ユーザーは新パスワードでログインできる状態）。
      */
     private void sendPasswordChangedNotification(String email, User user) {
+        sendNotification(email, user, "email.passwordChanged", displayNameOf(user));
+    }
+
+    /**
+     * Spec#163: 初回のパスワード設定の通知メールを送信。
+     * Apple でメールを非公開にした人は転送用アドレスを覚えていないので、ログインに使うメールアドレスも書く。
+     */
+    private void sendPasswordSetNotification(User user) {
+        sendNotification(user.getEmail(), user, "email.passwordSet", displayNameOf(user), user.getEmail());
+    }
+
+    /**
+     * 通知メールを送信する。
+     * 失敗時は WARN ログのみで業務操作は成功扱い（ユーザーは新パスワードでログインできる状態）。
+     */
+    private void sendNotification(String email, User user, String templateKey, Object... bodyArgs) {
         try {
-            String subject = emailTemplateService.subject("email.passwordChanged", user);
-            String body = emailTemplateService.body("email.passwordChanged", user,
-                    user.getUsername() != null ? user.getUsername() : "");
+            String subject = emailTemplateService.subject(templateKey, user);
+            String body = emailTemplateService.body(templateKey, user, bodyArgs);
             emailService.send(email, subject, body);
         } catch (Exception e) {
-            logger.warn("パスワード変更通知メールの送信に失敗しました: userId={} error={}",
-                    user.getId(), e.getMessage());
+            logger.warn("パスワードの通知メールの送信に失敗しました: template={} userId={} error={}",
+                    templateKey, user.getId(), e.getMessage());
         }
+    }
+
+    private static String displayNameOf(User user) {
+        return user.getUsername() != null ? user.getUsername() : "";
     }
 
     /**

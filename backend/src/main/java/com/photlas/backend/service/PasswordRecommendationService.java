@@ -13,7 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Spec#81 Phase 4f - パスワード推奨バナー制御サービス（Round 12 / Q8 / [2-G]）。
@@ -91,15 +93,17 @@ public class PasswordRecommendationService {
     }
 
     /**
-     * 単一連携ならそのプロバイダ名、複数連携なら最初に見つかったプロバイダ名を返す。
-     * バナー文言の {{provider}} 置換用途（"GOOGLE" / "LINE"）。
+     * バナーの文言を決めるプロバイダ名を返す。複数とつながっていれば最初に見つかったもの。
+     * Spec#163: Apple は iOS アプリでしか使えず、文言も変わるので、ほかの SNS があればそちらを優先する。
      */
     private static String resolveProviderName(List<UserOAuthConnection> connections) {
-        UserOAuthConnection first = connections.get(0);
-        if (first.getProviderCode() == null) {
-            return null;
-        }
-        return OAuthProvider.fromCode(first.getProviderCode()).name();
+        return connections.stream()
+                .map(UserOAuthConnection::getProviderCode)
+                .filter(Objects::nonNull)
+                .map(OAuthProvider::fromCode)
+                .min(Comparator.comparing(provider -> provider == OAuthProvider.APPLE))
+                .map(OAuthProvider::name)
+                .orElse(null);
     }
 
     private User findUserOrThrow(String email) {
