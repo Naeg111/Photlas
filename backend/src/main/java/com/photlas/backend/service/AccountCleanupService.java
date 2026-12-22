@@ -29,15 +29,17 @@ public class AccountCleanupService {
     private final SpotRepository spotRepository;
     private final S3Service s3Service;
     private final UploadResultService uploadResultService;
+    private final RowLockService rowLockService;
 
     public AccountCleanupService(UserRepository userRepository, PhotoRepository photoRepository,
                                   SpotRepository spotRepository, S3Service s3Service,
-                                  UploadResultService uploadResultService) {
+                                  UploadResultService uploadResultService, RowLockService rowLockService) {
         this.userRepository = userRepository;
         this.photoRepository = photoRepository;
         this.spotRepository = spotRepository;
         this.s3Service = s3Service;
         this.uploadResultService = uploadResultService;
+        this.rowLockService = rowLockService;
     }
 
     /**
@@ -100,6 +102,10 @@ public class AccountCleanupService {
 
         // Spec#162: 取っておいた審査の結果（隔離の記録も含む）と、そのファイルを削除
         uploadResultService.deleteAllForUser(user.getId());
+
+        // Spec#163: 写真の拒否などと待ち合わないよう、写真より先にユーザーをロックする。
+        // ロックを持ったまま写真のファイルを消さないよう、S3 の削除が済んでから取る
+        rowLockService.findAndLockUser(user.getId());
 
         // 写真をDB上から削除
         if (!photos.isEmpty()) {

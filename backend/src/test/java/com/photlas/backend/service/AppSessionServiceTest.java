@@ -6,6 +6,7 @@ import com.photlas.backend.entity.User;
 import com.photlas.backend.exception.AccountSuspendedException;
 import com.photlas.backend.exception.AdminAppLoginNotAllowedException;
 import com.photlas.backend.exception.InvalidRefreshTokenException;
+import com.photlas.backend.exception.UnauthorizedException;
 import com.photlas.backend.repository.RefreshTokenRepository;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.util.SecurityAuditLogger;
@@ -99,6 +100,24 @@ class AppSessionServiceTest {
                 .isInstanceOf(AccountSuspendedException.class);
         assertThatThrownBy(() -> appSessionService.start(admin))
                 .isInstanceOf(AdminAppLoginNotAllowedException.class);
+    }
+
+    @Test
+    @DisplayName("Spec#163 - SNS だけで登録した、パスワードのない人にも発行する")
+    void testStart_UserWithoutPassword() {
+        user.setPasswordHash(null);
+        userRepository.saveAndFlush(user);
+
+        assertThat(appSessionService.start(user).refreshToken()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 本人確認のあとでパスワードが変わっていたら、発行しない")
+    void testStart_PasswordChangedAfterVerification_Rejected() {
+        jdbcTemplate.update("UPDATE users SET password_hash = 'changed' WHERE id = ?", user.getId());
+
+        assertThatThrownBy(() -> appSessionService.start(user)).isInstanceOf(UnauthorizedException.class);
+        assertThat(countRows("TRUE")).isZero();
     }
 
     @Test

@@ -95,6 +95,7 @@ public class AppSessionService {
 
     /**
      * 管理者なら断る。90日使える管理者のトークンをスマホに残さないため、管理者は Web だけで使う。
+     * {@link #start} でも確かめるが、メールでのログインは、断る前に退会済みのアカウントを復旧させないよう、先にこれを呼ぶ。
      *
      * @param user ログインしようとしているユーザー
      * @throws AdminAppLoginNotAllowedException 管理者の場合
@@ -123,6 +124,8 @@ public class AppSessionService {
     public AppSessionTokens refresh(String rawToken) {
         RefreshToken token = refreshTokenRepository.findByTokenHash(TokenHasher.sha256Hex(rawToken))
                 .orElseThrow(AppSessionService::invalidToken);
+        // 大量の要求でロックを取り合わないよう、ロックの前に数える。無効なトークンも数えるため、トークンを盗んだ人は
+        // 本物の端末の回数を使い切れるが、その人はトークンを使ってログアウトもさせられるので、新しい危険にはならない
         refreshRateLimiter.consume(token.getFamilyId());
 
         User user = rowLockService.findAndLockUser(token.getUserId()).orElseThrow(AppSessionService::invalidToken);
