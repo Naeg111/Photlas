@@ -16,19 +16,27 @@ const OUTPUT_QUALITY = 0.8
  *         送る前の描き直し（stripExif）も同じ createImageBitmap を使うので、投稿もできない
  */
 export async function createPhotoThumbnail(file: File): Promise<PhotoThumbnail> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, PHOTO_BATCH.THUMBNAIL_MAX_DIMENSION / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('Canvas 2D context の取得に失敗しました')
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
-
+  const canvas = await drawThumbnail(file)
   const blob = await toBlob(canvas)
   return { url: URL.createObjectURL(blob), width: canvas.width, height: canvas.height }
+}
+
+async function drawThumbnail(file: File): Promise<HTMLCanvasElement> {
+  const bitmap = await createImageBitmap(file)
+  try {
+    const scale = Math.min(1, PHOTO_BATCH.THUMBNAIL_MAX_DIMENSION / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Canvas 2D context の取得に失敗しました')
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    return canvas
+  } finally {
+    // 元の大きさの画像はメモリを多く使うので、失敗したときも必ず解放する
+    bitmap.close()
+  }
 }
 
 function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {

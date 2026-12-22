@@ -123,6 +123,18 @@ describe('stripExif', () => {
     await expect(stripExif(file)).rejects.toThrow(
       'Canvas 2D context の取得に失敗しました'
     )
+    // Spec#162: 失敗したときも、開いた画像のメモリを解放する
+    expect(mockClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('Spec#162 - 描いている途中で失敗したときも、開いた画像のメモリを解放する', async () => {
+    const file = new File(['test'], 'photo.jpg', { type: 'image/jpeg' })
+    mockDrawImage.mockImplementationOnce(() => {
+      throw new Error('draw')
+    })
+
+    await expect(stripExif(file)).rejects.toThrow('draw')
+    expect(mockClose).toHaveBeenCalledTimes(1)
   })
 
   it('toBlobがnullを返した場合にエラーをスローする', async () => {

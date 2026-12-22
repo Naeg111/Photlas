@@ -56,4 +56,14 @@ describe('createPhotoThumbnail', () => {
     stubCanvas(null)
     await expect(createPhotoThumbnail(file)).rejects.toThrow()
   })
+
+  it.each([
+    ['描く準備ができない', () => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)],
+    ['描いている途中で失敗した', () => drawImage.mockImplementationOnce(() => { throw new Error('draw') })],
+  ])('%sときも、開いた画像のメモリを解放する', async (_label, breakCanvas) => {
+    stubBitmap(300, 200)
+    breakCanvas()
+    await expect(createPhotoThumbnail(file)).rejects.toThrow()
+    expect(close).toHaveBeenCalledTimes(1)
+  })
 })
