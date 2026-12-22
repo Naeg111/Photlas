@@ -11,7 +11,9 @@ public enum DailyQuotaType {
     /** プロフィール画像の変更（保存） */
     PROFILE_IMAGE_CHANGE(ErrorCodes.PROFILE_IMAGE_CHANGE_LIMITED),
     /** プロフィール画像のアップロード URL の発行（アップロードのたびに、審査の Lambda の料金がかかる） */
-    PROFILE_IMAGE_UPLOAD_URL(ErrorCodes.PROFILE_IMAGE_CHANGE_LIMITED);
+    PROFILE_IMAGE_UPLOAD_URL(ErrorCodes.PROFILE_IMAGE_CHANGE_LIMITED),
+    /** Spec#163: 初回パスワード設定の確認コードのメール */
+    PASSWORD_SETUP_CODE(ErrorCodes.PASSWORD_CODE_QUOTA_EXCEEDED);
 
     private final String exceededErrorCode;
 

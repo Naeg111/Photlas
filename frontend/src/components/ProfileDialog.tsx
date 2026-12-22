@@ -26,7 +26,8 @@ import xLogo from '../assets/x-logo.svg'
 import { toast } from 'sonner'
 import { useProfileEdit } from '../hooks/useProfileEdit'
 import { useAuth } from '../contexts/AuthContext'
-import { ApiError, getAuthHeaders } from '../utils/apiClient'
+import { ApiError } from '../utils/apiClient'
+import { authFetch } from '../utils/authFetch'
 import { fetchJson } from '../utils/fetchJson'
 import { notifyIfRateLimited } from '../utils/notifyIfRateLimited'
 import { notifyReportFailure } from '../utils/notifyReportFailure'
@@ -206,8 +207,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
         const url = isOwnProfile
           ? API_MY_PROFILE
           : `${API_USER_PROFILE_PREFIX}${userProfile.userId}`
-        const headers: HeadersInit = isOwnProfile ? getAuthHeaders() : {}
-        const response = await fetch(url, { headers })
+        const response = await (isOwnProfile ? authFetch(url) : fetch(url))
         if (response.ok) {
           const data = await response.json()
           if (data.profileImageUrl) {
@@ -239,8 +239,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
       const url = isOwnProfile
         ? `${API_MY_PHOTOS}?page=${page}&size=${PHOTOS_PER_PAGE}`
         : `${API_USER_PHOTOS_PREFIX}${userProfile.userId}/photos?page=${page}&size=${PHOTOS_PER_PAGE}`
-      const headers: HeadersInit = isOwnProfile ? getAuthHeaders() : {}
-      const response = await fetch(url, { headers })
+      const response = await (isOwnProfile ? authFetch(url) : fetch(url))
       if (response.ok) {
         const data: UserPhotosResponse = await response.json()
         setUserPhotos(data.content)
@@ -292,9 +291,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
   const fetchFavorites = useCallback(async (page = 0) => {
     setFavoritesLoading(true)
     try {
-      const response = await fetch(`${API_FAVORITES}?page=${page}&size=20`, {
-        headers: getAuthHeaders(),
-      })
+      const response = await authFetch(`${API_FAVORITES}?page=${page}&size=20`)
       if (response.ok) {
         const data: FavoritesResponse = await response.json()
         setFavorites(data.content)
@@ -339,7 +336,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
     try {
       await fetchJson(`/api/v1/users/${userProfile.userId}/report`, {
         method: 'POST',
-        headers: getAuthHeaders() as Record<string, string>,
+        requireAuth: true,
         body: { reason: data.reason, details: data.details },
       })
       toast.success(t('report.success'))
@@ -366,7 +363,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
     try {
       await fetchJson('/api/v1/users/me/sns-links', {
         method: 'PUT',
-        headers: getAuthHeaders() as Record<string, string>,
+        requireAuth: true,
         body: { snsLinks: newLinks },
       })
       setLocalSnsLinks(newLinks.map(l => ({ url: l.url, platform: l.platform })))

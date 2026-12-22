@@ -81,6 +81,14 @@ class OAuthProviderTest {
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("9999");
         }
+
+        @Test
+        @DisplayName("Spec#163 - findByCode は、知らないコードや null なら空を返す")
+        void findByUnknownCodeReturnsEmpty() {
+            assertThat(OAuthProvider.findByCode(1403)).contains(OAuthProvider.APPLE);
+            assertThat(OAuthProvider.findByCode(9999)).isEmpty();
+            assertThat(OAuthProvider.findByCode(null)).isEmpty();
+        }
     }
 
     @Nested

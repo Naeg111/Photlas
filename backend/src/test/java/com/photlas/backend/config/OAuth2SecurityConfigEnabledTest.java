@@ -8,8 +8,11 @@ import com.photlas.backend.support.SocialLoginTestBase;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
@@ -20,6 +23,8 @@ import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -29,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <ul>
  *   <li>Authorization endpoint base URI: {@code /api/v1/auth/oauth2/authorization}</li>
  *   <li>Redirection (callback) endpoint base URI: {@code /api/v1/auth/oauth2/callback/*}</li>
- *   <li>{@code securityMatcher("/api/v1/auth/oauth2/**")} でスコープを限定</li>
+ *   <li>{@code securityMatcher} で、認可開始とコールバックのパスだけに限定（Spec#163）</li>
  *   <li>{@code @Order(1)} で既存 SecurityConfig より先に評価</li>
  *   <li>{@code SessionCreationPolicy.IF_REQUIRED}（OAuth state 管理のため）</li>
  * </ul>
@@ -114,12 +119,36 @@ class OAuth2SecurityConfigEnabledTest extends SocialLoginTestBase {
         assertThat(decoded).contains("/api/v1/auth/oauth2/callback/line");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"google", "line"})
+    @DisplayName("Spec#163 - 戻り先も SNS ログインの処理が受け取る（始めていないログインは、失敗として画面に戻す）")
+    void callbackEndpoint_handledByOAuthChain(String provider) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/auth/oauth2/callback/" + provider)
+                        .param("code", "unknown").param("state", "unknown"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        assertThat(result.getResponse().getHeader("Location")).contains("error=");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"confirm-link", "set-password", "password-code"})
+    @DisplayName("Spec#163 - SNS ログインの範囲から外した API も、別オリジンの画面からの事前確認（preflight）が通る")
+    void apiOutsideOAuthChain_allowsPreflight(String api) throws Exception {
+        String origin = "http://localhost:5173";
+        mockMvc.perform(options("/api/v1/auth/oauth2/" + api)
+                        .header(HttpHeaders.ORIGIN, origin)
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization, content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin));
+    }
+
     @Test
     @DisplayName("Spring デフォルトパス /oauth2/authorization/google は OAuth フィルタに吸い込まれない")
     void springDefaultAuthorizationPath_notHandledByOAuthChain() throws Exception {
         MvcResult result = mockMvc.perform(get("/oauth2/authorization/google")).andReturn();
         String location = result.getResponse().getHeader("Location");
-        // OAuth フィルタチェインの securityMatcher は /api/v1/auth/oauth2/** のみなので、
+        // OAuth フィルタチェインの securityMatcher は /api/v1/auth/oauth2/ の下だけなので、
         // 既存 SecurityConfig の filter chain で処理される。Google へ 302 にはならない。
         if (result.getResponse().getStatus() == 302 && location != null) {
             assertThat(location).doesNotStartWith("https://accounts.google.com/");

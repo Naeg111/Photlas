@@ -16,12 +16,10 @@ import TermsAgreementDialog from './TermsAgreementDialog'
 // AuthContext のモック
 const mockLogin = vi.fn()
 const mockLogout = vi.fn()
-const mockGetAuthToken = vi.fn(() => 'mock-token')
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({
     login: mockLogin,
     logout: mockLogout,
-    getAuthToken: mockGetAuthToken,
     isAuthenticated: false,
   }),
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,

@@ -6,6 +6,7 @@ import { Checkbox } from './ui/checkbox'
 import { toast } from 'sonner'
 import { API_V1_URL } from '../config/api'
 import { useAuth } from '../contexts/AuthContext'
+import { authFetch } from '../utils/authFetch'
 
 /**
  * Spec#104: 利用規約・プライバシーポリシー同意ダイアログ
@@ -39,7 +40,7 @@ export default function TermsAgreementDialog({
   onShowPrivacyPolicy,
 }: TermsAgreementDialogProps) {
   const { t } = useTranslation()
-  const { logout, getAuthToken } = useAuth()
+  const { logout } = useAuth()
   const [agreedTerms, setAgreedTerms] = useState(false)
   const [agreedPrivacy, setAgreedPrivacy] = useState(false)
   // Spec#109: 13 歳以上であることの自己申告
@@ -53,11 +54,7 @@ export default function TermsAgreementDialog({
     if (!canStart) return
     setIsSubmitting(true)
     try {
-      const token = getAuthToken()
-      await fetch(`${API_V1_URL}/users/me/agree-terms`, {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
+      await authFetch(`${API_V1_URL}/users/me/agree-terms`, { method: 'POST' })
       // Spec#144: 「ログインしました」トーストはここでは出さない。
       // OAuth 新規フローでは規約同意の後にユーザー名登録ダイアログが続くため、
       // オンボーディング最後のダイアログ閉鎖時に App.tsx 側でまとめて発火させる。
@@ -72,13 +69,9 @@ export default function TermsAgreementDialog({
   const handleCancel = async () => {
     if (isSubmitting) return
     setIsSubmitting(true)
-    const token = getAuthToken()
     // API 失敗時もログアウト処理は実行する（最低限ログアウト状態を保証）
     try {
-      await fetch(`${API_V1_URL}/users/me/cancel-registration`, {
-        method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
+      await authFetch(`${API_V1_URL}/users/me/cancel-registration`, { method: 'DELETE' })
     } catch {
       // ネットワークエラー等は無視（後段の logout + リダイレクトを実行）
     }

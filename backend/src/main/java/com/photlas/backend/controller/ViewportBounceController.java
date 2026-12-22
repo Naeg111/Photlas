@@ -31,7 +31,7 @@ import java.util.Optional;
  * iOS が viewport を再計算する、という流れを期待する。
  *
  * <p>SecurityConfig の {@code AUTH_ENDPOINT_PATTERN = "/api/v1/auth/**"} に含まれるため
- * 認証なしでアクセス可能。OAuth2SecurityConfig は {@code /api/v1/auth/oauth2/**} のみ
+ * 認証なしでアクセス可能。OAuth2SecurityConfig は SNS ログインの入口と戻り先のパスのみ
  * 対象なので、本エンドポイントは通常の SecurityConfig のフィルタチェインで処理される。
  */
 @RestController

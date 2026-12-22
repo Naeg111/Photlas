@@ -33,7 +33,8 @@ import org.springframework.security.web.SecurityFilterChain;
  * <p>{@code photlas.oauth.enabled=true} のときだけ有効化される。デフォルトは無効で、
  * 既存の {@link SecurityConfig} のフィルタチェインがそのまま全パスを処理する。
  * 有効化時は {@link Order @Order(1)} で優先されるため、
- * {@code /api/v1/auth/oauth2/**} のパスをこちらのフィルタチェインで捌く。
+ * 認可開始とコールバックのパスだけをこちらのフィルタチェインで捌く。
+ * {@code /api/v1/auth/oauth2/} の下のほかの API（confirm-link・set-password）は {@link SecurityConfig} で扱う。
  *
  * <p>パス設計（技術設計書 §3.13）:
  * <ul>
@@ -81,8 +82,12 @@ public class OAuth2SecurityConfig {
     /** コールバック（リダイレクション）エンドポイントのカスタム base URI。 */
     static final String CALLBACK_BASE_URI = "/api/v1/auth/oauth2/callback/*";
 
-    /** OAuth フィルタチェインがマッチするパス範囲。 */
-    private static final String SECURITY_MATCHER = "/api/v1/auth/oauth2/**";
+    /**
+     * OAuth フィルタチェインがマッチするパス範囲。
+     * セッションを使うのでログインの入口と戻り先だけに絞り、
+     * ほかの API がセッション Cookie だけで通らないようにする（Spec#163）。
+     */
+    private static final String[] SECURITY_MATCHERS = {AUTHORIZATION_BASE_URI + "/*", CALLBACK_BASE_URI};
 
     private final OAuth2UserServiceHelper oAuth2UserServiceHelper;
     private final JwtService jwtService;
@@ -177,10 +182,8 @@ public class OAuth2SecurityConfig {
             OAuth2LoginFailureHandler failureHandler
     ) throws Exception {
         http
-                .securityMatcher(SECURITY_MATCHER)
+                .securityMatcher(SECURITY_MATCHERS)
                 // Spec#99: CORS 設定（既存 SecurityConfig で定義された corsConfigurationSource Bean を使う）。
-                // これがないと /api/v1/auth/oauth2/confirm-link への POST がブラウザの CORS preflight 段階で
-                // 失敗して送信されない。
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

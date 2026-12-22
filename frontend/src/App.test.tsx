@@ -5,6 +5,9 @@ import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { toast } from 'sonner'
 import i18n from './i18n'
+import { sentAuthorizations } from './test/authToken'
+import { createAppAuthStorage } from './utils/appAuthStorage'
+import { setAuthStorage, webAuthStorage } from './utils/authStorage'
 import App from './App'
 import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './config/app'
 
@@ -632,6 +635,75 @@ describe('App - Spec#28: App.tsx再構築', () => {
       // 未認証メニュー項目は表示されない
       expect(screen.queryByRole('button', { name: /^ログイン$/i })).not.toBeInTheDocument()
       expect(screen.queryByText(/新規アカウント作成/)).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - アプリで通行証が切れていて今は取り直せないときは、ログアウトせず再試行できるようにする', async () => {
+      const expiredToken = `header.${btoa(JSON.stringify({ iat: 1000, exp: 4600 }))}.signature`
+      const storage = createAppAuthStorage(async () => ({ status: 'unavailable' }))
+      storage.save(expiredToken, JSON.stringify({ userId: 1, username: 'testuser', email: 'a@b.com' }), true)
+      setAuthStorage(storage)
+      vi.stubGlobal('fetch', vi.fn(async () =>
+        new Response(JSON.stringify({ code: 'ACCESS_TOKEN_INVALID' }), { status: 401 })
+      ))
+      const toastErrorSpy = vi.spyOn(toast, 'error')
+
+      try {
+        renderApp()
+        skipSplashScreen()
+        switchToRealTimers()
+
+        await waitFor(() => {
+          expect(toastErrorSpy).toHaveBeenCalledWith(
+            'ユーザー情報の取得に失敗しました',
+            expect.objectContaining({ action: expect.objectContaining({ label: '再試行' }) })
+          )
+        })
+        expect(storage.getToken()).toBe(expiredToken)
+      } finally {
+        setAuthStorage(webAuthStorage)
+        toastErrorSpy.mockRestore()
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('Spec#163 - 「パスワード設定のすすめ」から設定でき、終わったらログアウトしてログイン画面を出す', async () => {
+      const respondJson = (body: unknown) =>
+        new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/password-recommendation')) {
+          return respondJson({ shouldRecommend: true, provider: 'GOOGLE' })
+        }
+        if (url.endsWith('/users/me')) {
+          return respondJson({ userId: 1, hasPassword: false, oauthProviders: ['GOOGLE'] })
+        }
+        return respondJson([])
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      try {
+        renderApp()
+        skipSplashScreen()
+        const user = switchToRealTimers()
+
+        await user.click(await screen.findByRole('button', { name: 'パスワードを設定する' }))
+
+        const sendCodeButton = await screen.findByRole('button', { name: '確認コードを送る' })
+        await waitFor(() => expect(sendCodeButton).toHaveFocus())
+        await user.click(sendCodeButton)
+        await user.type(await screen.findByLabelText('確認コード'), '123456')
+        await user.type(screen.getByLabelText('新しいパスワード'), 'NewPass123')
+        await user.type(screen.getByLabelText('新しいパスワード（確認）'), 'NewPass123')
+        await user.click(screen.getByRole('button', { name: 'パスワードを設定する' }))
+
+        expect(await screen.findByRole('heading', { name: 'ログイン' })).toBeInTheDocument()
+        expect(screen.queryByText('アカウント設定')).not.toBeInTheDocument()
+        expect(localStorageMock.removeItem).toHaveBeenCalledWith('auth_token')
+        const setPasswordCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/set-password'))
+        expect(sentAuthorizations([setPasswordCall!])).toEqual(['Bearer fake-token'])
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it('opens AccountSettingsDialog from TopMenuPanel', async () => {

@@ -1,5 +1,6 @@
 package com.photlas.backend.service;
 
+import com.photlas.backend.dto.SetInitialPasswordRequest;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.PasswordResetToken;
 import com.photlas.backend.entity.User;
@@ -37,6 +38,8 @@ public class PasswordService {
     private final EmailService emailService;
     private final EmailTemplateService emailTemplateService;
     private final AppSessionService appSessionService;
+    private final RowLockService rowLockService;
+    private final PasswordSetupCodeService passwordSetupCodeService;
 
     @Value("${app.frontend-url:https://photlas.jp}")
     private String frontendUrl;
@@ -47,13 +50,17 @@ public class PasswordService {
             PasswordResetTokenRepository passwordResetTokenRepository,
             EmailService emailService,
             EmailTemplateService emailTemplateService,
-            AppSessionService appSessionService) {
+            AppSessionService appSessionService,
+            RowLockService rowLockService,
+            PasswordSetupCodeService passwordSetupCodeService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.emailService = emailService;
         this.emailTemplateService = emailTemplateService;
         this.appSessionService = appSessionService;
+        this.rowLockService = rowLockService;
+        this.passwordSetupCodeService = passwordSetupCodeService;
     }
 
     /**
@@ -134,28 +141,38 @@ public class PasswordService {
      * 成功時は {@code password_recommendation_dismissed_at} を NULL に明示リセット
      * （Round 12 / Q8、将来の条件変更に備えて明示クリア）。
      *
-     * @param email       対象ユーザーのメールアドレス
-     * @param newPassword 新しく設定するパスワード
-     * @throws UnauthorizedException ユーザーが存在しない場合
-     * @throws ConflictException     既に password_hash が設定されている場合
+     * <p>Spec#163: 確認コードを間違えた回数は、例外を投げても取り消さない（{@code noRollbackFor}）。
+     *
+     * @param email   対象ユーザーのメールアドレス
+     * @param request 新しく設定するパスワードと、メールに届いた確認コード
+     * @throws UnauthorizedException   ユーザーが存在しない場合
+     * @throws ConflictException       既に password_hash が設定されている場合
+     * @throws InvalidRequestException 確認コードが無効な場合
      */
-    @Transactional
-    public void setInitialPassword(String email, String newPassword) {
-        User user = userRepository.findByEmail(email)
+    @Transactional(noRollbackFor = InvalidRequestException.class)
+    public void setInitialPassword(String email, SetInitialPasswordRequest request) {
+        Long userId = userRepository.findByEmail(email)
+                .map(User::getId)
                 .orElseThrow(() -> new UnauthorizedException(ERROR_USER_NOT_FOUND));
+        // Spec#163: 同時に2回送られても先に設定したパスワードを上書きしないよう、行をロックしてから有無を確かめる
+        User user = rowLockService.lockUser(userId);
 
         if (user.getPasswordHash() != null) {
             throw new ConflictException(ErrorCodes.PASSWORD_ALREADY_SET, "パスワードは既に設定されています。変更するには updatePassword を使用してください。");
         }
 
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        if (!passwordSetupCodeService.consume(userId, request.getCode())) {
+            throw new InvalidRequestException(ErrorCodes.PASSWORD_CODE_INVALID, "確認コードが無効または期限切れです");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         // Round 12 / Q8: password_hash != null となりバナー表示条件を満たさなくなるが、
         // 将来の条件変更に備えて dismissed_at を明示クリア
         user.setPasswordRecommendationDismissedAt(null);
         userRepository.save(user);
         appSessionService.revokeAll(user.getId());
 
-        sendPasswordChangedNotification(email, user);
+        sendPasswordSetNotification(user);
     }
 
     /**
@@ -190,18 +207,36 @@ public class PasswordService {
 
     /**
      * Spec#113 グループ C: パスワード変更完了の通知メールを送信。
-     * 失敗時は WARN ログのみで業務操作は成功扱い（ユーザーは新パスワードでログインできる状態）。
      */
     private void sendPasswordChangedNotification(String email, User user) {
+        sendNotification(email, user, "email.passwordChanged", displayNameOf(user));
+    }
+
+    /**
+     * Spec#163: 初回のパスワード設定の通知メールを送信。
+     * Apple でメールを非公開にした人は転送用アドレスを覚えていないので、ログインに使うメールアドレスも書く。
+     */
+    private void sendPasswordSetNotification(User user) {
+        sendNotification(user.getEmail(), user, "email.passwordSet", displayNameOf(user), user.getEmail());
+    }
+
+    /**
+     * 通知メールを送信する。
+     * 失敗時は WARN ログのみで業務操作は成功扱い（ユーザーは新パスワードでログインできる状態）。
+     */
+    private void sendNotification(String email, User user, String templateKey, Object... bodyArgs) {
         try {
-            String subject = emailTemplateService.subject("email.passwordChanged", user);
-            String body = emailTemplateService.body("email.passwordChanged", user,
-                    user.getUsername() != null ? user.getUsername() : "");
+            String subject = emailTemplateService.subject(templateKey, user);
+            String body = emailTemplateService.body(templateKey, user, bodyArgs);
             emailService.send(email, subject, body);
         } catch (Exception e) {
-            logger.warn("パスワード変更通知メールの送信に失敗しました: userId={} error={}",
-                    user.getId(), e.getMessage());
+            logger.warn("パスワードの通知メールの送信に失敗しました: template={} userId={} error={}",
+                    templateKey, user.getId(), e.getMessage());
         }
+    }
+
+    private static String displayNameOf(User user) {
+        return user.getUsername() != null ? user.getUsername() : "";
     }
 
     /**

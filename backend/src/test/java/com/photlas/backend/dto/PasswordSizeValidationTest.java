@@ -75,7 +75,7 @@ class PasswordSizeValidationTest {
     @Test
     @DisplayName("SetInitialPasswordRequest.password は 21 文字以上で違反となる")
     void setInitialPasswordRequestRejects21CharPassword() {
-        SetInitialPasswordRequest req = new SetInitialPasswordRequest(PASSWORD_21_CHARS);
+        SetInitialPasswordRequest req = new SetInitialPasswordRequest(PASSWORD_21_CHARS, "123456");
         Set<ConstraintViolation<SetInitialPasswordRequest>> violations = validator.validate(req);
         assertViolatesField(violations, "password");
     }
@@ -99,7 +99,7 @@ class PasswordSizeValidationTest {
                 .doesNotContain("password");
         assertThat(violationFieldsOf(validator.validate(new DeleteAccountRequest(pw20))))
                 .doesNotContain("password");
-        assertThat(violationFieldsOf(validator.validate(new SetInitialPasswordRequest(pw20))))
+        assertThat(violationFieldsOf(validator.validate(new SetInitialPasswordRequest(pw20, "123456"))))
                 .doesNotContain("password");
         assertThat(violationFieldsOf(validator.validate(new DataExportRequest(pw20))))
                 .doesNotContain("password");

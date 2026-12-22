@@ -3,7 +3,6 @@ package com.photlas.backend.service;
 import com.photlas.backend.dto.PasswordRecommendationResponse;
 import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
-import com.photlas.backend.entity.UserOAuthConnection;
 import com.photlas.backend.exception.UnauthorizedException;
 import com.photlas.backend.repository.UserOAuthConnectionRepository;
 import com.photlas.backend.repository.UserRepository;
@@ -13,7 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.Comparator;
+import java.util.Optional;
 
 /**
  * Spec#81 Phase 4f - パスワード推奨バナー制御サービス（Round 12 / Q8 / [2-G]）。
@@ -69,15 +69,13 @@ public class PasswordRecommendationService {
         }
 
         // OAuth 連携が無ければデータ不整合（§3.28 で保証されているはず）、フェイルセーフ
-        List<UserOAuthConnection> connections = userOAuthConnectionRepository.findByUserId(user.getId());
-        if (connections.isEmpty()) {
-            logger.warn("OAuth のみユーザー (id={}) に user_oauth_connections レコードが存在しません。データ不整合の可能性。",
-                    user.getId());
+        Optional<OAuthProvider> provider = findProviderToShow(user.getId());
+        if (provider.isEmpty()) {
+            logger.warn("OAuth のみユーザー (id={}) に、有効な user_oauth_connections レコードが存在しません。"
+                    + "データ不整合の可能性。", user.getId());
             return new PasswordRecommendationResponse(false, null);
         }
-
-        String providerName = resolveProviderName(connections);
-        return new PasswordRecommendationResponse(true, providerName);
+        return new PasswordRecommendationResponse(true, provider.get().name());
     }
 
     /**
@@ -91,15 +89,14 @@ public class PasswordRecommendationService {
     }
 
     /**
-     * 単一連携ならそのプロバイダ名、複数連携なら最初に見つかったプロバイダ名を返す。
-     * バナー文言の {{provider}} 置換用途（"GOOGLE" / "LINE"）。
+     * バナーの文言を決めるプロバイダを返す。複数とつながっていれば最初に見つかったもの。知らないコードは読み飛ばす。
+     * Spec#163: Apple は iOS アプリでしか使えず、文言も変わるので、ほかの SNS があればそちらを優先する。
      */
-    private static String resolveProviderName(List<UserOAuthConnection> connections) {
-        UserOAuthConnection first = connections.get(0);
-        if (first.getProviderCode() == null) {
-            return null;
-        }
-        return OAuthProvider.fromCode(first.getProviderCode()).name();
+    private Optional<OAuthProvider> findProviderToShow(Long userId) {
+        // false が先に並ぶので、Apple 以外が選ばれる
+        return userOAuthConnectionRepository.findByUserId(userId).stream()
+                .flatMap(connection -> OAuthProvider.findByCode(connection.getProviderCode()).stream())
+                .min(Comparator.comparing(provider -> provider == OAuthProvider.APPLE));
     }
 
     private User findUserOrThrow(String email) {

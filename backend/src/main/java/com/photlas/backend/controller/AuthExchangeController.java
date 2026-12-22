@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Spec#163: SNS ログインの使い捨てコードを通行証に取り替えるコントローラー。
- * セッションを使う {@code /api/v1/auth/oauth2/**} の外に置き、Web でも使えるようにしている。
+ * セッションを使う SNS ログインの入口と戻り先とは別のパスに置き、Web でも使えるようにしている。
  */
 @RestController
 @RequestMapping("/api/v1/auth/exchange")

@@ -1,7 +1,6 @@
 /**
  * API Client ユーティリティ
  * Spec#16: フィルター機能 - APIクライアント
- * Spec#30: 認証ヘッダー取得関数を追加
  */
 
 import { API_V1_URL } from '../config/api';
@@ -71,19 +70,6 @@ export class ApiError extends Error {
       | undefined)?.errors
     return errors?.find(e => e.field === fieldName)?.message
   }
-}
-
-/**
- * 認証ヘッダーを取得する
- * Spec#9: AuthContextと同じトークンキー(auth_token)を使用
- * @returns 認証ヘッダー（トークンがない場合は空オブジェクト）
- */
-export function getAuthHeaders(): HeadersInit {
-  const token = localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token')
-  if (token) {
-    return { Authorization: `Bearer ${token}` }
-  }
-  return {}
 }
 
 /**

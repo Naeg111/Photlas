@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
+import { setTestAuthToken } from '../test/authToken'
 import { AccountSettingsDialog } from './AccountSettingsDialog'
 
 /**
@@ -44,6 +45,11 @@ vi.mock('react-router-dom', async () => {
     useNavigate: () => mockNavigate,
   }
 })
+
+// Spec#163: パスワードのある人として描く（ない人の表示は initialPassword のテストで確かめる）
+vi.mock('../hooks/useLoginMethods', () => ({
+  useLoginMethods: () => ({ hasPassword: true, oauthProviders: [] }),
+}))
 
 // AuthContext のモック
 const mockGetAuthToken = vi.fn()
@@ -103,6 +109,7 @@ describe('AccountSettingsDialog - データエクスポート (Spec#108)', () =>
   beforeEach(() => {
     vi.clearAllMocks()
     mockGetAuthToken.mockReturnValue(MOCK_TOKEN)
+    setTestAuthToken(MOCK_TOKEN)
   })
 
   afterEach(() => {

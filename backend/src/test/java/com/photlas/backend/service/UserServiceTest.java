@@ -3,15 +3,19 @@ package com.photlas.backend.service;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.dto.LoginRequest;
 import com.photlas.backend.dto.RegisterRequest;
+import com.photlas.backend.dto.SetInitialPasswordRequest;
 import com.photlas.backend.dto.UpdateProfileRequest;
 import com.photlas.backend.dto.UpdateSnsLinksRequest;
+import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.PasswordResetToken;
 import com.photlas.backend.entity.Spot;
 import com.photlas.backend.entity.User;
+import com.photlas.backend.entity.UserOAuthConnection;
 import com.photlas.backend.repository.PhotoRepository;
 import com.photlas.backend.repository.SpotRepository;
 import com.photlas.backend.exception.AccountSuspendedException;
 import com.photlas.backend.exception.ConflictException;
+import com.photlas.backend.exception.InvalidRequestException;
 import com.photlas.backend.exception.UnauthorizedException;
 import com.photlas.backend.repository.EmailVerificationTokenRepository;
 import com.photlas.backend.repository.PasswordResetTokenRepository;
@@ -60,6 +64,8 @@ public class UserServiceTest {
 
     // ===== PasswordService用モック =====
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Mock private RowLockService rowLockService;
+    @Mock private PasswordSetupCodeService passwordSetupCodeService;
     @InjectMocks private PasswordService passwordService;
 
     // ===== ProfileService用モック =====
@@ -116,6 +122,8 @@ public class UserServiceTest {
         return switch (key) {
             case "email.passwordChanged" -> en
                     ? "[Photlas] Password Changed" : "【Photlas】パスワードが変更されました";
+            case "email.passwordSet" -> en
+                    ? "[Photlas] Password Set" : "【Photlas】パスワードが設定されました";
             case "email.passwordReset" -> en
                     ? "[Photlas] Password Reset" : "【Photlas】パスワードの再設定";
             case "email.verification" -> en
@@ -176,6 +184,8 @@ public class UserServiceTest {
     private static final String TEST_PASSWORD_HASH = "$2a$10$hashedpassword";
     private static final String CURRENT_PASSWORD = "CurrentPass1";
     private static final String NEW_PASSWORD = "NewPassword1";
+    private static final SetInitialPasswordRequest INITIAL_PASSWORD_REQUEST =
+            new SetInitialPasswordRequest(NEW_PASSWORD, "123456");
     private static final String WRONG_PASSWORD = "WrongPass1";
     private static final String TEST_USERNAME = "testuser";
     private static final String NEW_USERNAME = "newuser";
@@ -403,16 +413,20 @@ public class UserServiceTest {
         oauthOnly.setPasswordHash(null);
         oauthOnly.setPasswordRecommendationDismissedAt(java.time.LocalDateTime.now().minusDays(1));
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(oauthOnly));
+        when(rowLockService.lockUser(oauthOnly.getId())).thenReturn(oauthOnly);
+        when(passwordSetupCodeService.consume(oauthOnly.getId(), "123456")).thenReturn(true);
         when(passwordEncoder.encode(NEW_PASSWORD)).thenReturn("$2a$10$freshhash");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        passwordService.setInitialPassword(TEST_EMAIL, NEW_PASSWORD);
+        passwordService.setInitialPassword(TEST_EMAIL, INITIAL_PASSWORD_REQUEST);
 
         verify(userRepository).save(argThat(u ->
                 "$2a$10$freshhash".equals(u.getPasswordHash())
                         && u.getPasswordRecommendationDismissedAt() == null
         ));
-        verify(emailService).send(eq(TEST_EMAIL), contains("パスワード"), anyString());
+        // Spec#163: ログインに使うメールアドレスを、専用のメールで知らせる
+        verify(emailTemplateService).body("email.passwordSet", oauthOnly, TEST_USERNAME, TEST_EMAIL);
+        verify(emailService).send(eq(TEST_EMAIL), contains("パスワードが設定されました"), anyString());
     }
 
     @Test
@@ -421,8 +435,9 @@ public class UserServiceTest {
         User normal = createMockUser(1L, TEST_EMAIL, TEST_USERNAME);
         // password_hash != null がデフォルト
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(normal));
+        when(rowLockService.lockUser(normal.getId())).thenReturn(normal);
 
-        assertThatThrownBy(() -> passwordService.setInitialPassword(TEST_EMAIL, NEW_PASSWORD))
+        assertThatThrownBy(() -> passwordService.setInitialPassword(TEST_EMAIL, INITIAL_PASSWORD_REQUEST))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("既に設定");
 
@@ -431,11 +446,27 @@ public class UserServiceTest {
     }
 
     @Test
+    @DisplayName("Spec#163 - 確認コードが無効なら、パスワードを保存せず、お知らせも送らない")
+    void testSetInitialPassword_InvalidCode_Rejected() {
+        User oauthOnly = createMockUser(1L, TEST_EMAIL, TEST_USERNAME);
+        oauthOnly.setPasswordHash(null);
+        when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(oauthOnly));
+        when(rowLockService.lockUser(oauthOnly.getId())).thenReturn(oauthOnly);
+        when(passwordSetupCodeService.consume(oauthOnly.getId(), "123456")).thenReturn(false);
+
+        assertThatThrownBy(() -> passwordService.setInitialPassword(TEST_EMAIL, INITIAL_PASSWORD_REQUEST))
+                .isInstanceOf(InvalidRequestException.class);
+
+        verify(userRepository, never()).save(any(User.class));
+        verify(emailService, never()).send(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("[Spec#81 4e] setInitialPassword: ユーザーが見つからない場合 UnauthorizedException")
     void testSetInitialPassword_UserNotFound_ThrowsUnauthorized() {
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> passwordService.setInitialPassword(TEST_EMAIL, NEW_PASSWORD))
+        assertThatThrownBy(() -> passwordService.setInitialPassword(TEST_EMAIL, INITIAL_PASSWORD_REQUEST))
                 .isInstanceOf(UnauthorizedException.class);
     }
 
@@ -531,6 +562,19 @@ public class UserServiceTest {
 
         assertThat(result).isEqualTo(NEW_USERNAME);
         verify(userRepository).save(argThat(u -> NEW_USERNAME.equals(u.getUsername())));
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 自分の情報: 知らない SNS のコードがあっても、分かる SNS だけを返す")
+    void testGetMyProfile_UnknownProviderCode_IsSkipped() {
+        UserOAuthConnection unknown = connection(OAuthProvider.LINE);
+        unknown.setProviderCode(9999);
+        when(userRepository.findByEmail(TEST_EMAIL))
+                .thenReturn(Optional.of(createMockUser(1L, TEST_EMAIL, TEST_USERNAME)));
+        when(userOAuthConnectionRepository.findByUserId(1L))
+                .thenReturn(List.of(unknown, connection(OAuthProvider.GOOGLE)));
+
+        assertThat(profileService.getMyProfile(TEST_EMAIL).getOauthProviders()).containsExactly("GOOGLE");
     }
 
     // ===== Spec#72: ソフトデリート（論理削除） =====

@@ -7,10 +7,11 @@
  * 設計方針は documents/spec/SPEC-0118.md の 3.1 を参照。
  */
 
+import { getAuthStorage } from './authStorage'
+import { readJwtPayload } from './jwt'
+
 export const REGISTRATION_WALL_VIEW_LIMIT = 10
 export const VIEWED_PHOTO_IDS_STORAGE_KEY = 'photlas_viewed_photo_ids'
-
-const AUTH_TOKEN_STORAGE_KEY = 'auth_token'
 
 /**
  * localStorage から閲覧済み写真ID リストを取得する。
@@ -60,7 +61,7 @@ export function clearViewedPhotoIds(): void {
 }
 
 /**
- * localStorage / sessionStorage に有効期限内の JWT が保存されているかを同期判定する。
+ * 有効期限内の JWT が保存されているかを同期判定する。
  *
  * 用途: AuthContext の useEffect は初回レンダリング後に走るため、ログイン済みユーザーが
  *       リロードした際の初回レンダリング時点では isAuthenticated=false となる。
@@ -69,22 +70,15 @@ export function clearViewedPhotoIds(): void {
  *
  * 判定基準:
  *   - JWT の payload.exp（Unix 秒）が現在時刻より未来であれば有効
- *   - exp が無い、解析できない、いずれのストレージにも存在しないなら無効（保守的に未認証扱い）
+ *   - exp が無い、解析できない、保存されていないなら無効（保守的に未認証扱い）
  */
 export function hasValidAuthToken(): boolean {
   try {
-    const token =
-      localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ??
-      sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+    const token = getAuthStorage().getToken()
     if (!token) return false
 
-    const payloadBase64 = token.split('.')[1]
-    if (!payloadBase64) return false
-
-    const payload = JSON.parse(atob(payloadBase64))
-    if (typeof payload.exp !== 'number') return false
-
-    return payload.exp * 1000 > Date.now()
+    const expiresAt = readJwtPayload(token)?.exp
+    return typeof expiresAt === 'number' && expiresAt * 1000 > Date.now()
   } catch {
     return false
   }
@@ -94,7 +88,7 @@ export function hasValidAuthToken(): boolean {
  * 登録壁を表示すべきかを判定する。
  *
  * - ログイン中（React 側の状態）は常に false
- * - 未ログイン引数でも、localStorage に有効な JWT が残っていれば false（フリッカー防止）
+ * - 未ログイン引数でも、有効な JWT が保存されていれば false（フリッカー防止）
  * - 閲覧履歴が REGISTRATION_WALL_VIEW_LIMIT 件以上なら true
  */
 export function shouldShowRegistrationWall(isLoggedIn: boolean): boolean {

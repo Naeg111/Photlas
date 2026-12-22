@@ -15,6 +15,11 @@ public class UserProfileResponse {
     private boolean requiresTermsAgreement;
     // Spec#104: 仮表示名状態フラグ（GET /users/me のみ。F5 エッジケース対応）
     private boolean usernameTemporary;
+    // Spec#163: パスワードの有無と、つながっている SNS（"GOOGLE" など）。本人にだけ返し、他人には項目ごと出さない
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean hasPassword;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<String> oauthProviders;
 
     public static class SnsLink {
         private Integer platform;
@@ -118,5 +123,21 @@ public class UserProfileResponse {
 
     public void setUsernameTemporary(boolean usernameTemporary) {
         this.usernameTemporary = usernameTemporary;
+    }
+
+    public Boolean getHasPassword() {
+        return hasPassword;
+    }
+
+    public void setHasPassword(Boolean hasPassword) {
+        this.hasPassword = hasPassword;
+    }
+
+    public List<String> getOauthProviders() {
+        return oauthProviders;
+    }
+
+    public void setOauthProviders(List<String> oauthProviders) {
+        this.oauthProviders = oauthProviders;
     }
 }

@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
+import { sentAuthorizations, setTestAuthToken } from '../test/authToken'
 import AdminDeletedUserDetailPage from './AdminDeletedUserDetailPage'
 import {
   ROLE_ADMIN,
@@ -31,15 +32,6 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => mockNavigate }
 })
 
-// 本物の AuthContext と同じく、getAuthToken はレンダーごとに作り直さない（fetchDetail の依存が毎回変わらないように）
-const { mockGetAuthToken } = vi.hoisted(() => ({ mockGetAuthToken: () => 'test-admin-token' }))
-vi.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({
-    getAuthToken: mockGetAuthToken,
-    user: { role: ROLE_ADMIN },
-  }),
-}))
-
 const MOCK_DETAIL = {
   email: 'deleted@example.com',
   original_username: 'deleteduser',
@@ -66,9 +58,15 @@ function renderWithRoute(userId = '1') {
   )
 }
 
+/** 詳細の取得と、そのあとの操作の2回とも、通行証を付けて送っていることを確かめる */
+function expectAllSentWithToken() {
+  expect(sentAuthorizations(mockFetch.mock.calls)).toEqual(Array(2).fill('Bearer test-admin-token'))
+}
+
 describe('AdminDeletedUserDetailPage', () => {
   beforeEach(() => {
     mockFetch.mockReset()
+    setTestAuthToken('test-admin-token')
     mockNavigate.mockReset()
   })
 
@@ -143,6 +141,7 @@ describe('AdminDeletedUserDetailPage', () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('保持期間の延長に失敗しました')
     })
+    expectAllSentWithToken()
   })
 
   it('保持延長の解除がサーバーに拒否されたら、失敗を知らせる', async () => {
@@ -160,6 +159,7 @@ describe('AdminDeletedUserDetailPage', () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('解除に失敗しました')
     })
+    expectAllSentWithToken()
   })
 
   it('エクスポートがサーバーに拒否されたら、失敗を知らせる', async () => {
@@ -174,6 +174,7 @@ describe('AdminDeletedUserDetailPage', () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('エクスポートに失敗しました')
     })
+    expectAllSentWithToken()
   })
 
   it('同じ時刻の履歴が複数あっても、key が重ならずにすべて表示する', async () => {

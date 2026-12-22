@@ -1,7 +1,9 @@
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider, useAuth } from '../contexts/AuthContext'
+import { createAppAuthStorage, type RenewalResult } from '../utils/appAuthStorage'
+import { setAuthStorage, webAuthStorage } from '../utils/authStorage'
 
 // Spec#118: 登録壁ユーティリティをモックし、login() からのクリア呼び出しを観測する
 const { mockClearViewedPhotoIds } = vi.hoisted(() => ({
@@ -536,6 +538,41 @@ describe('AuthProvider', () => {
       )
 
       expect(screen.getByTestId('auth-status')).toHaveTextContent('Not Authenticated')
+    })
+
+    describe('アプリ用の保存先', () => {
+      const requestRenewal = vi.fn<() => Promise<RenewalResult>>()
+
+      const renderWithExpiredToken = () => {
+        const expiredToken = `header.${btoa(JSON.stringify({ iat: 1000, exp: 4600 }))}.signature`
+        const storage = createAppAuthStorage(requestRenewal)
+        storage.save(expiredToken, '{"userId":1,"username":"testuser"}', true)
+        setAuthStorage(storage)
+        render(<MockedAuthProvider><TestComponent /></MockedAuthProvider>)
+        return storage
+      }
+
+      afterEach(() => {
+        setAuthStorage(webAuthStorage)
+      })
+
+      it('Spec#163 - 通行証は取り直せるので、期限が切れていてもログインを保つ', () => {
+        renderWithExpiredToken()
+
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('Authenticated')
+        expect(screen.getByTestId('username')).toHaveTextContent('testuser')
+      })
+
+      it('Spec#163 - 取り直しで「無効」と言われたら、画面もログアウトした状態にする', async () => {
+        requestRenewal.mockResolvedValue({ status: 'invalid' })
+        const storage = renderWithExpiredToken()
+
+        await act(async () => {
+          await storage.getRenewableSession()?.renew()
+        })
+
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('Not Authenticated')
+      })
     })
 
     it('有効なトークンがストレージにある場合はログイン状態になる', () => {

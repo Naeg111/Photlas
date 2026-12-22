@@ -1,11 +1,11 @@
 import { useState, useRef, useCallback } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { useAuth } from '../contexts/AuthContext'
 import { validateUsername as validateUsernameLite } from '../utils/validation/username'
 import { localizeFieldError } from '../utils/validation/localizeFieldError'
 import { getErrorCode, translateErrorCode } from '../utils/apiErrorMessage'
 import { S3_UPLOAD_HEADERS } from '../utils/apiClient'
+import { authFetch } from '../utils/authFetch'
 import { notifyProfileImageError } from '../utils/notifyProfileImageError'
 
 // APIエンドポイント定数
@@ -14,6 +14,8 @@ const API_ENDPOINTS = {
   PROFILE_IMAGE: '/api/v1/users/me/profile-image',
   USERNAME: '/api/v1/users/me/username',
 } as const
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' } as const
 
 const ERROR_MESSAGES = {
   FAILED_TO_UPDATE_USERNAME: 'Failed to update username',
@@ -69,7 +71,6 @@ export const useProfileEdit = ({
   onUsernameUpdated,
   onImageUpdated,
 }: UseProfileEditProps): UseProfileEditReturn => {
-  const { getAuthToken } = useAuth()
   const { t } = useTranslation()
   // 表示名編集の状態
   const [isEditingUsername, setIsEditingUsername] = useState(false)
@@ -133,15 +134,9 @@ export const useProfileEdit = ({
     }
 
     try {
-      const token = getAuthToken()
-      const headers: HeadersInit = { 'Content-Type': 'application/json' }
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`
-      }
-
-      const response = await fetch(API_ENDPOINTS.USERNAME, {
+      const response = await authFetch(API_ENDPOINTS.USERNAME, {
         method: 'PUT',
-        headers,
+        headers: JSON_HEADERS,
         body: JSON.stringify({ username: editingUsername }),
       })
 
@@ -173,7 +168,7 @@ export const useProfileEdit = ({
     } catch {
       // エラー時の処理
     }
-  }, [editingUsername, getAuthToken, onUsernameUpdated, t])
+  }, [editingUsername, onUsernameUpdated, t])
 
   /**
    * Spec#35: プロフィール画像を選択してトリミングモーダルを開く
@@ -244,12 +239,6 @@ export const useProfileEdit = ({
     setIsSaving(true)
 
     try {
-      const token = getAuthToken()
-      const headers: HeadersInit = { 'Content-Type': 'application/json' }
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`
-      }
-
       // 表示名を保存（編集中の場合のみ）
       if (isEditingUsername) {
         const validationError = validateUsername(editingUsername)
@@ -259,9 +248,9 @@ export const useProfileEdit = ({
           return
         }
 
-        const usernameResponse = await fetch(API_ENDPOINTS.USERNAME, {
+        const usernameResponse = await authFetch(API_ENDPOINTS.USERNAME, {
           method: 'PUT',
-          headers,
+          headers: JSON_HEADERS,
           body: JSON.stringify({ username: editingUsername }),
         })
 
@@ -296,9 +285,9 @@ export const useProfileEdit = ({
         const blobType = pendingImageBlob.type || 'image/jpeg'
         const extension = blobType === 'image/png' ? 'png' : blobType === 'image/webp' ? 'webp' : 'jpg'
 
-        const presignedResponse = await fetch(API_ENDPOINTS.PROFILE_IMAGE_PRESIGNED_URL, {
+        const presignedResponse = await authFetch(API_ENDPOINTS.PROFILE_IMAGE_PRESIGNED_URL, {
           method: 'POST',
-          headers,
+          headers: JSON_HEADERS,
           body: JSON.stringify({ extension, contentType: blobType }),
         })
 
@@ -314,9 +303,9 @@ export const useProfileEdit = ({
           if (!s3Response.ok) {
             toast.error(t('profile.imageRegisterFailed'))
           } else {
-            const registerResponse = await fetch(API_ENDPOINTS.PROFILE_IMAGE, {
+            const registerResponse = await authFetch(API_ENDPOINTS.PROFILE_IMAGE, {
               method: 'PUT',
-              headers,
+              headers: JSON_HEADERS,
               body: JSON.stringify({ objectKey }),
             })
 
@@ -334,9 +323,8 @@ export const useProfileEdit = ({
 
       // Spec#82: 画像削除（削除フラグがある場合のみ）
       if (pendingImageDelete) {
-        await fetch(API_ENDPOINTS.PROFILE_IMAGE, {
+        await authFetch(API_ENDPOINTS.PROFILE_IMAGE, {
           method: 'DELETE',
-          headers,
         })
         setPendingImageDelete(false)
       }
@@ -348,7 +336,6 @@ export const useProfileEdit = ({
       setIsSaving(false)
     }
   }, [
-    getAuthToken,
     isEditingUsername,
     editingUsername,
     onUsernameUpdated,

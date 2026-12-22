@@ -77,6 +77,8 @@ public final class ErrorCodes {
      * 画面はどちらも同じ専用の文言（待ち時間入り）で表示する（errors.* の翻訳は持たない）
      */
     public static final String PROFILE_IMAGE_CHANGE_LIMITED = "PROFILE_IMAGE_CHANGE_LIMITED";
+    /** Spec#163: 初回パスワード設定の確認コードを送れる回数（24時間で10回）の上限 */
+    public static final String PASSWORD_CODE_QUOTA_EXCEEDED = "PASSWORD_CODE_QUOTA_EXCEEDED";
 
     // ---- 503 ----
     /**
@@ -96,6 +98,8 @@ public final class ErrorCodes {
     public static final String PHOTO_NOT_PUBLIC = "PHOTO_NOT_PUBLIC";
     /** メール認証・パスワード再設定・メール変更確定・連携確認・撮影場所レビューのトークンが無効または期限切れ */
     public static final String INVALID_TOKEN = "INVALID_TOKEN";
+    /** Spec#163: 初回パスワード設定の確認コードが無効（違う・期限切れ・使用済み・間違えすぎ） */
+    public static final String PASSWORD_CODE_INVALID = "PASSWORD_CODE_INVALID";
     /** 連携確認のトークンが使用済み */
     public static final String TOKEN_ALREADY_USED = "TOKEN_ALREADY_USED";
     /** トークン処理中に対象の利用者が退会済みだった */

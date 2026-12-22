@@ -4,6 +4,7 @@ import com.photlas.backend.dto.UpdateProfileRequest;
 import com.photlas.backend.dto.UpdateSnsLinksRequest;
 import com.photlas.backend.dto.UserProfileResponse;
 import com.photlas.backend.entity.CodeConstants;
+import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.UploadFileTask;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.entity.UserSnsLink;
@@ -11,6 +12,7 @@ import com.photlas.backend.exception.ErrorCodes;
 import com.photlas.backend.exception.InvalidRequestException;
 import com.photlas.backend.exception.UnauthorizedException;
 import com.photlas.backend.exception.UserNotFoundException;
+import com.photlas.backend.repository.UserOAuthConnectionRepository;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.repository.UserSnsLinkRepository;
 import org.slf4j.Logger;
@@ -53,6 +55,7 @@ public class ProfileService {
 
     private final UserRepository userRepository;
     private final UserSnsLinkRepository userSnsLinkRepository;
+    private final UserOAuthConnectionRepository userOAuthConnectionRepository;
     private final S3Service s3Service;
     private final RowLockService rowLockService;
     private final UploadResultService uploadResultService;
@@ -64,6 +67,7 @@ public class ProfileService {
     public ProfileService(
             UserRepository userRepository,
             UserSnsLinkRepository userSnsLinkRepository,
+            UserOAuthConnectionRepository userOAuthConnectionRepository,
             S3Service s3Service,
             RowLockService rowLockService,
             UploadResultService uploadResultService,
@@ -73,6 +77,7 @@ public class ProfileService {
             Clock clock) {
         this.userRepository = userRepository;
         this.userSnsLinkRepository = userSnsLinkRepository;
+        this.userOAuthConnectionRepository = userOAuthConnectionRepository;
         this.s3Service = s3Service;
         this.rowLockService = rowLockService;
         this.uploadResultService = uploadResultService;
@@ -308,9 +313,19 @@ public class ProfileService {
                     || user.getAgeConfirmedAt() == null;
             response.setRequiresTermsAgreement(requiresAgreement);
             response.setUsernameTemporary(user.isUsernameTemporary());
+            response.setHasPassword(user.getPasswordHash() != null);
+            response.setOauthProviders(findOAuthProviderNames(user.getId()));
         }
 
         return response;
+    }
+
+    /** 知らないコードは読み飛ばす。新しい SNS を足したあとに前の版へ戻したとき、自分の情報の全体がエラーになるのを防ぐ。 */
+    private List<String> findOAuthProviderNames(Long userId) {
+        return userOAuthConnectionRepository.findByUserId(userId).stream()
+                .flatMap(connection -> OAuthProvider.findByCode(connection.getProviderCode()).stream())
+                .map(OAuthProvider::name)
+                .toList();
     }
 
     /**

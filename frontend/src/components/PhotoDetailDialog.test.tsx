@@ -4,6 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import PhotoDetailDialog from './PhotoDetailDialog'
 import { MODERATION_STATUS_QUARANTINED, MODERATION_STATUS_PENDING_REVIEW, MODERATION_STATUS_PUBLISHED, WEATHER_SUNNY } from '../utils/codeConstants'
 import i18n from '../i18n'
+import { sentAuthorizations, setTestAuthToken } from '../test/authToken'
 import { _resetRateLimitNotifyDebounce } from '../utils/notifyIfRateLimited'
 
 // Mapbox GL JS (react-map-gl) のモック
@@ -288,6 +289,7 @@ describe('PhotoDetailDialog Component - Spec#14', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     _resetRateLimitNotifyDebounce()
+    setTestAuthToken('mock-token')
     // デフォルトはログイン済み状態
     mockUseAuth.mockReturnValue({
       isAuthenticated: true,
@@ -331,6 +333,10 @@ describe('PhotoDetailDialog Component - Spec#14', () => {
           expect.any(Object)
         )
       })
+
+      // 審査中の自分の写真も見られるよう、写真の取得には通行証を付ける
+      const photoCalls = mockFetch.mock.calls.filter(([url]: string[]) => url.includes('/photos') && !url.includes('/tags'))
+      expect(new Set(sentAuthorizations(photoCalls))).toEqual(new Set(['Bearer mock-token']))
     })
 
     it('写真詳細情報が正しく表示される', async () => {
@@ -444,7 +450,7 @@ describe('PhotoDetailDialog Component - Spec#14', () => {
 
       // 最初の写真(1) + 次の写真(2)のプリフェッチが呼ばれる
       await waitFor(() => {
-        const photoCalls = mockFetch.mock.calls.filter((call: string[]) =>
+      const photoCalls = mockFetch.mock.calls.filter((call: string[]) =>
           call[0]?.includes('/api/v1/photos/') && !call[0]?.includes('/photos?')
         )
         expect(photoCalls.length).toBeGreaterThanOrEqual(2)

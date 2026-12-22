@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import ReviewLocationPage from './ReviewLocationPage'
 import i18n from '../i18n'
+import { sentAuthorizations, setTestAuthToken } from '../test/authToken'
 
 /**
  * Spec#65, Spec#54: ReviewLocationPage のテスト
@@ -109,6 +110,7 @@ describe('ReviewLocationPage', () => {
     vi.clearAllMocks()
     mockFetch.mockReset()
     global.fetch = mockFetch
+    setTestAuthToken('mock-token')
     mockUseAuth.mockReturnValue({
       user: { id: 1, email: 'owner@example.com' },
       isAuthenticated: true,
@@ -221,6 +223,7 @@ describe('ReviewLocationPage', () => {
 
     expect(await screen.findByText('撮影場所の指摘を受け入れました。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '閉じる' })).toBeInTheDocument()
+    expect(sentAuthorizations(mockFetch.mock.calls)).toEqual(Array(2).fill('Bearer mock-token'))
   })
 
   it('should show result message and close button after rejecting', async () => {

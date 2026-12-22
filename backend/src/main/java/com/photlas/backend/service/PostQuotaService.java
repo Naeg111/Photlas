@@ -121,6 +121,8 @@ public class PostQuotaService {
             case UPLOAD_URL -> limits.getUploadUrlLimit();
             case PROFILE_IMAGE_CHANGE -> limits.getProfileImageChangeLimit();
             case PROFILE_IMAGE_UPLOAD_URL -> limits.getProfileImageUploadUrlLimit();
+            // Spec#163: PasswordSetupCodeService が自分で数えるため、ここには来ない
+            case PASSWORD_SETUP_CODE -> throw new IllegalArgumentException("投稿の上限ではありません: " + type);
         };
     }
 

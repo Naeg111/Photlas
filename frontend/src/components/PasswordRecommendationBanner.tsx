@@ -16,12 +16,13 @@ interface PasswordRecommendationBannerProps {
  *
  * ログイン中のみ GET /api/v1/users/me/password-recommendation で表示要否を取得。
  * - shouldRecommend=true のときのみダイアログを開く
+ * - Apple だけで登録した人（provider=APPLE）には、Web や Android ではパスワードが要ることを伝える（Spec#163）
  * - 「パスワードを設定する」: 親の onOpenPasswordSection で AccountSettingsDialog を開く
  * - 「閉じる」 / オーバーレイクリック: POST /api/v1/users/me/password-recommendation/dismiss で 7 日間抑止
  */
 export default function PasswordRecommendationBanner({ onOpenPasswordSection }: PasswordRecommendationBannerProps) {
   const { t } = useTranslation()
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const [shouldRecommend, setShouldRecommend] = useState(false)
   const [provider, setProvider] = useState<string | null>(null)
 
@@ -80,8 +81,14 @@ export default function PasswordRecommendationBanner({ onOpenPasswordSection }: 
           <DialogTitle>{t('auth.oauth.passwordRecommend.title')}</DialogTitle>
         </DialogHeader>
         <DialogDescription>
-          {t('auth.oauth.passwordRecommend.description', { provider: providerDisplay })}
+          {provider === 'APPLE'
+            ? t('auth.oauth.appleOnlyPasswordNote')
+            : t('auth.oauth.passwordRecommend.description', { provider: providerDisplay })}
         </DialogDescription>
+        <p className="text-sm break-all">
+          {t('auth.oauth.loginEmail')}<br />
+          <strong>{user?.email}</strong>
+        </p>
         <DialogFooter className="flex flex-col gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={handleDismiss}>
             {t('auth.oauth.passwordRecommend.dismiss')}

@@ -5,7 +5,8 @@ package com.photlas.backend.dto;
  *
  * <p>{@code shouldRecommend=true} のとき、フロントエンドは「パスワード設定を推奨します」
  * バナーを表示する。{@code provider} はバナー文言の {@code {{provider}}} プレースホルダ
- * 置換用（"GOOGLE" または "LINE"）。
+ * 置換用（"GOOGLE"・"LINE"・"APPLE"）。
+ * Spec#163: "APPLE" は、Apple だけとつながっている人にだけ返す。
  *
  * <p>推奨条件（Round 12 / Q8 / [2-G]）:
  * <ul>

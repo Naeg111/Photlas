@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../contexts/AuthContext'
 import { API_V1_URL } from '../config/api'
-import { getAuthHeaders } from '../utils/apiClient'
+import { authFetch } from '../utils/authFetch'
 import { fetchJson } from '../utils/fetchJson'
 import { notifyIfRateLimited } from '../utils/notifyIfRateLimited'
 import { Button } from '../components/ui/button'
@@ -58,10 +58,7 @@ export default function AdminModerationPage() {
     setIsLoading(true)
     setErrorKey(null)
     try {
-      const response = await fetch(
-        `${API_V1_URL}/admin/moderation/queue?size=${PAGE_SIZE}`,
-        { headers: getAuthHeaders() }
-      )
+      const response = await authFetch(`${API_V1_URL}/admin/moderation/queue?size=${PAGE_SIZE}`)
       if (!response.ok) {
         if (response.status === 403) {
           setErrorKey('admin.accessDenied')
@@ -90,7 +87,7 @@ export default function AdminModerationPage() {
     try {
       await fetchJson(
         `${API_V1_URL}/admin/moderation/photos/${photoId}/approve`,
-        { method: 'POST', headers: getAuthHeaders() as Record<string, string> }
+        { method: 'POST', requireAuth: true }
       )
       toast.success(t('admin.moderation.approveSuccess'))
       setItems(prev => prev.filter(item => item.photo_id !== photoId))
@@ -115,7 +112,7 @@ export default function AdminModerationPage() {
         `${API_V1_URL}/admin/moderation/photos/${photoId}/reject`,
         {
           method: 'POST',
-          headers: getAuthHeaders() as Record<string, string>,
+          requireAuth: true,
           // 理由は画面の文言ではなく DB に保存されるデータ（制裁の理由・投稿者への通知メールに使われる）。
           // 管理者の表示言語で変わらないよう、Spec#93 追加対応でも多言語化の対象外としている。
           // TODO(Spec#168): メールの理由が投稿者の言語にならない問題は Spec#168 で対応する。

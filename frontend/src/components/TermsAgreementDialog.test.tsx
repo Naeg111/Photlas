@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
 import TermsAgreementDialog from './TermsAgreementDialog'
+import { sentAuthorizations, setTestAuthToken } from '../test/authToken'
 
 /**
  * TermsAgreementDialog コンポーネントのテスト
@@ -14,10 +15,9 @@ vi.mock('sonner', () => ({
   toast: vi.fn(),
 }))
 
-// useAuth のモック（getAuthToken / logout を返す）
+// useAuth のモック
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({
-    getAuthToken: () => 'test-token',
     logout: vi.fn(),
   }),
 }))
@@ -37,6 +37,7 @@ describe('TermsAgreementDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    setTestAuthToken('test-token')
   })
 
   describe('Spec#109 - 年齢確認チェックボックス', () => {
@@ -86,8 +87,24 @@ describe('TermsAgreementDialog', () => {
 
       // 同意完了コールバックは呼ばれる（発火責務は App.tsx の coordinator に移譲）
       await waitFor(() => expect(onAgreed).toHaveBeenCalled())
+      expect(sentAuthorizations(mockFetch.mock.calls)).toEqual(['Bearer test-token'])
       // 「ログインしました」トーストはこのダイアログからは出さない
       expect(toast).not.toHaveBeenCalledWith('ログインしました')
     })
+  })
+
+  it('Spec#163 - 「キャンセル」押下で、通行証を付けて登録の取り消しを送る', async () => {
+    const user = userEvent.setup()
+    const onCancelled = vi.fn()
+    mockFetch.mockResolvedValue({ ok: true, status: 204 })
+
+    render(<TermsAgreementDialog {...defaultProps} onCancelled={onCancelled} />)
+    await user.click(screen.getByRole('button', { name: 'キャンセル' }))
+
+    await waitFor(() => expect(onCancelled).toHaveBeenCalled())
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining('/users/me/cancel-registration'),
+      { method: 'DELETE', headers: { Authorization: 'Bearer test-token' } }
+    )
   })
 })

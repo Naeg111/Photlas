@@ -7,7 +7,8 @@ import type { MapEvent, ViewStateChangeEvent } from 'react-map-gl'
 import type { Map as MapboxMap, ExpressionSpecification } from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { API_V1_URL } from '../config/api'
-import { getAuthHeaders } from '../utils/apiClient'
+import { authFetch } from '../utils/authFetch'
+import { getAuthStorage } from '../utils/authStorage'
 import { MAPBOX_ACCESS_TOKEN, MAPBOX_STYLE } from '../config/mapbox'
 import { MAPBOX_LANGUAGE_MAP, type SupportedLanguage } from '../i18n'
 import { buildRateLimitApiError, notifyIfRateLimitedBurst } from '../utils/notifyIfRateLimited'
@@ -837,8 +838,7 @@ const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView({ filte
       // Spec#127: 認証済みユーザーは自分の PENDING 投稿があるスポットを別 API で取得して
       // マージする。重い /spots は CloudFront 共有キャッシュを保ちつつ、本人差分だけを
       // 軽量に取得する（他人の PENDING はバックエンドで除外されるためここでは何もしない）。
-      const auth = getAuthHeaders()
-      const isAuthenticated = 'Authorization' in auth
+      const isAuthenticated = getAuthStorage().getToken() !== null
       if (!isAuthenticated) return
 
       // bounds と filter は /spots と完全に同じ条件で取りに行く
@@ -864,13 +864,7 @@ const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView({ filte
       }
 
       // 背景で mine-pending を取得 → 完了次第 spots にマージ。失敗・hang は無視する。
-      fetch(`${API_V1_URL}/spots/mine-pending?${mineParams}`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          ...auth,
-        },
-      })
+      authFetch(`${API_V1_URL}/spots/mine-pending?${mineParams}`)
         .then(async (mineResponse) => {
           if (!mineResponse.ok) return
           const minePending = await mineResponse.json()
