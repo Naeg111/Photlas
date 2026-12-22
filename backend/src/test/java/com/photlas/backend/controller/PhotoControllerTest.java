@@ -877,39 +877,6 @@ public class PhotoControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
-    // ===== Spec#54: 写真ステータス取得エンドポイントテスト =====
-
-    @Test
-    @DisplayName("Spec#54 - 正常ケース: オーナーが写真のモデレーションステータスを取得")
-    void testGetPhotoStatus_Owner_ReturnsStatus() throws Exception {
-        Spot spot = createSpot(LATITUDE_TOKYO_TOWER, LONGITUDE_TOKYO_TOWER);
-        Photo photo = createPhoto("photos/status-api001.jpg", spot.getSpotId());
-
-        mockMvc.perform(get(ENDPOINT_PHOTO_DETAIL + photo.getPhotoId() + "/status")
-                .header(HEADER_AUTHORIZATION, BEARER_PREFIX + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.photo_id", is(photo.getPhotoId().toString())))
-                .andExpect(jsonPath("$.moderation_status", is(CodeConstants.MODERATION_STATUS_PUBLISHED)));
-    }
-
-    @Test
-    @DisplayName("Spec#54 - エラー: 未認証でステータス取得すると401を返す")
-    void testGetPhotoStatus_Unauthenticated_ReturnsUnauthorized() throws Exception {
-        Spot spot = createSpot(LATITUDE_TOKYO_TOWER, LONGITUDE_TOKYO_TOWER);
-        Photo photo = createPhoto("photos/status-unauth001.jpg", spot.getSpotId());
-
-        mockMvc.perform(get(ENDPOINT_PHOTO_DETAIL + photo.getPhotoId() + "/status"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    @DisplayName("Spec#54 - エラー: 存在しない写真IDのステータス取得")
-    void testGetPhotoStatus_NonExistentPhoto_ReturnsNotFound() throws Exception {
-        mockMvc.perform(get(ENDPOINT_PHOTO_DETAIL + "99999/status")
-                .header(HEADER_AUTHORIZATION, BEARER_PREFIX + token))
-                .andExpect(status().isNotFound());
-    }
-
     // ===== 写真詳細: 存在しない写真テスト =====
 
     @Test

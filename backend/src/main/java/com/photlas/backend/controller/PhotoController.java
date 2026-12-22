@@ -143,32 +143,6 @@ public class PhotoController {
     }
 
     /**
-     * Spec#54: 写真のモデレーションステータスを取得する（ポーリング用）
-     *
-     * @param photoId 写真ID
-     * @param authentication 認証情報
-     * @return モデレーションステータス
-     */
-    @GetMapping("/{photoId:\\d+}/status")
-    public ResponseEntity<java.util.Map<String, Object>> getPhotoStatus(
-            @PathVariable Long photoId,
-            Authentication authentication
-    ) {
-        if (authentication == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        String email = authentication.getName();
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new UserNotFoundException("ユーザーが見つかりません"));
-
-        com.photlas.backend.entity.Photo photo = photoService.getPhotoForOwner(photoId, user.getId());
-        return ResponseEntity.ok(java.util.Map.of(
-                "photo_id", photo.getPhotoId().toString(),
-                "moderation_status", photo.getModerationStatus()
-        ));
-    }
-
-    /**
      * Spec#162: 複数の写真の審査の状態をまとめて返す（投稿後の確認用）。
      * 自分の写真だけを返し、ほかの人の写真や、ない写真は結果に含めない（エラーにもしない）。
      *
