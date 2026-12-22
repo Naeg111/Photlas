@@ -55,14 +55,19 @@ public class AppleAuthClient {
         MultiValueMap<String, String> form = formWithClientSecret();
         form.add("grant_type", "authorization_code");
         form.add("code", authorizationCode);
+
+        AppleTokens tokens = requestTokens(form);
+        if (tokens == null || tokens.idToken() == null) {
+            throw new AppleLoginFailedException("Apple の応答に id_token がありません");
+        }
+        return tokens;
+    }
+
+    private AppleTokens requestTokens(MultiValueMap<String, String> form) {
         try {
-            AppleTokens tokens = restClient.post().uri("/auth/token")
+            return restClient.post().uri("/auth/token")
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
                     .retrieve().body(AppleTokens.class);
-            if (tokens == null || tokens.idToken() == null) {
-                throw new AppleLoginFailedException("Apple の応答に id_token がありません");
-            }
-            return tokens;
         } catch (RestClientException e) {
             // 例外の文言には応答の中身が入ることがあるので、種類とステータスだけを書く
             logger.warn("Apple のコードの交換に失敗: type={}, status={}", e.getClass().getSimpleName(),
