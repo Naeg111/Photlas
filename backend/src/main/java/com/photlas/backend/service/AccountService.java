@@ -244,12 +244,8 @@ public class AccountService {
         userRepository.save(user);
         appSessionService.revokeAll(user.getId());
 
-        // Spec#81 Phase 4d: 退会後に OAuth access_token の revoke を非同期で試みる（best-effort）
-        // Hotfix: OAuth 無効時は Bean が不在のため ObjectProvider.ifAvailable で skip
-        OAuthTokenRevokeService revokeService = oauthTokenRevokeServiceProvider.getIfAvailable();
-        if (revokeService != null) {
-            revokeService.revokeForUser(user.getId());
-        }
+        // Spec#81 Phase 4d: 退会後に OAuth トークンの revoke を非同期で試みる（best-effort）
+        revokeOAuthTokens(user.getId());
 
         sendAccountDeletionConfirmation(user, originalUsername);
     }
@@ -300,9 +296,10 @@ public class AccountService {
     }
 
     private void revokeOAuthTokens(Long userId) {
+        // Hotfix: OAuth 無効時は Bean が不在のため ObjectProvider.ifAvailable で skip
         OAuthTokenRevokeService revokeService = oauthTokenRevokeServiceProvider.getIfAvailable();
         if (revokeService != null) {
-            revokeService.revokeForUser(userId);
+            revokeService.revokeForUser(userId, userOAuthConnectionRepository.findByUserId(userId));
         }
     }
 
@@ -354,7 +351,7 @@ public class AccountService {
 
     /**
      * ユーザーに紐づく OAuth プロバイダ名を決定する。
-     * <p>1 連携なら "Google" / "LINE"、複数連携なら "Google / LINE"。
+     * <p>1 連携なら "Google" / "LINE" / "Apple"、複数連携なら "Google / LINE"。
      * NORMAL ユーザー向けには呼び出されない前提。
      */
     private String resolveProviderName(User user) {
@@ -373,6 +370,7 @@ public class AccountService {
         return switch (p) {
             case GOOGLE -> "Google";
             case LINE -> "LINE";
+            case APPLE -> "Apple";
         };
     }
 

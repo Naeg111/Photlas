@@ -1,10 +1,13 @@
 package com.photlas.backend.service;
 
+import com.photlas.backend.dto.ClientType;
 import com.photlas.backend.dto.OAuth2UserInfo;
+import com.photlas.backend.dto.PendingOAuthLink;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.entity.UserOAuthConnection;
+import com.photlas.backend.exception.ErrorCodes;
 import com.photlas.backend.repository.UserOAuthConnectionRepository;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.security.OAuth2LinkConfirmationException;
@@ -36,9 +39,8 @@ import java.util.Optional;
  *     <ul>
  *       <li>{@code email_verified=false} → {@code OAUTH_EMAIL_VERIFICATION_REQUIRED}</li>
  *       <li>role=ADMIN → {@code OAUTH_ADMIN_NOT_ALLOWED}</li>
- *       <li>{@code email_verified=true} かつ非管理者 → {@link OAuthLinkConfirmationService#issue}
- *           で短命トークンを発行し {@link com.photlas.backend.security.OAuth2LinkConfirmationException}
- *           を投げる（リンク確認フロー）</li>
+ *       <li>{@code email_verified=true} かつ非管理者 →
+ *           {@link com.photlas.backend.security.OAuth2LinkConfirmationException} を投げる（リンク確認フロー）</li>
  *     </ul>
  *   </li>
  *   <li>どちらも見つからない場合: 新規ユーザー作成（仮表示名、{@code usernameTemporary=true}, {@code passwordHash=null}）</li>
@@ -48,10 +50,8 @@ import java.util.Optional;
  * レース条件: {@code DataIntegrityViolationException} をキャッチして {@code findByEmail} 再検索。
  * 全体は {@code @Transactional(rollbackFor = Exception.class)} でラップ。
  *
- * <p>Spec#99 で {@link OAuthLinkConfirmationService} を統合済み。リンク確認が必要な場合は短命トークンを
- * 発行し {@link com.photlas.backend.security.OAuth2LinkConfirmationException} を投げる。
- * {@link com.photlas.backend.security.OAuth2LoginFailureHandler} がこの例外型を検出して
- * {@code #link_confirmation_token=...} 形式でフロントエンドにリダイレクトする。
+ * <p>リンク確認が必要な場合の確認用トークンは、例外を受け取った側が
+ * {@link OAuthLinkConfirmationService#issue} で作る（渡し方が Web・アプリ・Apple で違うため）。
  * 実際の {@code UserOAuthConnection} 作成は、ユーザーが確認ダイアログで「連携する」を押した後の
  * {@code POST /api/v1/auth/oauth2/confirm-link}（{@code OAuthLinkConfirmationService.consume}）で行われる。
  */
@@ -64,21 +64,18 @@ public class OAuth2UserServiceHelper {
     private final AuthService authService;
     private final OAuthTokenEncryptor oauthTokenEncryptor;
     private final SecurityAuditLogger securityAuditLogger;
-    private final OAuthLinkConfirmationService oauthLinkConfirmationService;
 
     public OAuth2UserServiceHelper(
             UserRepository userRepository,
             UserOAuthConnectionRepository userOAuthConnectionRepository,
             AuthService authService,
             OAuthTokenEncryptor oauthTokenEncryptor,
-            SecurityAuditLogger securityAuditLogger,
-            OAuthLinkConfirmationService oauthLinkConfirmationService) {
+            SecurityAuditLogger securityAuditLogger) {
         this.userRepository = userRepository;
         this.userOAuthConnectionRepository = userOAuthConnectionRepository;
         this.authService = authService;
         this.oauthTokenEncryptor = oauthTokenEncryptor;
         this.securityAuditLogger = securityAuditLogger;
-        this.oauthLinkConfirmationService = oauthLinkConfirmationService;
     }
 
     /**
@@ -95,7 +92,6 @@ public class OAuth2UserServiceHelper {
 
         OAuthProvider provider = info.provider();
         String providerUserId = info.providerUserId();
-        String email = info.email().toLowerCase();
 
         // 1. (provider, provider_user_id) で既存 OAuth 接続を検索
         Optional<UserOAuthConnection> existingConnection =
@@ -103,11 +99,14 @@ public class OAuth2UserServiceHelper {
                         provider.getCode(), providerUserId);
 
         if (existingConnection.isPresent()) {
-            User user = userRepository.findById(existingConnection.get().getUserId())
-                    .orElseThrow(() -> authException("OAUTH_USER_NOT_FOUND",
-                            "OAuth 接続に紐づく User が存在しません"));
-            return handleExistingOAuthUser(user, provider);
+            return handleExistingOAuthUser(existingConnection.get(), info);
         }
+
+        // Spec#163: Apple は2回目からのログインでメールアドレスを返さないことがあるので、連携がないときだけ必須にする
+        if (info.email() == null || info.email().isBlank()) {
+            throw authException("OAUTH_EMAIL_REQUIRED", "OAuth プロバイダから email を取得できませんでした");
+        }
+        String email = info.email().toLowerCase();
 
         // 2. email で既存ユーザーを検索（リンク確認フロー or 拒否）
         Optional<User> existingByEmail = userRepository.findByEmail(email);
@@ -122,9 +121,6 @@ public class OAuth2UserServiceHelper {
     // ---------- 入力バリデーション ----------
 
     private void validateRequired(OAuth2UserInfo info) {
-        if (info.email() == null || info.email().isBlank()) {
-            throw authException("OAUTH_EMAIL_REQUIRED", "OAuth プロバイダから email を取得できませんでした");
-        }
         if (info.providerUserId() == null || info.providerUserId().isBlank()) {
             throw authException("OAUTH_PROVIDER_USER_ID_REQUIRED",
                     "OAuth プロバイダから providerUserId を取得できませんでした");
@@ -136,12 +132,18 @@ public class OAuth2UserServiceHelper {
 
     // ---------- 既存 OAuth ユーザーのログイン ----------
 
-    private User handleExistingOAuthUser(User user, OAuthProvider provider) {
-        // SUSPENDED 拒否
-        if (Integer.valueOf(CodeConstants.ROLE_SUSPENDED).equals(user.getRole())) {
-            securityAuditLogger.logWarn(SecurityAuditLogger.Event.OAUTH_LOGIN_FAILED,
-                    auditFields(user.getId(), provider, "reason", "USER_SUSPENDED"));
-            throw authException("USER_SUSPENDED", "アカウントが停止されています");
+    private User handleExistingOAuthUser(UserOAuthConnection connection, OAuth2UserInfo info) {
+        OAuthProvider provider = info.provider();
+        User user = userRepository.findById(connection.getUserId())
+                .orElseThrow(() -> authException("OAUTH_USER_NOT_FOUND",
+                        "OAuth 接続に紐づく User が存在しません"));
+
+        rejectDisallowedUser(user, info);
+
+        // Spec#163: 失効に使うトークンを、いちばん新しいログインのものに替える
+        if (info.refreshToken() != null) {
+            connection.setRefreshToken(oauthTokenEncryptor.encrypt(info.refreshToken()));
+            userOAuthConnectionRepository.save(connection);
         }
 
         // ソフトデリート済み → 復旧
@@ -154,6 +156,22 @@ public class OAuth2UserServiceHelper {
         securityAuditLogger.log(SecurityAuditLogger.Event.OAUTH_LOGIN_SUCCESS,
                 auditFields(user.getId(), provider));
         return user;
+    }
+
+    /** 停止中の人と、アプリからの管理者を断る。断ったログインで退会済みのアカウントが戻らないよう、復旧より前に呼ぶ。 */
+    private void rejectDisallowedUser(User user, OAuth2UserInfo info) {
+        OAuthProvider provider = info.provider();
+        if (Integer.valueOf(CodeConstants.ROLE_SUSPENDED).equals(user.getRole())) {
+            securityAuditLogger.logWarn(SecurityAuditLogger.Event.OAUTH_LOGIN_FAILED,
+                    auditFields(user.getId(), provider, "reason", "USER_SUSPENDED"));
+            throw authException("USER_SUSPENDED", "アカウントが停止されています");
+        }
+
+        if (info.clientType() == ClientType.APP && Integer.valueOf(CodeConstants.ROLE_ADMIN).equals(user.getRole())) {
+            securityAuditLogger.logWarn(SecurityAuditLogger.Event.ADMIN_APP_LOGIN_REJECTED,
+                    auditFields(user.getId(), provider));
+            throw authException(ErrorCodes.ADMIN_APP_LOGIN_NOT_ALLOWED, "管理者はアプリからログインできません");
+        }
     }
 
     // ---------- メール一致の分岐 ----------
@@ -172,15 +190,14 @@ public class OAuth2UserServiceHelper {
             throw authException("OAUTH_ADMIN_NOT_ALLOWED",
                     "管理者アカウントは SNS ログインで利用できません");
         }
-        // Spec#99: OAuthLinkConfirmationService で短命トークンを発行し、
-        // 失敗ハンドラ経由でフロントエンドにトークンを渡す。フロントエンドは
+        // Spec#99: ここでは連携せず、確認待ちとして返す。フロントエンドは
         // 確認ダイアログでユーザーの同意を得てから confirm-link API を呼んで
-        // UserOAuthConnection を作成する（consume() 側で INSERT）。
-        String token = oauthLinkConfirmationService.issue(
-                user.getId(), provider, info.providerUserId(), email);
+        // UserOAuthConnection を作成する（OAuthLinkConfirmationService.consume() 側で INSERT）。
         securityAuditLogger.log(SecurityAuditLogger.Event.OAUTH_LINK_REJECTED,
                 auditFields(user.getId(), provider, "reason", "LINK_CONFIRMATION_REQUIRED"));
-        throw new OAuth2LinkConfirmationException(token, provider);
+        throw new OAuth2LinkConfirmationException(new PendingOAuthLink(
+                user.getId(), provider, info.providerUserId(), email,
+                oauthTokenEncryptor.encrypt(info.refreshToken())));
     }
 
     // ---------- 新規ユーザー作成（+ レース条件対応） ----------
@@ -236,6 +253,7 @@ public class OAuth2UserServiceHelper {
             }
         }
         connection.setTokenExpiresAt(info.tokenExpiresAt());
+        connection.setRefreshToken(oauthTokenEncryptor.encrypt(info.refreshToken()));
 
         userOAuthConnectionRepository.save(connection);
     }

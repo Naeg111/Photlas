@@ -1,6 +1,8 @@
 package com.photlas.backend.security;
 
+import com.photlas.backend.dto.PendingOAuthLink;
 import com.photlas.backend.entity.OAuthProvider;
+import com.photlas.backend.service.OAuthLinkConfirmationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,8 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Spec#81 Phase 3e - {@link OAuth2LoginFailureHandler} のテスト（Red 段階）。
@@ -24,13 +28,15 @@ class OAuth2LoginFailureHandlerTest {
 
     private static final String FRONTEND_URL = "https://photlas.jp";
 
+    private final OAuthLinkConfirmationService linkConfirmationService = mock(OAuthLinkConfirmationService.class);
+    private final AppLoginCallback appLoginCallback = mock(AppLoginCallback.class);
     private OAuth2LoginFailureHandler handler;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
-        handler = new OAuth2LoginFailureHandler(FRONTEND_URL);
+        handler = new OAuth2LoginFailureHandler(linkConfirmationService, appLoginCallback, FRONTEND_URL);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
     }
@@ -105,6 +111,39 @@ class OAuth2LoginFailureHandlerTest {
                 .isNull();
     }
 
+    @Test
+    @DisplayName("Spec#163 - アプリから始めたログインの失敗は、アプリの戻り先に返し、その情報をセッションから消す")
+    void redirectsAppLoginToAppCallback() throws Exception {
+        when(appLoginCallback.urlForError("USER_SUSPENDED")).thenReturn("https://photlas.jp/app/callback");
+        OAuth2LoginSession.startFromApp(request, "app-state", "challenge");
+        request.setParameter("state", "app-state");
+
+        handler.onAuthenticationFailure(request, response,
+                new OAuth2AuthenticationException(new OAuth2Error("USER_SUSPENDED")));
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("https://photlas.jp/app/callback");
+        assertThat(OAuth2LoginSession.findAppCodeChallenge(request)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 同じブラウザの別のログインの失敗は、進行中のアプリのログインに影響しない")
+    void keepsAppLoginWhenAnotherLoginFails() throws Exception {
+        OAuth2LoginSession.startFromApp(request, "app-state", "challenge");
+        request.setParameter("state", "web-state");
+
+        handler.onAuthenticationFailure(request, response, new BadCredentialsException("bad"));
+
+        assertThat(response.getRedirectedUrl()).startsWith(FRONTEND_URL + "/oauth/callback#error=");
+        request.setParameter("state", "app-state");
+        assertThat(OAuth2LoginSession.findAppCodeChallenge(request)).contains("challenge");
+    }
+
+    private OAuth2LinkConfirmationException linkException(String token, OAuthProvider provider) {
+        PendingOAuthLink link = new PendingOAuthLink(1L, provider, "provider-user", "user@example.com");
+        when(linkConfirmationService.issue(link)).thenReturn(token);
+        return new OAuth2LinkConfirmationException(link);
+    }
+
     /* ============================================================== */
     /* Spec#99 - OAuth2LinkConfirmationException 専用ハンドリング     */
     /* ============================================================== */
@@ -112,8 +151,7 @@ class OAuth2LoginFailureHandlerTest {
     @Test
     @DisplayName("Spec#99 - OAuth2LinkConfirmationException は #link_confirmation_token=... にリダイレクト（#error= ではない）")
     void redirectsWithLinkConfirmationTokenForLinkException() throws Exception {
-        OAuth2LinkConfirmationException ex = new OAuth2LinkConfirmationException(
-                "link-token-xyz", OAuthProvider.GOOGLE);
+        OAuth2LinkConfirmationException ex = linkException("link-token-xyz", OAuthProvider.GOOGLE);
 
         handler.onAuthenticationFailure(request, response, ex);
 
@@ -129,8 +167,7 @@ class OAuth2LoginFailureHandlerTest {
     @Test
     @DisplayName("Spec#99 - LINE プロバイダの場合、provider=LINE がフラグメントに含まれる")
     void includesLineProviderInLinkConfirmationFragment() throws Exception {
-        OAuth2LinkConfirmationException ex = new OAuth2LinkConfirmationException(
-                "line-link-token-abc", OAuthProvider.LINE);
+        OAuth2LinkConfirmationException ex = linkException("line-link-token-abc", OAuthProvider.LINE);
 
         handler.onAuthenticationFailure(request, response, ex);
 
@@ -143,8 +180,7 @@ class OAuth2LoginFailureHandlerTest {
     @DisplayName("Spec#99 - リンクトークン中の特殊文字は URL エンコードされる")
     void urlEncodesLinkConfirmationToken() throws Exception {
         // 通常 hex 64 文字なので発生しないが、防御的に URL エンコードを検証
-        OAuth2LinkConfirmationException ex = new OAuth2LinkConfirmationException(
-                "token with space&=", OAuthProvider.GOOGLE);
+        OAuth2LinkConfirmationException ex = linkException("token with space&=", OAuthProvider.GOOGLE);
 
         handler.onAuthenticationFailure(request, response, ex);
 
@@ -158,8 +194,7 @@ class OAuth2LoginFailureHandlerTest {
     @DisplayName("Spec#99 - OAuth2LinkConfirmationException でもセッションの lang 属性はクリアされる")
     void clearsSessionLangAttributeForLinkException() throws Exception {
         request.getSession().setAttribute(CustomOAuth2UserService.SESSION_ATTRIBUTE_LANG, "ja");
-        OAuth2LinkConfirmationException ex = new OAuth2LinkConfirmationException(
-                "tok", OAuthProvider.GOOGLE);
+        OAuth2LinkConfirmationException ex = linkException("tok", OAuthProvider.GOOGLE);
 
         handler.onAuthenticationFailure(request, response, ex);
 

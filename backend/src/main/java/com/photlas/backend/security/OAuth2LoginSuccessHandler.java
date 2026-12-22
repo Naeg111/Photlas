@@ -6,13 +6,13 @@ import com.photlas.backend.service.JwtService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 /**
  * Spec#81 Phase 3e - OAuth ログイン成功時のハンドラ。
@@ -26,6 +26,8 @@ import java.nio.charset.StandardCharsets;
  *   <li>仮表示名: 上記に {@code &requires_username_setup=true} 付与</li>
  * </ul>
  *
+ * <p>Spec#163: アプリから始めたログインでは、JWT ではなく使い捨てコードを {@link AppLoginCallback} で渡す。
+ *
  * <p>成功時は HttpSession の {@link CustomOAuth2UserService#SESSION_ATTRIBUTE_LANG}
  * を明示的にクリアし、次回認可フローまでリークさせない。
  */
@@ -36,10 +38,13 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
     private static final String QUERY_KEY_REQUIRES_USERNAME_SETUP = "requires_username_setup";
 
     private final JwtService jwtService;
+    private final AppLoginCallback appLoginCallback;
     private final String frontendUrl;
 
-    public OAuth2LoginSuccessHandler(JwtService jwtService, String frontendUrl) {
+    public OAuth2LoginSuccessHandler(
+            JwtService jwtService, AppLoginCallback appLoginCallback, String frontendUrl) {
         this.jwtService = jwtService;
+        this.appLoginCallback = appLoginCallback;
         this.frontendUrl = frontendUrl;
     }
 
@@ -54,12 +59,21 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
         }
 
         User user = photlasUser.getUser();
+        Optional<String> appCodeChallenge = OAuth2LoginSession.findAppCodeChallenge(request);
+        if (appCodeChallenge.isPresent()) {
+            // ログインするのはアプリなので、OS のログイン画面（ブラウザ）にログイン状態を残さない
+            request.getSession().invalidate();
+            getRedirectStrategy().sendRedirect(request, response,
+                    appLoginCallback.urlForLogin(user.getId(), appCodeChallenge.get()));
+            return;
+        }
+
         String jwt = jwtService.generateTokenWithRole(
                 user.getEmail(),
                 CodeConstants.roleToJwtString(user.getRole())
         );
 
-        clearSessionLang(request);
+        OAuth2LoginSession.clear(request);
 
         String target = buildRedirectUrl(jwt, user.isUsernameTemporary());
         getRedirectStrategy().sendRedirect(request, response, target);
@@ -74,12 +88,5 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
             sb.append('&').append(QUERY_KEY_REQUIRES_USERNAME_SETUP).append("=true");
         }
         return sb.toString();
-    }
-
-    private static void clearSessionLang(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.removeAttribute(CustomOAuth2UserService.SESSION_ATTRIBUTE_LANG);
-        }
     }
 }

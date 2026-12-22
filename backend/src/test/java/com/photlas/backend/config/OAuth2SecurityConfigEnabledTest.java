@@ -4,16 +4,14 @@ import com.photlas.backend.security.CustomOAuth2AuthorizationRequestResolver;
 import com.photlas.backend.security.CustomOAuth2UserService;
 import com.photlas.backend.security.OAuth2LoginFailureHandler;
 import com.photlas.backend.security.OAuth2LoginSuccessHandler;
+import com.photlas.backend.support.SocialLoginTestBase;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -40,30 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code InMemoryClientRegistrationRepository} を用意させ、実際にプロバイダー API を
  * 叩くことなく Spring Security の認可リダイレクトフローだけを検証する。
  */
-@SpringBootTest(properties = {
-        "photlas.oauth.enabled=true",
-        // Google OAuth2 クライアント（ダミー値、テストでは実プロバイダーを叩かない）
-        "spring.security.oauth2.client.registration.google.client-id=dummy-google-id",
-        "spring.security.oauth2.client.registration.google.client-secret=dummy-google-secret",
-        "spring.security.oauth2.client.registration.google.scope=email",
-        "spring.security.oauth2.client.registration.google.redirect-uri={baseUrl}/api/v1/auth/oauth2/callback/google",
-        // LINE OAuth2 クライアント（ダミー値）
-        "spring.security.oauth2.client.registration.line.client-id=dummy-line-id",
-        "spring.security.oauth2.client.registration.line.client-secret=dummy-line-secret",
-        "spring.security.oauth2.client.registration.line.scope=profile,openid,email",
-        "spring.security.oauth2.client.registration.line.authorization-grant-type=authorization_code",
-        "spring.security.oauth2.client.registration.line.redirect-uri={baseUrl}/api/v1/auth/oauth2/callback/line",
-        "spring.security.oauth2.client.registration.line.client-authentication-method=client_secret_post",
-        // LINE は Spring Boot 組み込み provider ではないので手動定義
-        "spring.security.oauth2.client.provider.line.authorization-uri=https://access.line.me/oauth2/v2.1/authorize",
-        "spring.security.oauth2.client.provider.line.token-uri=https://api.line.me/oauth2/v2.1/token",
-        "spring.security.oauth2.client.provider.line.user-info-uri=https://api.line.me/v2/profile",
-        "spring.security.oauth2.client.provider.line.user-name-attribute=userId"
-})
-@ActiveProfiles("test")
-@AutoConfigureMockMvc
 @DisplayName("Spec#81 Phase 3f - OAuth 有効時の Spring Security 設定")
-class OAuth2SecurityConfigEnabledTest {
+class OAuth2SecurityConfigEnabledTest extends SocialLoginTestBase {
 
     @Autowired
     private MockMvc mockMvc;

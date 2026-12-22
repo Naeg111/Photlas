@@ -3,6 +3,7 @@ package com.photlas.backend.config;
 import com.photlas.backend.util.OAuthTokenEncryptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -25,6 +26,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 @ConditionalOnProperty(name = "photlas.oauth.enabled", havingValue = "true")
+@EnableConfigurationProperties(AppleLoginProperties.class)
 public class OAuthConfig {
 
     @Bean

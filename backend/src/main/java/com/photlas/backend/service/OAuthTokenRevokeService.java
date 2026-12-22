@@ -16,14 +16,14 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Spec#81 Phase 4c - 退会時の OAuth access_token revoke サービス（Round 12 / Q9）。
+ * Spec#81 Phase 4c - 退会時の OAuth トークン revoke サービス（Round 12 / Q9）。
+ * Google・LINE は access_token、Apple は期限のないリフレッシュトークンを使う（Spec#163）。
  *
  * <p>処理フロー（ユーザー 1 人あたり）:
  * <ol>
- *   <li>{@link UserOAuthConnectionRepository#findByUserId} で全連携取得</li>
- *   <li>各連携について: access_token_encrypted が null / token_expires_at が過去 / 復号失敗 / revoke 失敗 の
+ *   <li>各連携について: トークンが null / token_expires_at が過去 / 復号失敗 / revoke 失敗 の
  *       いずれかに該当する場合は WARN ログを残してスキップ（best-effort）</li>
- *   <li>revoke 成功時のみ access_token_encrypted / token_encrypted_iv を NULL クリアして save</li>
+ *   <li>revoke 成功時のみ、保存しているトークンを消す</li>
  * </ol>
  *
  * <p>例外は全て飲み込み、退会処理トランザクション（既に commit 済み）を巻き戻さない。
@@ -50,22 +50,21 @@ public class OAuthTokenRevokeService {
     }
 
     /**
-     * 指定ユーザーの全 OAuth 連携について access_token の revoke を試みる。
+     * 指定した OAuth 連携について、トークンの revoke を試みる。
      *
-     * @param userId 対象ユーザー ID
+     * @param userId      対象ユーザー ID
+     * @param connections 対象の連携。登録の取り消しでは、この処理が始まる前に行が消えるので、
+     *                    呼び出し元が先に読んで渡す
      * @return 非同期完了を表す CompletableFuture（結果は無視可）
      */
     @Async("taskExecutor")
-    public CompletableFuture<Void> revokeForUser(Long userId) {
-        List<UserOAuthConnection> connections = userOAuthConnectionRepository.findByUserId(userId);
+    public CompletableFuture<Void> revokeForUser(Long userId, List<UserOAuthConnection> connections) {
         for (UserOAuthConnection conn : connections) {
             try {
                 revokeSingleConnection(userId, conn);
             } catch (Exception e) {
                 // 想定外の例外もここで飲み込み、次の連携の revoke を続行する
-                auditLogger.logWarn(
-                        SecurityAuditLogger.Event.OAUTH_TOKEN_REVOKE_FAILED,
-                        fields(userId, conn.getProviderCode(), "unexpected_error"));
+                logFailure(userId, conn, "unexpected_error");
             }
         }
         return CompletableFuture.completedFuture(null);
@@ -73,44 +72,56 @@ public class OAuthTokenRevokeService {
 
     private void revokeSingleConnection(Long userId, UserOAuthConnection conn) {
         // 暗号化トークンが無ければ revoke 対象なし
-        if (conn.getAccessTokenEncrypted() == null || conn.getTokenEncryptedIv() == null) {
+        OAuthTokenEncryptor.Encrypted encryptedToken = tokenToRevoke(conn);
+        if (encryptedToken == null) {
             return;
         }
 
         // 期限切れトークンは revoke してもエラーになるだけなのでスキップ（best-effort）
-        if (conn.getTokenExpiresAt() != null && conn.getTokenExpiresAt().isBefore(LocalDateTime.now())) {
-            auditLogger.logWarn(
-                    SecurityAuditLogger.Event.OAUTH_TOKEN_REVOKE_FAILED,
-                    fields(userId, conn.getProviderCode(), "expired"));
+        if (isExpired(conn)) {
+            logFailure(userId, conn, "expired");
             return;
         }
 
-        // 復号
-        String accessToken;
+        String token;
         try {
-            accessToken = encryptor.decrypt(conn.getAccessTokenEncrypted(), conn.getTokenEncryptedIv());
+            token = encryptor.decrypt(encryptedToken.ciphertext(), encryptedToken.iv());
         } catch (Exception e) {
-            auditLogger.logWarn(
-                    SecurityAuditLogger.Event.OAUTH_TOKEN_REVOKE_FAILED,
-                    fields(userId, conn.getProviderCode(), "decrypt_failed"));
+            logFailure(userId, conn, "decrypt_failed");
             return;
         }
 
-        // revoke API 呼び出し
-        OAuthProvider provider = OAuthProvider.fromCode(conn.getProviderCode());
         try {
-            revokeClient.revoke(provider, accessToken);
+            revokeClient.revoke(OAuthProvider.fromCode(conn.getProviderCode()), token);
         } catch (Exception e) {
-            auditLogger.logWarn(
-                    SecurityAuditLogger.Event.OAUTH_TOKEN_REVOKE_FAILED,
-                    fields(userId, conn.getProviderCode(), e.getClass().getSimpleName()));
+            logFailure(userId, conn, e.getClass().getSimpleName());
             return;
         }
 
-        // 成功: access_token を DB から消す（再取得は次回 OAuth ログイン時）
-        conn.setAccessTokenEncrypted(null);
-        conn.setTokenEncryptedIv(null);
-        userOAuthConnectionRepository.save(conn);
+        // 成功: トークンを DB から消す（再取得は次回 OAuth ログイン時）
+        userOAuthConnectionRepository.clearTokens(conn.getId());
+    }
+
+    /** リフレッシュトークンには期限がないので、アクセストークンを使うときだけ確かめる。 */
+    private static boolean isExpired(UserOAuthConnection conn) {
+        return conn.getRefreshToken() == null
+                && conn.getTokenExpiresAt() != null
+                && conn.getTokenExpiresAt().isBefore(LocalDateTime.now());
+    }
+
+    private void logFailure(Long userId, UserOAuthConnection conn, String reason) {
+        auditLogger.logWarn(
+                SecurityAuditLogger.Event.OAUTH_TOKEN_REVOKE_FAILED,
+                fields(userId, conn.getProviderCode(), reason));
+    }
+
+    private static OAuthTokenEncryptor.Encrypted tokenToRevoke(UserOAuthConnection conn) {
+        if (conn.getRefreshToken() != null) {
+            return conn.getRefreshToken();
+        }
+        return conn.getAccessTokenEncrypted() == null || conn.getTokenEncryptedIv() == null
+                ? null
+                : new OAuthTokenEncryptor.Encrypted(conn.getAccessTokenEncrypted(), conn.getTokenEncryptedIv());
     }
 
     /** PII を含まないフィールド構築（user_id / provider / reason のみ）。 */

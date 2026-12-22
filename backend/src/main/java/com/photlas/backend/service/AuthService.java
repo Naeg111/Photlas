@@ -123,7 +123,7 @@ public class AuthService {
      * 登録画面の表示言語（手動で選んだ言語、なければブラウザの言語）が対応 5 言語ならそれを、
      * 未指定・未対応なら Accept-Language から判定する。
      */
-    private static String resolveRegistrationLanguage(String requestedLanguage, String acceptLanguage) {
+    static String resolveRegistrationLanguage(String requestedLanguage, String acceptLanguage) {
         return LanguageValidator.isValid(requestedLanguage)
                 ? requestedLanguage
                 : LanguageUtils.resolve(acceptLanguage);

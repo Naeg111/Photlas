@@ -36,6 +36,10 @@ public final class ErrorCodes {
     public static final String REFRESH_TOKEN_INVALID = "REFRESH_TOKEN_INVALID";
     /** Spec#163: 管理者はアプリでログインできない。アプリの画面が専用の文言で表示する（errors.* の翻訳は持たない） */
     public static final String ADMIN_APP_LOGIN_NOT_ALLOWED = "ADMIN_APP_LOGIN_NOT_ALLOWED";
+    /** Spec#163: SNS ログインの使い捨てコードが無効（期限切れ・使用済み・始めたアプリと違う）。 */
+    public static final String EXCHANGE_CODE_INVALID = "EXCHANGE_CODE_INVALID";
+    /** Spec#163: Sign in with Apple の本人確認ができない。 */
+    public static final String APPLE_LOGIN_FAILED = "APPLE_LOGIN_FAILED";
 
     // ---- 404 ----
     public static final String USER_NOT_FOUND = "USER_NOT_FOUND";

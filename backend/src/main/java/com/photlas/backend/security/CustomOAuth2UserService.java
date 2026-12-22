@@ -5,21 +5,16 @@ import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.service.OAuth2UserServiceHelper;
 import com.photlas.backend.util.ServerTime;
-import jakarta.servlet.http.HttpSession;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.user.OAuth2User;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Spec#81 Phase 3c - Spring Security OAuth2 の {@link OAuth2UserService} カスタム実装。
@@ -92,7 +87,7 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
                 accessToken != null ? accessToken.getExpiresAt() : null);
 
         // 5. HttpSession から lang を取得（未設定なら null）
-        String language = readLanguageFromSession();
+        String language = OAuth2LoginSession.currentLanguage();
 
         OAuth2UserInfo info = new OAuth2UserInfo(
                 provider,
@@ -100,7 +95,9 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
                 email,
                 tokenValue,
                 tokenExpiresAt,
-                language
+                language,
+                null,
+                OAuth2LoginSession.currentClientType()
         );
 
         // 6. helper に委譲
@@ -136,26 +133,6 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
             );
         }
         return value.toString();
-    }
-
-    // ---------- HttpSession から lang 取得 ----------
-
-    /**
-     * 現在のリクエストスコープの HttpSession から言語コードを取得する。
-     * {@code RequestContextHolder} にリクエスト属性が設定されていない場合、
-     * セッションが存在しない場合、属性が未設定の場合はいずれも {@code null} を返す。
-     */
-    private static String readLanguageFromSession() {
-        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-        if (!(attrs instanceof ServletRequestAttributes servletAttrs)) {
-            return null;
-        }
-        HttpSession session = servletAttrs.getRequest().getSession(false);
-        if (session == null) {
-            return null;
-        }
-        Object lang = session.getAttribute(SESSION_ATTRIBUTE_LANG);
-        return lang != null ? Objects.toString(lang, null) : null;
     }
 
     // ---------- Instant → LocalDateTime（JVM の既定のタイムゾーン） ----------

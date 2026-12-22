@@ -21,12 +21,12 @@ public interface OAuthLinkConfirmationRepository extends JpaRepository<OAuthLink
     Optional<OAuthLinkConfirmation> findByTokenHash(String tokenHash);
 
     /**
-     * 期限切れまたは未消費のレコードをバッチで削除する（@Scheduled ジョブ用）。
+     * 期限切れまたは消費済みのレコードをバッチで削除する（@Scheduled ジョブ用）。
      *
      * @param cutoff この時刻より expires_at が過去のレコードが対象
      * @return 削除件数
      */
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query("DELETE FROM OAuthLinkConfirmation c WHERE c.expiresAt < :cutoff OR c.consumedAt IS NOT NULL")
     int deleteExpiredOrConsumed(LocalDateTime cutoff);
 }

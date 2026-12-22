@@ -13,12 +13,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
  *   <li>[T5] token_expires_at &lt; 現在: revoke client は呼ばれず WARN ログ</li>
  *   <li>access_token_encrypted が null: revoke client は呼ばれずスキップ</li>
  *   <li>revoke client が例外を投げた場合: 例外を飲み込み WARN ログ、token は NULL クリアされない</li>
- *   <li>成功時: access_token_encrypted / token_encrypted_iv を NULL クリアして save</li>
+ *   <li>成功時: access_token_encrypted / token_encrypted_iv を NULL クリアする</li>
  * </ul>
  */
 @ExtendWith(MockitoExtension.class)
@@ -47,6 +47,10 @@ import static org.mockito.Mockito.when;
 class OAuthTokenRevokeServiceTest {
 
     private static final Long USER_ID = 42L;
+    /** 連携の ID は、プロバイダーのコードと同じ値にしている */
+    private static final Long GOOGLE_CONNECTION_ID = 1401L;
+    private static final Long LINE_CONNECTION_ID = 1402L;
+    private static final Long APPLE_CONNECTION_ID = 1403L;
     private static final byte[] ENCRYPTED_BYTES_GOOGLE = new byte[]{1, 2, 3};
     private static final byte[] ENCRYPTED_BYTES_LINE = new byte[]{4, 5, 6};
     private static final byte[] IV_GOOGLE = new byte[]{7, 8, 9};
@@ -79,12 +83,11 @@ class OAuthTokenRevokeServiceTest {
     @Test
     @DisplayName("連携なし: revokeClient も audit もログも呼ばれない")
     void noConnections_noActions() {
-        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of());
 
-        service.revokeForUser(USER_ID).join();
+        service.revokeForUser(USER_ID, List.of()).join();
 
         verify(revokeClient, never()).revoke(any(), any());
-        verify(userOAuthConnectionRepository, never()).save(any());
+        verify(userOAuthConnectionRepository, never()).clearTokens(any());
     }
 
     // ---------- 単体プロバイダ成功 ----------
@@ -93,28 +96,24 @@ class OAuthTokenRevokeServiceTest {
     @DisplayName("Google 連携成功: revokeClient.revoke(GOOGLE, token) が呼ばれ、access_token_encrypted が NULL クリアされる")
     void googleSuccess_clientCalledAndTokenCleared() {
         UserOAuthConnection conn = googleConnection(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE, futureExpiry());
-        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(conn));
         when(encryptor.decrypt(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE)).thenReturn(PLAIN_GOOGLE_TOKEN);
 
-        service.revokeForUser(USER_ID).join();
+        service.revokeForUser(USER_ID, List.of(conn)).join();
 
         verify(revokeClient).revoke(OAuthProvider.GOOGLE, PLAIN_GOOGLE_TOKEN);
-        verify(userOAuthConnectionRepository).save(conn);
-        assertThat(conn.getAccessTokenEncrypted()).isNull();
-        assertThat(conn.getTokenEncryptedIv()).isNull();
+        verify(userOAuthConnectionRepository).clearTokens(GOOGLE_CONNECTION_ID);
     }
 
     @Test
     @DisplayName("LINE 連携成功: revokeClient.revoke(LINE, token) が呼ばれる")
     void lineSuccess_clientCalled() {
         UserOAuthConnection conn = lineConnection(ENCRYPTED_BYTES_LINE, IV_LINE, futureExpiry());
-        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(conn));
         when(encryptor.decrypt(ENCRYPTED_BYTES_LINE, IV_LINE)).thenReturn(PLAIN_LINE_TOKEN);
 
-        service.revokeForUser(USER_ID).join();
+        service.revokeForUser(USER_ID, List.of(conn)).join();
 
         verify(revokeClient).revoke(OAuthProvider.LINE, PLAIN_LINE_TOKEN);
-        verify(userOAuthConnectionRepository).save(conn);
+        verify(userOAuthConnectionRepository).clearTokens(LINE_CONNECTION_ID);
     }
 
     // ---------- 両方プロバイダ ----------
@@ -124,11 +123,10 @@ class OAuthTokenRevokeServiceTest {
     void bothProviders_bothRevoked() {
         UserOAuthConnection google = googleConnection(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE, futureExpiry());
         UserOAuthConnection line = lineConnection(ENCRYPTED_BYTES_LINE, IV_LINE, futureExpiry());
-        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(google, line));
         when(encryptor.decrypt(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE)).thenReturn(PLAIN_GOOGLE_TOKEN);
         when(encryptor.decrypt(ENCRYPTED_BYTES_LINE, IV_LINE)).thenReturn(PLAIN_LINE_TOKEN);
 
-        service.revokeForUser(USER_ID).join();
+        service.revokeForUser(USER_ID, List.of(google, line)).join();
 
         verify(revokeClient).revoke(OAuthProvider.GOOGLE, PLAIN_GOOGLE_TOKEN);
         verify(revokeClient).revoke(OAuthProvider.LINE, PLAIN_LINE_TOKEN);
@@ -140,28 +138,41 @@ class OAuthTokenRevokeServiceTest {
     @DisplayName("[Spec#81 4-B-T5] token_expires_at < 現在: revoke はスキップされ WARN ログが出る")
     void tokenExpired_skipsRevokeAndLogsWarn() {
         UserOAuthConnection conn = googleConnection(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE, pastExpiry());
-        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(conn));
 
-        service.revokeForUser(USER_ID).join();
+        service.revokeForUser(USER_ID, List.of(conn)).join();
 
         verify(revokeClient, never()).revoke(any(), any());
         verify(auditLogger).logWarn(eq(SecurityAuditLogger.Event.OAUTH_TOKEN_REVOKE_FAILED), anyMap());
         // 期限切れトークンは保存変更しない
-        verify(userOAuthConnectionRepository, never()).save(any());
+        verify(userOAuthConnectionRepository, never()).clearTokens(any());
     }
 
     // ---------- access_token_encrypted が null ----------
 
     @Test
-    @DisplayName("access_token_encrypted が null: revoke はスキップされ save も呼ばれない")
+    @DisplayName("access_token_encrypted が null: revoke もトークンの消去も行わない")
     void nullEncryptedToken_skipped() {
         UserOAuthConnection conn = googleConnection(null, null, futureExpiry());
-        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(conn));
 
-        service.revokeForUser(USER_ID).join();
+        service.revokeForUser(USER_ID, List.of(conn)).join();
 
         verify(revokeClient, never()).revoke(any(), any());
-        verify(userOAuthConnectionRepository, never()).save(any());
+        verify(userOAuthConnectionRepository, never()).clearTokens(any());
+    }
+
+    // ---------- Apple（リフレッシュトークン） ----------
+
+    @Test
+    @DisplayName("Spec#163 - Apple は、期限の確認をせずに、リフレッシュトークンの失効を依頼する")
+    void appleRefreshToken_revoked() {
+        UserOAuthConnection conn = buildConnection(OAuthProvider.APPLE, "apple-user", null, null, pastExpiry());
+        conn.setRefreshToken(new OAuthTokenEncryptor.Encrypted(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE));
+        when(encryptor.decrypt(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE)).thenReturn("apple-refresh-token");
+
+        service.revokeForUser(USER_ID, List.of(conn)).join();
+
+        verify(revokeClient).revoke(OAuthProvider.APPLE, "apple-refresh-token");
+        verify(userOAuthConnectionRepository).clearTokens(APPLE_CONNECTION_ID);
     }
 
     // ---------- revoke 失敗時の best-effort 動作 ----------
@@ -170,18 +181,16 @@ class OAuthTokenRevokeServiceTest {
     @DisplayName("revoke 失敗: 例外を飲み込み WARN ログ、token は NULL クリアされない、退会処理は続行可能")
     void revokeFails_logsWarnAndDoesNotThrow() {
         UserOAuthConnection conn = googleConnection(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE, futureExpiry());
-        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(conn));
         when(encryptor.decrypt(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE)).thenReturn(PLAIN_GOOGLE_TOKEN);
         doThrow(new RuntimeException("HTTP 500"))
                 .when(revokeClient).revoke(OAuthProvider.GOOGLE, PLAIN_GOOGLE_TOKEN);
 
         // 例外が外部に伝播しないことを確認（best-effort）
-        service.revokeForUser(USER_ID).join();
+        service.revokeForUser(USER_ID, List.of(conn)).join();
 
         verify(auditLogger).logWarn(eq(SecurityAuditLogger.Event.OAUTH_TOKEN_REVOKE_FAILED), anyMap());
         // 失敗時は token NULL クリアしない（次回試行の余地を残す）
-        assertThat(conn.getAccessTokenEncrypted()).isEqualTo(ENCRYPTED_BYTES_GOOGLE);
-        verify(userOAuthConnectionRepository, never()).save(any());
+        verify(userOAuthConnectionRepository, never()).clearTokens(any());
     }
 
     @Test
@@ -189,20 +198,17 @@ class OAuthTokenRevokeServiceTest {
     void oneSucceedsOneFails_independentHandling() {
         UserOAuthConnection google = googleConnection(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE, futureExpiry());
         UserOAuthConnection line = lineConnection(ENCRYPTED_BYTES_LINE, IV_LINE, futureExpiry());
-        when(userOAuthConnectionRepository.findByUserId(USER_ID)).thenReturn(List.of(google, line));
         when(encryptor.decrypt(ENCRYPTED_BYTES_GOOGLE, IV_GOOGLE)).thenReturn(PLAIN_GOOGLE_TOKEN);
         when(encryptor.decrypt(ENCRYPTED_BYTES_LINE, IV_LINE)).thenReturn(PLAIN_LINE_TOKEN);
         doThrow(new RuntimeException("LINE 500"))
                 .when(revokeClient).revoke(OAuthProvider.LINE, PLAIN_LINE_TOKEN);
 
-        service.revokeForUser(USER_ID).join();
+        service.revokeForUser(USER_ID, List.of(google, line)).join();
 
-        // Google: 成功 → token クリアされ save
-        assertThat(google.getAccessTokenEncrypted()).isNull();
-        verify(userOAuthConnectionRepository).save(google);
-        // LINE: 失敗 → token 残存、save されない
-        assertThat(line.getAccessTokenEncrypted()).isEqualTo(ENCRYPTED_BYTES_LINE);
-        verify(userOAuthConnectionRepository, never()).save(line);
+        // Google: 成功 → token クリア
+        verify(userOAuthConnectionRepository).clearTokens(GOOGLE_CONNECTION_ID);
+        // LINE: 失敗 → token 残存
+        verify(userOAuthConnectionRepository, never()).clearTokens(LINE_CONNECTION_ID);
     }
 
     // ---------- ヘルパー ----------
@@ -219,6 +225,7 @@ class OAuthTokenRevokeServiceTest {
             OAuthProvider provider, String providerUserId,
             byte[] encrypted, byte[] iv, LocalDateTime expiresAt) {
         UserOAuthConnection conn = new UserOAuthConnection();
+        ReflectionTestUtils.setField(conn, "id", Long.valueOf(provider.getCode()));
         conn.setUserId(USER_ID);
         conn.setProviderCode(provider.getCode());
         conn.setProviderUserId(providerUserId);

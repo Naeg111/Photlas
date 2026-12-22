@@ -17,6 +17,8 @@ import java.time.LocalDateTime;
  * @param accessToken        プロバイダ発行のアクセストークン（revoke 用、null 可）
  * @param tokenExpiresAt     アクセストークンの有効期限（null 可）
  * @param language           フロントから送られた言語コード（LanguageValidator で正規化前、null 可）
+ * @param refreshToken       リフレッシュトークン（revoke 用。Apple だけが使う。null 可）
+ * @param clientType         ログインを始めた側の種類（Spec#163）
  */
 public record OAuth2UserInfo(
         OAuthProvider provider,
@@ -24,8 +26,24 @@ public record OAuth2UserInfo(
         String email,
         String accessToken,
         LocalDateTime tokenExpiresAt,
-        String language
+        String language,
+        String refreshToken,
+        ClientType clientType
 ) {
+    /**
+     * リフレッシュトークンのない、Web からのログイン用のコンストラクタ。
+     */
+    public OAuth2UserInfo(OAuthProvider provider, String providerUserId, String email,
+                          String accessToken, LocalDateTime tokenExpiresAt, String language) {
+        this(provider, providerUserId, email, accessToken, tokenExpiresAt, language, null, ClientType.WEB);
+    }
+
+    /** ログに書かれてもトークンやメールアドレスが漏れないよう、中身を出さない。 */
+    @Override
+    public String toString() {
+        return "OAuth2UserInfo[masked]";
+    }
+
     /**
      * 言語コード・アクセストークンなし版の簡易コンストラクタ（テスト用）。
      */

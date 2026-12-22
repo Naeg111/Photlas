@@ -1,5 +1,6 @@
 package com.photlas.backend.entity;
 
+import com.photlas.backend.util.OAuthTokenEncryptor;
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -44,6 +45,13 @@ public class OAuthLinkConfirmation {
     @Column(name = "provider_email", length = 255)
     private String providerEmail;
 
+    /** Spec#163: 暗号化した Apple のリフレッシュトークン。連携が確認されるまで預かる */
+    @Column(name = "refresh_token_encrypted")
+    private byte[] refreshTokenEncrypted;
+
+    @Column(name = "refresh_token_iv")
+    private byte[] refreshTokenIv;
+
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
 
@@ -73,6 +81,17 @@ public class OAuthLinkConfirmation {
 
     public String getProviderEmail() { return providerEmail; }
     public void setProviderEmail(String providerEmail) { this.providerEmail = providerEmail; }
+
+    public OAuthTokenEncryptor.Encrypted getRefreshToken() {
+        return refreshTokenEncrypted == null
+                ? null
+                : new OAuthTokenEncryptor.Encrypted(refreshTokenEncrypted, refreshTokenIv);
+    }
+
+    public void setRefreshToken(OAuthTokenEncryptor.Encrypted refreshToken) {
+        this.refreshTokenEncrypted = refreshToken == null ? null : refreshToken.ciphertext();
+        this.refreshTokenIv = refreshToken == null ? null : refreshToken.iv();
+    }
 
     public LocalDateTime getExpiresAt() { return expiresAt; }
     public void setExpiresAt(LocalDateTime expiresAt) { this.expiresAt = expiresAt; }

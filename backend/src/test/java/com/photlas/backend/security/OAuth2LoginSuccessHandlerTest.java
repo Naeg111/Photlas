@@ -44,6 +44,9 @@ class OAuth2LoginSuccessHandlerTest {
     private JwtService jwtService;
 
     @Mock
+    private AppLoginCallback appLoginCallback;
+
+    @Mock
     private Authentication authentication;
 
     private OAuth2LoginSuccessHandler handler;
@@ -52,7 +55,7 @@ class OAuth2LoginSuccessHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new OAuth2LoginSuccessHandler(jwtService, FRONTEND_URL);
+        handler = new OAuth2LoginSuccessHandler(jwtService, appLoginCallback, FRONTEND_URL);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
     }
