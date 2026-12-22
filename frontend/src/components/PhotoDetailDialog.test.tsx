@@ -2095,8 +2095,11 @@ describe('PhotoDetailDialog Component - Spec#14', () => {
       })
     })
 
-    it('Spec#135 追補: 編集保存時に PUT ボディへ tagIds が含まれる（現在のタグをプリフィル）', async () => {
-      const photoDetail = createMockApiResponse({ userId: TEST_USER_ID, categories: ['自然風景'] })
+    /**
+     * 写真の詳細を開いて編集を始める。save() で保存すると、PUT で送った中身が返る。
+     */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    async function startEditing(photoDetail: any) {
       const sakuraTag = { tagId: 42, slug: 'sakura', displayName: 'サクラ', categoryCodes: [206], sortOrder: 1, photoCount: 3 }
 
       // fetchJson 経由（タグ取得系）は headers/status を参照するため、完全なレスポンス形で返す
@@ -2152,14 +2155,36 @@ describe('PhotoDetailDialog Component - Spec#14', () => {
         expect(screen.getByTestId('edit-save-button')).toBeInTheDocument()
       })
 
-      await user.click(screen.getByTestId('edit-save-button'))
+      /** 保存して、PUT で送った中身を返す */
+      const save = async () => {
+        await user.click(screen.getByTestId('edit-save-button'))
+        await waitFor(() => {
+          expect(putBody).not.toBeNull()
+        })
+        return putBody
+      }
+      return { user, save }
+    }
 
-      await waitFor(() => {
-        expect(putBody).not.toBeNull()
-      })
+    it('Spec#135 追補: 編集保存時に PUT ボディへ tagIds が含まれる（現在のタグをプリフィル）', async () => {
+      const { save } = await startEditing(createMockApiResponse({ userId: TEST_USER_ID, categories: ['自然風景'] }))
       // 修正の核心: PUT ボディに tagIds が含まれ、現在タグ(42)がプリフィルされて送られる
-      expect(putBody).toHaveProperty('tagIds')
-      expect(putBody.tagIds).toEqual([42])
+      expect((await save()).tagIds).toEqual([42])
+    })
+
+    it('Spec#162 3.3: 天気を空にして保存すると、天気を消すように送る', async () => {
+      const { user, save } = await startEditing(
+        createMockApiResponse({ userId: TEST_USER_ID, categories: ['自然風景'], weather: WEATHER_SUNNY })
+      )
+      await user.selectOptions(screen.getByTestId('edit-weather-select'), '')
+      expect(await save()).toMatchObject({ weather: null, clearWeather: true })
+    })
+
+    it('Spec#162 3.3: 天気が入ったまま保存したら、天気を消すようには送らない', async () => {
+      const { save } = await startEditing(
+        createMockApiResponse({ userId: TEST_USER_ID, categories: ['自然風景'], weather: WEATHER_SUNNY })
+      )
+      expect(await save()).toMatchObject({ weather: WEATHER_SUNNY, clearWeather: false })
     })
   })
 

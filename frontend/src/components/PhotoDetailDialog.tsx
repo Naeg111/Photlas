@@ -1091,6 +1091,8 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
         },
         body: JSON.stringify({
           weather: editWeather !== '' ? editWeather : null,
+          // Spec#162: weather の null は「変更なし」なので、空にしたときは消すことを別に伝える
+          clearWeather: editWeather === '',
           placeName: editPlaceName || null,
           categories: editCategories.length > 0 ? editCategories : null,
           // Spec#135 追補: 詳細カテゴリー（キーワード）。空配列なら全消去、要素ありは置換。
