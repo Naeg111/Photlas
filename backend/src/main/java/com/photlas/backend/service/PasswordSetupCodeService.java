@@ -9,6 +9,8 @@ import com.photlas.backend.exception.UnauthorizedException;
 import com.photlas.backend.repository.PasswordSetupCodeRepository;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.util.TokenGenerator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -28,6 +30,7 @@ import java.util.Optional;
 @Service
 public class PasswordSetupCodeService {
 
+    private static final Logger logger = LoggerFactory.getLogger(PasswordSetupCodeService.class);
     /** 変えるときは、画面とメールの文言（「10分」）も直すこと（ずれるとテストが失敗する） */
     static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
     /**
@@ -86,6 +89,7 @@ public class PasswordSetupCodeService {
         String code = TokenGenerator.generateSixDigitCode();
         String codeHash = passwordEncoder.encode(code);
 
+        // パスワードの有無は、ここで読んだ値ではなく、ロックしてから読み直した値で確かめる
         transactionTemplate.executeWithoutResult(status -> replaceCode(user.getId(), codeHash));
         try {
             sendMail(user, code);
@@ -147,9 +151,14 @@ public class PasswordSetupCodeService {
     /**
      * メールの障害が続いたときに、1通も届かないまま上限に達しないよう、送れなかった分は数えない。
      * コードも消す。残すと、障害の間は送る回数の上限が効かず、何度も当てずっぽうで試せてしまうため。
+     * 消せなかったときは回数を戻さず、元のメールのエラーが隠れないよう、記録だけ残す。
      */
     private void cancelUnsentCode(Long userId, String codeHash) {
-        passwordSetupCodeRepository.deleteUnsent(userId, codeHash);
-        dailyQuotaService.cancelLatest(QUOTA_TYPE, userId);
+        try {
+            passwordSetupCodeRepository.deleteUnsent(userId, codeHash);
+            dailyQuotaService.cancelLatest(QUOTA_TYPE, userId);
+        } catch (RuntimeException e) {
+            logger.error("送れなかった確認コードを消せませんでした: userId={}", userId, e);
+        }
     }
 }
