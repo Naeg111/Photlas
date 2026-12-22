@@ -125,6 +125,17 @@ class AppleLoginControllerTest extends SocialLoginTestBase {
     }
 
     @Test
+    @DisplayName("Spec#163 - clientType がなければ Web として扱い、更新用トークンは返さない")
+    void testLogin_WithoutClientType_ReturnsAccessTokenOnly() throws Exception {
+        Map<String, String> body = loginBody(identityToken().compact());
+        body.remove("clientType");
+
+        postJson("/api/v1/auth/apple", body).andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
+    }
+
+    @Test
     @DisplayName("Spec#163 - 2回目からのログインで Apple がメールアドレスを返さなくても、ログインできる")
     void testLogin_ExistingUserWithoutEmail_LogsIn() throws Exception {
         connectApple(saveUser(CodeConstants.ROLE_USER));

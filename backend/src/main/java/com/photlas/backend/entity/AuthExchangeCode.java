@@ -69,6 +69,8 @@ public class AuthExchangeCode {
 
     /**
      * 確認を待っている連携を結びつける。
+     * Google・LINE だけが使う。Apple は API の応答で結果を返し、コードを使わないので、
+     * リフレッシュトークンは保存せず、表の制約（{@code chk_aec_provider_code}）でも Apple を許していない。
      *
      * @param link 確認を待っている連携
      */

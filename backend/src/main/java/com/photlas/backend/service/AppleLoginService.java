@@ -60,12 +60,13 @@ public class AppleLoginService {
         rejectUnverifiedEmail(identityToken);
         AppleTokens tokens = exchangeCodeOf(identityToken, request.authorizationCode());
         String language = AuthService.resolveRegistrationLanguage(request.language(), acceptLanguage);
+        ClientType clientType = request.clientType() == null ? ClientType.WEB : request.clientType();
 
         try {
             User user = userServiceHelper.processOAuthUser(new OAuth2UserInfo(
                     OAuthProvider.APPLE, identityToken.getSubject(), identityToken.getClaimAsString(CLAIM_EMAIL),
-                    null, null, language, tokens.refreshToken(), clientTypeOf(request)));
-            return tokenService.issue(user, request.clientType());
+                    null, null, language, tokens.refreshToken(), clientType));
+            return tokenService.issue(user, clientType);
         } catch (OAuth2LinkConfirmationException e) {
             return SocialLoginResponse.linkRequired(
                     linkConfirmationService.issue(e.getLink()), e.getLink().provider());
@@ -90,9 +91,5 @@ public class AppleLoginService {
             throw new AppleLoginFailedException("Apple のコードと identity token の持ち主が違います");
         }
         return tokens;
-    }
-
-    private static ClientType clientTypeOf(AppleLoginRequest request) {
-        return request.clientType() == null ? ClientType.WEB : request.clientType();
     }
 }
