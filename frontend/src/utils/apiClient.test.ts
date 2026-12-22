@@ -263,3 +263,19 @@ describe('Spec#131 - uploadFileToS3 で crop メタデータを送信', () => {
     expect(headers['x-amz-meta-crop-zoom']).toBeUndefined()
   })
 })
+
+describe('Spec#162 - uploadFileToS3 の中断', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('途中で止められるよう、中断の合図を渡す', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+    vi.stubGlobal('fetch', fetchMock)
+    const { signal } = new AbortController()
+
+    await uploadFileToS3('https://example.com/upload', new Blob(['test']), undefined, signal)
+
+    expect((fetchMock.mock.calls[0][1] as RequestInit).signal).toBe(signal)
+  })
+})

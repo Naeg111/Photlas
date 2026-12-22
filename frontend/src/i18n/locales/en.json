@@ -198,17 +198,12 @@
   "photo": {
     "contributeTitle": "Post Photo",
     "contributeDescription": "Post a photo with context information",
-    "photoRequired": "Photo (required)",
     "selectPhoto": "Select Photo",
     "photoFormat": "JPEG, PNG, HEIC (max {{maxSize}})",
     "fileSizeError": "File size must be {{maxSize}} or less.",
     "fileFormatError": "Only JPEG, PNG, and HEIC formats are supported.",
     "takenAt": "Date Taken",
-    "takenAtMissingError": "Photos without a date and time taken can't be posted. Please choose the original photo from your camera or smartphone.",
-    "takenAtInvalidError": "Photos with an incorrect date taken (in the future or before 1990) can't be posted. Please check the date and time settings on your camera.",
     "exifReadFailedError": "Couldn't read the photo's information. Please check your connection, reload the page, and try again.",
-    "brokenFileError": "This photo can't be read. Please choose another photo.",
-    "photoRequiredError": "Please select a photo.",
     "zoom": "Zoom",
     "cameraInfo": "Camera Info",
     "camera": "Camera",
@@ -223,17 +218,12 @@
     "locationAutoHint": "Auto-detected from photo GPS data if available",
     "gpsLocationHint": "The location was set automatically from the photo's GPS. You can fine-tune it within 1km.",
     "gpsTooFarError": "Please set the shooting location within 1km of the GPS position.",
-    "locationError": "Please set the location.",
     "locationName": "Location Name",
     "locationNamePlaceholder": "e.g. Tokyo Skytree, Mt. Fuji",
     "categoryRequired": "Category (required, select 1)",
     "deviceTypeRequired": "Device (required)",
     "weatherLabel": "Weather",
     "post": "Post",
-    "uploading": "Uploading",
-    "uploadComplete": "Complete",
-    "sessionExpired": "Session expired. Please log in again",
-    "uploadError": "Error. Please try again later",
     "postPhoto": "Post a new photo",
     "postPhotoTitle": "Post Photo",
     "detailTitle": "Photo Detail",
@@ -252,9 +242,6 @@
     "loadMoreFailed": "Failed to load more photos",
     "quarantined": "This post may violate our content policy and is currently hidden.",
     "pendingReview": "This post is under review and will be published after approval.",
-    "moderationPublished": "Your photo has been published",
-    "moderationStillPending": "Your photo is under review and will be published once the review is complete.",
-    "moderationQuarantined": "Your photo may violate our content policy",
     "notFound": "Photo not found",
     "shootingInfo": "Shooting Info",
     "suggestionSent": "Location suggestion sent",
@@ -270,6 +257,78 @@
     "lightboxTitle": "Enlarged photo view",
     "fullSizeAlt": "Full-size photo",
     "zoomLevel": "Zoom: {{percent}}%"
+  },
+  "photoBatch": {
+    "remaining_one": "You can post {{count}} more photo",
+    "remaining_other": "You can post {{count}} more photos",
+    "addPhotos": "Add Photos",
+    "bulkInput": "Fill In Together",
+    "applyToAll": "Apply to All",
+    "setLocationOnMap": "Set Location on Map",
+    "useThisLocation": "Use This Location",
+    "editTitle": "Edit Photo Info",
+    "backToList": "Back to List",
+    "removePhoto": "Remove This Photo",
+    "submit": "Post with This Info",
+    "resend": "Send Again",
+    "aiMark": "AI",
+    "confirmAiTitle": "Please check the fields filled in by AI",
+    "confirmTitle": "Please check the details before posting",
+    "status": {
+      "waiting": "Waiting",
+      "analyzing": "Analyzing",
+      "sending": "Sending",
+      "completed": "Done",
+      "failed": "Failed",
+      "blocked": "Can't be posted"
+    },
+    "notice": {
+      "location": "Location not set",
+      "deviceType": "Device not selected",
+      "category": "Please select a category",
+      "keywordOverflow": "Some detailed categories didn't fit (up to 3)"
+    },
+    "discard": {
+      "title": "Discard what you entered?",
+      "action": "Discard"
+    },
+    "stopSending": {
+      "title": "Stop sending?",
+      "description": "Photos being sent will also stop. Photos already sent will remain.",
+      "action": "Stop Sending"
+    },
+    "discardRest": {
+      "title_one": "Discard the remaining {{count}} photo?",
+      "title_other": "Discard the remaining {{count}} photos?"
+    },
+    "message": {
+      "dailyLimit": "You can post up to {{limit}} photos in 24 hours. You can post again in {{wait}}.",
+      "maxPhotos_one": "You can post up to {{count}} photo at a time",
+      "maxPhotos_other": "You can post up to {{count}} photos at a time",
+      "overRemaining_one": "You can only post {{count}} more photo",
+      "overRemaining_other": "You can only post {{count}} more photos",
+      "shortage_one": "Photos you can still post: {{remaining}}. Please remove {{count}} photo.",
+      "shortage_other": "Photos you can still post: {{remaining}}. Please remove {{count}} photos.",
+      "takenAtMissing_one": "Removed {{count}} photo without a date and time taken. Please choose the original photo from your camera or smartphone.",
+      "takenAtMissing_other": "Removed {{count}} photos without a date and time taken. Please choose the original photos from your camera or smartphone.",
+      "takenAtInvalid_one": "Removed {{count}} photo with an incorrect date taken (in the future or before 1990). Please check the date and time settings on your camera.",
+      "takenAtInvalid_other": "Removed {{count}} photos with an incorrect date taken (in the future or before 1990). Please check the date and time settings on your camera.",
+      "brokenFile_one": "Removed {{count}} photo that can't be read. Please choose another photo.",
+      "brokenFile_other": "Removed {{count}} photos that can't be read. Please choose other photos.",
+      "duplicate_one": "{{count}} photo you've already selected was not added.",
+      "duplicate_other": "{{count}} photos you've already selected were not added.",
+      "sendFailed": "Some photos couldn't be sent. Please try again with \"Send Again\".",
+      "uploadQuarantined": "This photo can't be posted because it may violate our content policy.",
+      "alreadyPosted": "This photo had already been posted, so your changes were not applied. Please edit it from the photo details."
+    },
+    "moderation": {
+      "published_one": "{{count}} photo has been published",
+      "published_other": "{{count}} photos have been published",
+      "pending_one": "{{count}} photo is under review and will be published once the review is complete",
+      "pending_other": "{{count}} photos are under review and will be published once the review is complete",
+      "quarantined_one": "{{count}} photo has been hidden because it may violate our content policy",
+      "quarantined_other": "{{count}} photos have been hidden because they may violate our content policy"
+    }
   },
   "profile": {
     "posts": "Posts",
@@ -585,8 +644,6 @@
     "other": "Other"
   },
   "aiPrefill": {
-    "banner": "Some fields were auto-filled by AI. Please review the content.",
-    "analyzing": "Analyzing with AI...",
     "error": "Auto-fill failed. Please select main category and weather conditions manually."
   },
   "weather": {

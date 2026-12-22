@@ -104,30 +104,27 @@ function buildPng({ width = 10, height = 10, color = [0, 128, 255], exif }: PngO
   ])
 }
 
-/**
- * Spec#161: 撮影日時・オフセットを指定した写真を作る（setInputFiles にそのまま渡せる）。
- * 何も渡さなければ、EXIF のない画像（スクリーンショットなど）になる。
- */
-export function createPhotoFile(exif?: ExifOptions): { name: string; mimeType: string; buffer: Buffer } {
-  return {
-    name: 'photo.png',
-    mimeType: 'image/png',
-    buffer: buildPng({ exif: exif && buildExif(exif) }),
-  }
+/** Playwright の setInputFiles にそのまま渡せる写真 */
+export interface PhotoFile {
+  name: string
+  mimeType: string
+  buffer: Buffer
 }
 
 /**
- * テスト用画像を保存（ユーティリティ関数）
+ * Spec#161: 撮影日時・オフセットを指定した写真を作る。
+ * 何も渡さなければ、EXIF のない画像（スクリーンショットなど）になる。
+ *
+ * ファイル名・大きさ・撮影日時が同じ写真は、2枚目を選べない（Spec#162 3.1）。
+ * 何枚も選ぶテストでは、name か撮影日時を変える。
  */
-export function saveTestImage(
-  filePath: string,
-  width: number = 10,
-  height: number = 10,
-  color: [number, number, number] = [0, 128, 255]
-): void {
-  const dir = path.dirname(filePath)
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true })
+export function createPhotoFile(
+  exif?: ExifOptions,
+  { name = 'photo.png', ...image }: Pick<PngOptions, 'width' | 'height' | 'color'> & { name?: string } = {}
+): PhotoFile {
+  return {
+    name,
+    mimeType: 'image/png',
+    buffer: buildPng({ ...image, exif: exif && buildExif(exif) }),
   }
-  fs.writeFileSync(filePath, buildPng({ width, height, color }))
 }

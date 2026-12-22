@@ -1,7 +1,8 @@
+import { createRef } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { InlineMapPicker, DEFAULT_CENTER } from './InlineMapPicker'
+import { InlineMapPicker, DEFAULT_CENTER, type InlineMapPickerHandle } from './InlineMapPicker'
 import i18n from '../i18n'
 
 /**
@@ -338,6 +339,26 @@ describe('InlineMapPicker - Spec#53: Mapbox移行', () => {
       getCapturedOnMoveEnd()!({ target: mockMap })
 
       expect(onPositionChange).toHaveBeenCalledWith({ lat: 35.6585, lng: 139.7454 })
+    })
+  })
+
+  // Spec#162 3.4: 「この場所にする」を押したときに、ピンの位置を読む
+  describe('今のピンの位置（getCenter）', () => {
+    const renderWithHandle = (position: { lat: number; lng: number } | null = null) => {
+      const ref = createRef<InlineMapPickerHandle>()
+      render(<InlineMapPicker {...defaultProps} position={position} ref={ref} />)
+      return ref
+    }
+
+    it('地図を動かしていなくても、今の中心を小数点以下6桁で返す', () => {
+      mockMap.getCenter.mockReturnValue({ lng: 139.65031234567, lat: 35.67621234567 })
+      expect(renderWithHandle().current?.getCenter()).toEqual({ lat: 35.676212, lng: 139.650312 })
+    })
+
+    it('検索の候補などへ移動している途中なら、移動先を返す', () => {
+      mockMap.getCenter.mockReturnValue({ lng: 139.6503, lat: 35.6762 })
+      const ref = renderWithHandle({ lat: 43.06417, lng: 141.34694 })
+      expect(ref.current?.getCenter()).toEqual({ lat: 43.06417, lng: 141.34694 })
     })
   })
 

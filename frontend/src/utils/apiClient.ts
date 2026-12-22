@@ -185,120 +185,6 @@ export async function fetchSpots(params: SpotSearchParams): Promise<SpotResponse
 // ============================================================
 
 /**
- * Presigned URL取得リクエストの型定義
- */
-export interface UploadUrlRequest {
-  extension: string
-  contentType: string
-  // Spec#131: ユーザー指定範囲のクロップ情報（投稿写真のみ・avatar は省略）
-  cropCenterX?: number
-  cropCenterY?: number
-  cropZoom?: number
-}
-
-/**
- * Presigned URLレスポンスの型定義
- */
-export interface UploadUrlResponse {
-  uploadUrl: string
-  objectKey: string
-}
-
-/**
- * 写真メタデータ作成リクエストの型定義
- */
-export interface CreatePhotoRequest {
-  placeName?: string
-  s3ObjectKey: string
-  /** 撮影日時（カメラの時計の時刻。`YYYY-MM-DDTHH:mm:ss`。末尾に Z や +09:00 を付けると 400 になる） */
-  takenAt: string
-  /** Spec#161: takenAt の UTC オフセット（分）。送るときは takenAtOffsetSource も必須 */
-  takenAtOffsetMinutes?: number
-  /** Spec#161: オフセットの出どころ（codeConstants の SHOT_AT_OFFSET_SOURCE_*） */
-  takenAtOffsetSource?: number
-  latitude: number
-  longitude: number
-  categories: string[]
-  weather?: number
-  deviceType?: number
-  cameraBody?: string
-  cameraLens?: string
-  focalLength35mm?: number
-  fValue?: string
-  shutterSpeed?: string
-  iso?: number
-  imageWidth?: number
-  imageHeight?: number
-  cropCenterX?: number
-  cropCenterY?: number
-  cropZoom?: number
-  /** Spec#146: 撮影場所が EXIF GPS 由来か（既定 false）。指摘の距離上限判定に使う */
-  locationFromExif?: boolean
-  /**
-   * Spec#135: ユーザーが選択した詳細カテゴリー（キーワード）の tagId 群。
-   * これを送らないと backend の savePhotoTags が早期 return し photo_tags に保存されない。
-   */
-  tagIds?: number[]
-  /** Spec#135: 上記 tagIds のうち、元々 AI 提案だったものの subset（assigned_by の判定に使う）。 */
-  aiOriginatedTagIds?: number[]
-  /** Spec#119: AI 解析で発行された analyzeToken。backend が photo_ai_predictions に紐づける。 */
-  analyzeToken?: string
-}
-
-/**
- * 写真投稿（POST /photos）のレスポンスの型定義
- *
- * バックエンドの PhotoResponse（@JsonProperty でスネークケース）に合わせる。
- * Spec#54: 以前は photoId などキャメルケースで書かれていたため、
- * photo.photoId が常に undefined になり、審査状態の確認が始まっていなかった。
- */
-export interface PhotoResponse {
-  photo: {
-    photo_id: number
-    place_name?: string
-    image_url: string
-    shot_at: string
-    weather: number | null
-    is_favorited: boolean
-    favorite_count: number
-    moderation_status?: number
-    thumbnail_url?: string
-  }
-  spot: {
-    spot_id: number
-    latitude: number
-    longitude: number
-  }
-  user: {
-    user_id: number
-    username: string
-    profile_image_url?: string
-  }
-}
-
-/**
- * 写真アップロード用のPresigned URLを取得
- * @param request 拡張子とコンテンツタイプ
- * @returns Presigned URLとオブジェクトキー
- */
-export async function getPhotoUploadUrl(request: UploadUrlRequest): Promise<UploadUrlResponse> {
-  const response = await fetch(`${API_BASE_URL}/photos/upload-url`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeaders(),
-    },
-    body: JSON.stringify(request),
-  })
-
-  if (!response.ok) {
-    throw new ApiError(`Failed to get upload URL: ${response.status}`, response.status)
-  }
-
-  return response.json()
-}
-
-/**
  * Spec#100: S3 タグベース孤立ファイル対応
  *
  * presigned URL は status=pending タグを必須とする署名で発行されているため、
@@ -361,11 +247,13 @@ export interface S3UploadCropMetadata {
  * @param uploadUrl Presigned URL
  * @param file アップロードするファイル
  * @param crop  Spec#131: ユーザー指定のクロップ範囲（投稿写真のみ・avatar は省略可）
+ * @param signal Spec#162: 投稿画面を閉じたときに、送っている途中で止めるための合図
  */
 export async function uploadFileToS3(
   uploadUrl: string,
   file: Blob,
   crop?: S3UploadCropMetadata,
+  signal?: AbortSignal,
 ): Promise<void> {
   const headers: Record<string, string> = {
     'Content-Type': file.type,
@@ -381,31 +269,10 @@ export async function uploadFileToS3(
     method: 'PUT',
     body: file,
     headers,
+    signal,
   })
 
   if (!response.ok) {
     throw new ApiError(`Failed to upload file to S3: ${response.status}`, response.status)
   }
-}
-
-/**
- * 写真メタデータを保存
- * @param request 写真メタデータ
- * @returns 作成された写真情報
- */
-export async function createPhoto(request: CreatePhotoRequest): Promise<PhotoResponse> {
-  const response = await fetch(`${API_BASE_URL}/photos`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeaders(),
-    },
-    body: JSON.stringify(request),
-  })
-
-  if (!response.ok) {
-    throw new ApiError(`Failed to create photo: ${response.status}`, response.status)
-  }
-
-  return response.json()
 }

@@ -150,6 +150,16 @@ export const DEVICE_TYPE_LABELS: Record<number, string> = {
   [DEVICE_TYPE_OTHER]: 'その他',
 }
 
+/** 機材種別コードに対応する i18n キー。表示名は言語に依存するため、このキー経由で t() を引く。 */
+export const DEVICE_TYPE_I18N_KEYS: Record<number, string> = {
+  [DEVICE_TYPE_SLR]: 'deviceType.slr',
+  [DEVICE_TYPE_MIRRORLESS]: 'deviceType.mirrorless',
+  [DEVICE_TYPE_COMPACT]: 'deviceType.compact',
+  [DEVICE_TYPE_SMARTPHONE]: 'deviceType.smartphone',
+  [DEVICE_TYPE_FILM]: 'deviceType.film',
+  [DEVICE_TYPE_OTHER]: 'deviceType.other',
+}
+
 /** 機材種別の選択肢（select用） */
 export const DEVICE_TYPE_OPTIONS = [
   { value: DEVICE_TYPE_SLR, label: '一眼レフ' },

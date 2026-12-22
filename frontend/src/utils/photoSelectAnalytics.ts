@@ -8,11 +8,18 @@
 import type { PhotoRejectReason } from './extractExif'
 
 /**
- * @param reason   弾いた理由
- * @param mimeType ファイルの MIME タイプ（例: image/jpeg）
+ * Spec#162: まとめて何枚も弾いたときは、理由とファイルの形式が同じ写真を1件にまとめ、枚数を入れて送る。
  */
-export function trackPhotoSelectRejected(reason: PhotoRejectReason, mimeType: string): void {
+export function trackPhotoSelectRejected(rejected: readonly { reason: PhotoRejectReason; file: File }[]): void {
   // 広告ブロッカーなどで gtag がない場合は何もしない（aiPrefillAnalytics と同じ）
   if (typeof gtag !== 'function') return
-  gtag('event', 'photo_select_rejected', { reason, file_type: mimeType.replace('image/', '') })
+
+  const groups = new Map<string, { reason: PhotoRejectReason; file_type: string; photo_count: number }>()
+  for (const { reason, file } of rejected) {
+    const fileType = file.type.replace('image/', '')
+    const key = `${reason}:${fileType}`
+    const group = groups.get(key) ?? { reason, file_type: fileType, photo_count: 0 }
+    groups.set(key, { ...group, photo_count: group.photo_count + 1 })
+  }
+  groups.forEach((params) => gtag('event', 'photo_select_rejected', params))
 }

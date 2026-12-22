@@ -1,62 +1,41 @@
 import * as fs from 'fs'
 import { test, expect, Page } from '@playwright/test'
+import { clearStorage, createAccountAndLogin, initCookieConsent, waitForSplash } from './helpers/auth'
 import {
-  waitForSplash,
-  createAccountAndLogin,
-  clearStorage,
-  initCookieConsent,
-  TEST_PASSWORD,
-} from './helpers/auth'
-import { getTestImagePath, ensureFixtures, saveTestImage } from './helpers/test-image'
-import {
+  backToList,
+  expectDialogClosed,
   expectMessageOnTop,
   mockPhotoPostingApis,
+  openEditor,
   openPhotoContributionDialog,
+  photoCards,
   selectCategory,
+  selectOption,
+  selectPhotos,
+  setLocationOnMap,
+  submitWithConfirmation,
 } from './helpers/photo-contribution'
+import { createPhotoFile, getTestImagePath } from './helpers/test-image'
 
 /**
- * 写真投稿機能 E2Eテスト
+ * 写真投稿機能 E2Eテスト（Spec#162: 複数枚の投稿）
  *
- * テスト対象:
- * 1. 写真選択と保存
- * 2. 投稿成功フロー
- * 3. 必須入力バリデーション
- * 4. ファイルサイズ・形式バリデーション
- * 5. カテゴリ選択（1つだけ選べる）
- * 6. 位置情報設定
- * 7. HEIC形式対応
- *
- * 前提条件:
- * - テスト環境（test.photlas.jp）が稼働していること
- * - ログイン済みの状態でテスト実行
+ * 期待値は SPEC-0162 の 3章（画面の文言は 3.12・3.19）から決めている。
+ * 解析・送信・審査の細かい場合分けは単体テストで確かめ、ここでは画面を通した主な流れを確かめる。
  */
 
-// テスト用定数（Spec#159: 「星空」を「星」に改名し、「レジャー・施設」を「その他」の前に追加した）
+// Spec#159: 「星空」を「星」に改名し、「レジャー・施設」を「その他」の前に追加した
 const PHOTO_CATEGORIES = [
   '自然風景', '街並み', '建造物', '夜景', 'グルメ', '植物',
   '動物', '野鳥', '自動車', 'バイク', '鉄道', '飛行機', '星', 'レジャー・施設', 'その他',
 ]
+const DEVICE_TYPES = ['一眼レフ', 'ミラーレス', 'コンパクトデジカメ', 'スマートフォン', 'フィルム', 'その他']
+const WEATHERS = ['晴れ', '曇り', '雨', '雪']
 
 /** 選べる写真の大きさの上限（Spec#119 9.2） */
 const MAX_PHOTO_BYTES = 100 * 1024 * 1024
 
-// テスト用の固定アカウント（E2Eテスト用に事前作成）
-const TEST_ACCOUNT = {
-  email: 'e2e-photo-test@example.com',
-  password: TEST_PASSWORD,
-}
-
-/**
- * 投稿ダイアログが開けない場合（未ログイン）、ログイン要求ダイアログが表示されることを確認
- */
-async function expectLoginRequiredDialog(page: Page): Promise<void> {
-  await expect(page.getByText('ログインが必要です')).toBeVisible({ timeout: 5000 })
-}
-
-/** 投稿の地図の上に出る案内（ja.json の photo.locationInstruction） */
-const LOCATION_INSTRUCTION = 'マップをドラッグして撮影場所にピンを合わせてください'
-/** 位置情報のない写真を選んだときのピンの既定の位置（東京駅。PhotoContributionDialog と同じ） */
+/** 位置情報のない写真を開いたときの、地図の最初の位置（東京駅） */
 const DEFAULT_PIN_POSITION = { lat: 35.6812, lng: 139.7671 }
 /** 地図をドラッグする距離（px） */
 const MAP_DRAG_PX = 150
@@ -65,19 +44,47 @@ const MIN_DRAG_SHIFT_DEG = 0.001
 /** 地図の移動（アニメーション）が終わるまで待つ時間 */
 const MAP_SETTLE_MS = 2000
 
-/**
- * テスト用画像ファイルを準備
- */
-function ensureTestImages(): void {
-  ensureFixtures()
+/** 撮影日時と GPS のある写真。撮影日時の古い順に 朝・昼・夜 */
+const MORNING = createPhotoFile({ dateTimeOriginal: '2025:11:11 08:00:00' }, { name: 'morning.png' })
+const NOON = createPhotoFile({ dateTimeOriginal: '2025:11:11 12:00:00' }, { name: 'noon.png', width: 20 })
+const NIGHT = createPhotoFile({ dateTimeOriginal: '2025:11:11 20:00:00' }, { name: 'night.png', width: 30 })
+
+/** AI がカテゴリー「夜景」・天気「晴れ」・詳細カテゴリー1つを推定した応答 */
+const ANALYSIS = {
+  categories: [204],
+  weather: 401,
+  suggestedTags: [{ tagId: 999001, slug: 'e2e-tag', displayName: 'テスト用の詳細カテゴリー', confidence: 0.9 }],
+}
+
+const postButton = (page: Page) => page.getByRole('button', { name: '投稿する', exact: true })
+const dialogHeading = (page: Page) => page.getByRole('heading', { name: '写真を投稿' })
+
+/** 一覧の index 枚目のカードに出ている値（カテゴリー・天気・機材種別・詳細カテゴリー） */
+const cardValues = (page: Page, index = 0) => photoCards(page).nth(index).getByTestId('photo-value')
+
+/** ログインして投稿画面を開く */
+async function loginAndOpen(page: Page, accountPrefix: string): Promise<void> {
+  await createAccountAndLogin(page, accountPrefix)
+  await openPhotoContributionDialog(page)
+}
+
+/** 地図の真ん中から左へドラッグする。中心に固定されたピンの位置は、東（経度が大きい方）へずれる */
+async function dragMapToEast(page: Page): Promise<void> {
+  const map = page.getByTestId('inline-map-picker')
+  await expect(map.locator('canvas.mapboxgl-canvas')).toBeVisible({ timeout: 10000 })
+  await page.waitForTimeout(MAP_SETTLE_MS)
+  const box = await map.boundingBox()
+  if (!box) throw new Error('地図の位置を取得できません')
+  const startX = box.x + box.width / 2
+  const startY = box.y + box.height / 2
+  await page.mouse.move(startX, startY)
+  await page.mouse.down()
+  await page.mouse.move(startX - MAP_DRAG_PX, startY, { steps: 10 })
+  await page.mouse.up()
+  await page.waitForTimeout(MAP_SETTLE_MS)
 }
 
 test.describe('写真投稿機能', () => {
-  test.beforeAll(() => {
-    // テスト画像を事前に生成
-    ensureTestImages()
-  })
-
   test.beforeEach(async ({ page }) => {
     await initCookieConsent(page)
     await page.goto('/')
@@ -85,476 +92,306 @@ test.describe('写真投稿機能', () => {
     await clearStorage(page)
   })
 
-  // ============================================================
-  // 投稿ダイアログの基本表示テスト
-  // ============================================================
-
-  test.describe('投稿ダイアログの基本表示', () => {
+  test.describe('投稿ダイアログの表示', () => {
     test('未ログイン状態で投稿ボタンを押すとログイン要求ダイアログが表示される', async ({ page }) => {
-      // 投稿ボタンをクリック
       await page.getByRole('button', { name: '投稿' }).click()
-
-      // ログイン要求ダイアログが表示される
-      await expectLoginRequiredDialog(page)
+      await expect(page.getByText('ログインが必要です')).toBeVisible({ timeout: 5000 })
     })
 
-    test('ログイン状態で投稿ボタンを押すと投稿ダイアログが表示される', async ({ page }) => {
-      // ログイン
-      await createAccountAndLogin(page, 'photo-dialog')
-
-      // 投稿ダイアログを開く
-      await openPhotoContributionDialog(page)
-
-      // ダイアログの主要要素が表示されている
-      await expect(page.getByRole('heading', { name: '写真を投稿' })).toBeVisible()
-      await expect(page.getByText('写真を選択')).toBeVisible()
-      await expect(page.getByRole('button', { name: '投稿する' })).toBeVisible()
+    test('写真を選ぶボタンと、あと何枚投稿できるかが出る。写真を選ぶまでは投稿できない', async ({ page }) => {
+      await loginAndOpen(page, 'photo-dialog')
+      await expect(page.getByRole('button', { name: '写真を選択' })).toBeEnabled()
+      // 投稿したことのないアカウントなので、24時間の上限（100枚）がそのまま残っている
+      await expect(page.getByText('あと100枚投稿できます')).toBeVisible()
+      await expect(postButton(page)).toBeDisabled()
     })
 
-    test('Spec#159 - 投稿ダイアログに15種類のカテゴリーが表示される', async ({ page }) => {
-      await createAccountAndLogin(page, 'photo-categories')
-      await openPhotoContributionDialog(page)
+    test('残り枚数が0のときは、写真を選べず、上限のメッセージ（待ち時間つき）が出る', async ({ page }) => {
+      await page.route('**/api/v1/users/me/post-quota', (route) =>
+        route.fulfill({
+          json: {
+            postLimit: 100, postsUsed: 100, postsRemaining: 0,
+            analyzeLimit: 150, analyzesUsed: 100, analyzesRemaining: 50,
+            uploadUrlLimit: 150, uploadUrlsUsed: 100, uploadUrlsRemaining: 50,
+            // 2時間29分1秒。分の単位に切り上げて「2時間30分」と出す（3.12）
+            retryAfterSeconds: 2 * 3600 + 29 * 60 + 1,
+          },
+        })
+      )
+      await loginAndOpen(page, 'photo-quota')
+      await expectMessageOnTop(
+        page,
+        '24時間で投稿できるのは100枚までです。あと2時間30分で、また投稿できるようになります。'
+      )
+      await expect(page.getByRole('button', { name: '写真を選択' })).toBeDisabled()
+    })
+  })
 
-      // 全カテゴリーがチェックボックスとして表示され、ほかにはないことを確認
+  test.describe('写真の選択', () => {
+    test('まとめて選んだ写真が、撮影日時の古い順に並ぶ。あとから追加もでき、✕ で外せる', async ({ page }) => {
+      await loginAndOpen(page, 'photo-select')
+      await selectPhotos(page, [NIGHT, MORNING])
+      await expect(photoCards(page)).toHaveCount(2)
+      await expect(page.getByRole('button', { name: '写真を追加' })).toBeVisible()
+      await selectPhotos(page, NOON)
+      await expect(photoCards(page)).toHaveCount(3)
+
+      for (const [index, takenAt] of ['08:00', '12:00', '20:00'].entries()) {
+        await openEditor(page, index)
+        await expect(page.getByText(`2025年11月11日 ${takenAt}`)).toBeVisible()
+        await backToList(page)
+      }
+
+      await photoCards(page).nth(1).getByRole('button', { name: 'この写真を外す' }).click()
+      await expect(photoCards(page)).toHaveCount(2)
+      await openEditor(page, 1)
+      await expect(page.getByText('2025年11月11日 20:00')).toBeVisible()
+    })
+
+    test('すでに選んでいる写真は追加されず、そのことが表示される', async ({ page }) => {
+      await loginAndOpen(page, 'photo-duplicate')
+      await selectPhotos(page, MORNING)
+      await expect(photoCards(page)).toHaveCount(1)
+      await selectPhotos(page, [MORNING, NOON])
+      await expectMessageOnTop(page, 'すでに選んでいる写真1枚は追加しませんでした。')
+      await expect(photoCards(page)).toHaveCount(2)
+    })
+
+    test('100MBを超える写真だけが外れ、ほかの写真は追加される', async ({ page }, testInfo) => {
+      await loginAndOpen(page, 'validation-size')
+      // 中身は空のまま、大きさだけを上限より 1 バイト大きくしたファイルを作る
+      const largeFilePath = testInfo.outputPath('large.jpg')
+      fs.writeFileSync(largeFilePath, '')
+      fs.truncateSync(largeFilePath, MAX_PHOTO_BYTES + 1)
+
+      await selectPhotos(page, [largeFilePath, getTestImagePath('small')])
+      await expectMessageOnTop(page, 'ファイルサイズは100MB以下にしてください。')
+      await expect(photoCards(page)).toHaveCount(1)
+    })
+
+    test('非対応形式（GIF）のファイルは選択できない', async ({ page }) => {
+      await loginAndOpen(page, 'validation-format')
+      await selectPhotos(page, getTestImagePath('invalid'))
+      await expectMessageOnTop(page, 'JPEG、PNG、HEIC形式のファイルのみ対応しています。')
+      await expect(photoCards(page)).toHaveCount(0)
+    })
+  })
+
+  test.describe('足りない項目', () => {
+    test('場所と機材種別が入るまで投稿できない。カテゴリーは空のまま押せるが、確認の段階で選ぶまで送れない', async ({ page }) => {
+      const requests = await mockPhotoPostingApis(page)
+      await loginAndOpen(page, 'validation-required')
+      await selectPhotos(page, getTestImagePath('small'))
+      const card = photoCards(page).first()
+      await expect(card.getByText('場所が未指定')).toBeVisible()
+      await expect(card.getByText('機材種別が未選択')).toBeVisible()
+      await expect(postButton(page)).toBeDisabled()
+
+      await setLocationOnMap(page)
+      await expect(card.getByText('場所が未指定')).not.toBeVisible()
+      await expect(postButton(page)).toBeDisabled()
+
+      await openEditor(page)
+      await selectOption(page, '一眼レフ')
+      await backToList(page)
+      await expect(card.getByText('機材種別が未選択')).not.toBeVisible()
+      await expect(card.getByText('カテゴリーを選んでください')).not.toBeVisible()
+      await postButton(page).click()
+
+      // AI 解析が失敗したので、AI の値なしで確認の段階に進む（3.5）
+      const submitButton = page.getByRole('button', { name: 'この内容で投稿する' })
+      await expect(page.getByText('投稿する前に内容を確かめてください')).toBeVisible()
+      await expect(card.getByText('カテゴリーを選んでください')).toBeVisible()
+      await expect(submitButton).toBeDisabled()
+
+      await openEditor(page)
+      await selectCategory(page, '自然風景')
+      await backToList(page)
+      await expect(submitButton).toBeEnabled()
+      expect(requests).toHaveLength(0)
+    })
+  })
+
+  test.describe('1枚分の編集画面', () => {
+    test.beforeEach(async ({ page }) => {
+      await loginAndOpen(page, 'photo-editor')
+      await selectPhotos(page, MORNING)
+      await openEditor(page)
+    })
+
+    test('トリミングの枠・地図と、15種類のカテゴリー・6種類の機材種別・4種類の天気が出る', async ({ page }) => {
+      await expect(page.getByTestId('photo-crop-area')).toBeVisible()
+      await expect(page.getByTestId('inline-map-picker')).toBeVisible()
       for (const category of PHOTO_CATEGORIES) {
         await expect(page.getByRole('checkbox', { name: category, exact: true })).toBeVisible()
       }
-      await expect(page.getByRole('checkbox')).toHaveCount(15)
-    })
-  })
-
-  // ============================================================
-  // 写真選択・プレビューテスト
-  // ============================================================
-
-  test.describe('写真選択とプレビュー', () => {
-    test('写真を選択するとプレビューが表示される', async ({ page }) => {
-      await createAccountAndLogin(page, 'photo-preview')
-      await openPhotoContributionDialog(page)
-
-      // ファイル選択
-      const testImagePath = getTestImagePath('small')
-      const fileInput = page.locator('input[type="file"]')
-      await fileInput.setInputFiles(testImagePath)
-
-      // プレビュー画像が表示される
-      await expect(page.locator('[data-testid="photo-crop-area"]')).toBeVisible({ timeout: 5000 })
+      await expect(page.getByRole('checkbox')).toHaveCount(PHOTO_CATEGORIES.length)
+      for (const name of [...DEVICE_TYPES, ...WEATHERS]) {
+        // 「その他」はカテゴリーにもあるので、カテゴリーではないほう（あとに並ぶ）を確かめる
+        await expect(page.getByRole('button', { name, exact: true }).last()).toBeVisible()
+      }
     })
 
-    test('選択した写真を削除できる', async ({ page }) => {
-      await createAccountAndLogin(page, 'photo-delete')
-      await openPhotoContributionDialog(page)
-
-      // ファイル選択
-      const testImagePath = getTestImagePath('small')
-      const fileInput = page.locator('input[type="file"]')
-      await fileInput.setInputFiles(testImagePath)
-
-      // プレビューが表示される
-      await expect(page.locator('[data-testid="photo-crop-area"]')).toBeVisible()
-
-      // 削除ボタンをクリック
-      await page.getByRole('button', { name: '削除', exact: true }).click()
-
-      // プレビューが消える
-      await expect(page.locator('[data-testid="photo-crop-area"]')).not.toBeVisible()
-    })
-  })
-
-  // ============================================================
-  // バリデーションテスト
-  // ============================================================
-
-  test.describe('バリデーション', () => {
-    test.describe('必須入力バリデーション', () => {
-      test('写真が未選択の場合は投稿できない', async ({ page }) => {
-        await createAccountAndLogin(page, 'validation-photo')
-        await openPhotoContributionDialog(page)
-
-        // 写真のほかの必須項目（カテゴリーと機材種別）を選ぶ
-        await selectCategory(page, '自然風景')
-        await page.getByText('一眼レフ', { exact: true }).click()
-
-        // 投稿ボタンがdisabledであることを確認
-        const submitButton = page.getByRole('button', { name: '投稿する' })
-        await expect(submitButton).toBeDisabled()
-      })
-
-      test('写真・カテゴリー・機材種別を選ぶと投稿ボタンが有効になる', async ({ page }) => {
-        await mockPhotoPostingApis(page)
-        await createAccountAndLogin(page, 'validation-required')
-        await openPhotoContributionDialog(page)
-
-        const testImagePath = getTestImagePath('small')
-        await page.locator('input[type="file"]').setInputFiles(testImagePath)
-        await expect(page.locator('[data-testid="photo-crop-area"]')).toBeVisible()
-        await selectCategory(page, '自然風景')
-        await page.getByText('一眼レフ', { exact: true }).click()
-
-        // 位置は写真を選ぶと自動で入るため、投稿ボタンが有効になる
-        const submitButton = page.getByRole('button', { name: '投稿する' })
-        await expect(submitButton).toBeEnabled({ timeout: 3000 })
-      })
-
-      test('カテゴリが未選択の場合は投稿できない', async ({ page }) => {
-        await mockPhotoPostingApis(page)
-        await createAccountAndLogin(page, 'validation-category')
-        await openPhotoContributionDialog(page)
-
-        // カテゴリーのほかの必須項目（写真と機材種別）を選ぶ
-        const testImagePath = getTestImagePath('small')
-        await page.locator('input[type="file"]').setInputFiles(testImagePath)
-        await expect(page.locator('[data-testid="photo-crop-area"]')).toBeVisible()
-        await page.getByText('一眼レフ', { exact: true }).click()
-
-        // 投稿ボタンがdisabledであることを確認
-        const submitButton = page.getByRole('button', { name: '投稿する' })
-        await expect(submitButton).toBeDisabled()
-      })
-    })
-
-    test.describe('ファイルバリデーション', () => {
-      test('100MBを超えるファイルは選択できない', async ({ page }, testInfo) => {
-        await createAccountAndLogin(page, 'validation-size')
-        await openPhotoContributionDialog(page)
-
-        // 中身は空のまま、大きさだけを上限より 1 バイト大きくしたファイルを作る
-        const largeFilePath = testInfo.outputPath('large.jpg')
-        fs.writeFileSync(largeFilePath, '')
-        fs.truncateSync(largeFilePath, MAX_PHOTO_BYTES + 1)
-        await page.locator('input[type="file"]').setInputFiles(largeFilePath)
-
-        // メッセージが出て、プレビューは表示されない（Spec#119 9.2・Spec#162）
-        await expectMessageOnTop(page, 'ファイルサイズは100MB以下にしてください。')
-        await expect(page.locator('[data-testid="photo-crop-area"]')).not.toBeVisible()
-      })
-
-      test('非対応形式（GIF）のファイルは選択できない', async ({ page }) => {
-        await createAccountAndLogin(page, 'validation-format')
-        await openPhotoContributionDialog(page)
-
-        await page.locator('input[type="file"]').setInputFiles(getTestImagePath('invalid'))
-
-        // メッセージが出て、プレビューは表示されない（Spec#162）
-        await expectMessageOnTop(page, 'JPEG、PNG、HEIC形式のファイルのみ対応しています。')
-        await expect(page.locator('[data-testid="photo-crop-area"]')).not.toBeVisible()
-      })
-    })
-  })
-
-  // ============================================================
-  // カテゴリ選択テスト
-  // ============================================================
-
-  test.describe('カテゴリ選択', () => {
-    test('単一カテゴリを選択できる', async ({ page }) => {
-      await createAccountAndLogin(page, 'category-single')
-      await openPhotoContributionDialog(page)
-
-      await selectCategory(page, '自然風景')
-
-      // チェックされていることを確認
-      await expect(page.getByRole('checkbox', { name: '自然風景' })).toBeChecked()
-    })
-
-    test('Spec#159 - 2つ目のカテゴリを選ぶと、1つ目と入れ替わる', async ({ page }) => {
-      await createAccountAndLogin(page, 'category-replace')
-      await openPhotoContributionDialog(page)
-
+    test('Spec#159 - カテゴリーは1つだけ選べる。押し直しても外れない', async ({ page }) => {
       await selectCategory(page, '自然風景')
       await expect(page.getByRole('checkbox', { name: '自然風景' })).toBeChecked()
+
       await selectCategory(page, '街並み')
-
-      // 後から選んだ 1 つだけが選ばれている
       await expect(page.getByRole('checkbox', { name: '街並み' })).toBeChecked()
-      await expect(page.getByRole('checkbox', { name: '自然風景' })).not.toBeChecked()
       await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1)
+
+      await selectCategory(page, '街並み')
+      await expect(page.getByRole('checkbox', { name: '街並み' })).toBeChecked()
     })
 
-    test('Spec#159 - 選択したカテゴリをもう一度押しても、選ばれたまま', async ({ page }) => {
-      await createAccountAndLogin(page, 'category-reselect')
-      await openPhotoContributionDialog(page)
-
-      const categoryCheckbox = page.getByRole('checkbox', { name: '自然風景' })
-
-      await selectCategory(page, '自然風景')
-      await expect(categoryCheckbox).toBeChecked()
-
-      // カテゴリーは必須で 1 つだけ選ぶもの（ラジオボタンと同じ）なので、押し直しても外れない
-      await selectCategory(page, '自然風景')
-      await expect(categoryCheckbox).toBeChecked()
-    })
-  })
-
-  // ============================================================
-  // 位置情報設定テスト
-  // ============================================================
-
-  test.describe('位置情報設定', () => {
-    test('地図で位置を選択できる', async ({ page }) => {
-      await createAccountAndLogin(page, 'location-map')
-      await openPhotoContributionDialog(page)
-
-      // 写真を選択すると位置情報がデフォルトで設定される
-      const testImagePath = getTestImagePath('small')
-      await page.locator('input[type="file"]').setInputFiles(testImagePath)
-      await expect(page.locator('[data-testid="photo-crop-area"]')).toBeVisible()
-
-      // InlineMapPickerが表示されていることで位置設定済みを確認
-      await expect(page.getByText(LOCATION_INSTRUCTION)).toBeVisible({ timeout: 5000 })
+    test('天気は、もう一度押すと選択を外せる', async ({ page }) => {
+      const sunny = page.getByRole('button', { name: '晴れ', exact: true })
+      await sunny.click()
+      await expect(sunny).toHaveAttribute('aria-pressed', 'true')
+      await sunny.click()
+      await expect(sunny).toHaveAttribute('aria-pressed', 'false')
     })
 
-    test('地図をドラッグすると、投稿する位置が変わる', async ({ page }) => {
-      const createPhotoRequests = await mockPhotoPostingApis(page)
-
-      await createAccountAndLogin(page, 'location-change')
-      await openPhotoContributionDialog(page)
-
-      // 位置情報（EXIF の GPS）のない写真を選ぶと、ピンは既定の位置（東京駅）に置かれる
-      await page.locator('input[type="file"]').setInputFiles(getTestImagePath('small'))
-      await expect(page.getByText(LOCATION_INSTRUCTION)).toBeVisible({ timeout: 5000 })
-      const mapPicker = page.getByTestId('inline-map-picker')
-      await expect(mapPicker.locator('canvas.mapboxgl-canvas')).toBeVisible({ timeout: 10000 })
-      // 既定の位置への移動（アニメーション）が終わるのを待ってから、地図全体が見える位置までスクロールする
-      await page.waitForTimeout(MAP_SETTLE_MS)
-      await mapPicker.scrollIntoViewIfNeeded()
-
-      // 地図を左へドラッグする。中心に固定されたピンの位置は、東（経度が大きい方）へずれる
-      const box = await mapPicker.boundingBox()
-      if (!box) throw new Error('地図の位置を取得できません')
-      const startX = box.x + box.width / 2
-      const startY = box.y + box.height / 2
-      await page.mouse.move(startX, startY)
-      await page.mouse.down()
-      await page.mouse.move(startX - MAP_DRAG_PX, startY, { steps: 10 })
-      await page.mouse.up()
-      await page.waitForTimeout(MAP_SETTLE_MS)
-
-      // 必須項目を選んで投稿する
-      await page.getByText('自然風景', { exact: true }).click()
-      await page.getByText('スマートフォン', { exact: true }).click()
-      const submitButton = page.getByRole('button', { name: '投稿する' })
-      await expect(submitButton).toBeEnabled({ timeout: 3000 })
-      await submitButton.click()
-
-      // 投稿の API に、ドラッグした後の位置が送られる
-      await expect.poll(() => createPhotoRequests.length, { timeout: 15000 }).toBe(1)
-      const { latitude, longitude } = createPhotoRequests[0]
-      expect(longitude).toBeGreaterThan(DEFAULT_PIN_POSITION.lng + MIN_DRAG_SHIFT_DEG)
-      expect(Math.abs(latitude - DEFAULT_PIN_POSITION.lat)).toBeLessThan(MIN_DRAG_SHIFT_DEG)
-    })
-  })
-
-  // ============================================================
-  // 投稿成功フローテスト
-  // ============================================================
-
-  test.describe('投稿成功フロー', () => {
-    test('全ての必須項目を入力して投稿が成功する', async ({ page }) => {
-      const createPhotoRequests = await mockPhotoPostingApis(page)
-      await createAccountAndLogin(page, 'post-success')
-      await openPhotoContributionDialog(page)
-
-      // 1. 写真を選択
-      const testImagePath = getTestImagePath('small')
-      await page.locator('input[type="file"]').setInputFiles(testImagePath)
-      await expect(page.locator('[data-testid="photo-crop-area"]')).toBeVisible()
-
-      // 2. カテゴリを選択
-      await selectCategory(page, '自然風景')
-      await expect(page.getByRole('checkbox', { name: '自然風景' })).toBeChecked()
-
-      // 3. 機材種別を選択
-      await page.getByText('一眼レフ', { exact: true }).click()
-
-      // 4. 投稿ボタンが有効になっていることを確認してクリック
-      const submitButton = page.getByRole('button', { name: '投稿する' })
-      await expect(submitButton).toBeEnabled({ timeout: 3000 })
-      await submitButton.click()
-
-      // 5. 投稿の API が 1 回だけ呼ばれ、成功の表示が出る
-      await expect(page.getByText('完了しました')).toBeVisible({ timeout: 30000 })
-      expect(createPhotoRequests).toHaveLength(1)
-
-      // 6. ダイアログが最終的に閉じることを確認
-      const dialogHeading = page.getByRole('heading', { name: '写真を投稿' })
-      await expect(dialogHeading).not.toBeVisible({ timeout: 10000 })
-    })
-
-    test('投稿後にダイアログのフォームがリセットされる', async ({ page }) => {
-      await mockPhotoPostingApis(page)
-      await createAccountAndLogin(page, 'post-reset')
-      await openPhotoContributionDialog(page)
-
-      // 投稿を実行
-      const testImagePath = getTestImagePath('small')
-      await page.locator('input[type="file"]').setInputFiles(testImagePath)
-      await expect(page.locator('[data-testid="photo-crop-area"]')).toBeVisible()
-      await selectCategory(page, '自然風景')
-      await expect(page.getByRole('checkbox', { name: '自然風景' })).toBeChecked()
-      // 機材種別を選択
-      await page.getByText('一眼レフ', { exact: true }).click()
-
-      // 投稿ボタンが有効になっていることを確認
-      await expect(page.getByRole('button', { name: '投稿する' })).toBeEnabled({ timeout: 3000 })
-      await page.getByRole('button', { name: '投稿する' }).click()
-
-      // アップロード完了を待機
-      const successMsg = page.getByText('完了しました')
-      await expect(successMsg).toBeVisible({ timeout: 30000 })
-
-      // ダイアログが閉じるのを待機
-      await expect(page.getByRole('heading', { name: '写真を投稿' })).not.toBeVisible({ timeout: 10000 })
-
-      // 再度ダイアログを開く
-      await openPhotoContributionDialog(page)
-
-      // フォームがリセットされている
-      await expect(page.locator('[data-testid="photo-crop-area"]')).not.toBeVisible()
-      await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0)
-    })
-  })
-
-  // ============================================================
-  // 機材種別選択テスト
-  // ============================================================
-
-  test.describe('機材種別選択', () => {
-    test('6種類の機材種別が表示される', async ({ page }) => {
-      await createAccountAndLogin(page, 'device-type-list')
-      await openPhotoContributionDialog(page)
-
-      // 「その他」はカテゴリにも存在するため、重複しない5種類で確認し、
-      // 「その他」は機材種別セクション内で確認する
-      const uniqueDeviceTypes = ['一眼レフ', 'ミラーレス', 'コンパクトデジカメ', 'スマートフォン', 'フィルム']
-      for (const type of uniqueDeviceTypes) {
-        await expect(page.getByText(type, { exact: true })).toBeVisible()
-      }
-      // 機材種別の「その他」: カテゴリのチェックボックスではないほうを確認
-      const deviceOther = page.getByText('その他', { exact: true }).nth(1)
-      await expect(deviceOther).toBeVisible()
-    })
-
-    test('機材種別を選択できる', async ({ page }) => {
-      await createAccountAndLogin(page, 'device-type-select')
-      await openPhotoContributionDialog(page)
-
-      // 一眼レフを選択
-      const slrOption = page.getByText('一眼レフ', { exact: true })
-      await slrOption.click()
-
-      // 選択状態のスタイルが適用される（border-primaryクラス）
-      const container = slrOption.locator('..')
-      await expect(container).toHaveClass(/border-primary/)
-    })
-
-    test('機材種別が未選択の場合は投稿できない', async ({ page }) => {
-      await mockPhotoPostingApis(page)
-      await createAccountAndLogin(page, 'device-type-required')
-      await openPhotoContributionDialog(page)
-
-      // 写真・カテゴリを選択（機材種別は選択しない）
-      const testImagePath = getTestImagePath('small')
-      await page.locator('input[type="file"]').setInputFiles(testImagePath)
-      await expect(page.locator('[data-testid="photo-crop-area"]')).toBeVisible()
-      await selectCategory(page, '自然風景')
-
-      // 投稿ボタンがdisabledであることを確認
-      const submitButton = page.getByRole('button', { name: '投稿する' })
-      await expect(submitButton).toBeDisabled()
-    })
-  })
-
-  // ============================================================
-  // 天気選択テスト
-  // ============================================================
-
-  test.describe('天気選択', () => {
-    test('4種類の天気が表示される', async ({ page }) => {
-      await createAccountAndLogin(page, 'weather-list')
-      await openPhotoContributionDialog(page)
-
-      const weatherOptions = ['晴れ', '曇り', '雨', '雪']
-      for (const weather of weatherOptions) {
-        await expect(page.getByText(weather, { exact: true })).toBeVisible()
-      }
-    })
-
-    test('天気を選択・解除できる（トグル動作）', async ({ page }) => {
-      await createAccountAndLogin(page, 'weather-toggle')
-      await openPhotoContributionDialog(page)
-
-      // 晴れを選択
-      const sunnyOption = page.getByText('晴れ', { exact: true })
-      await sunnyOption.click()
-
-      // 選択状態のスタイルが適用される
-      const container = sunnyOption.locator('..')
-      await expect(container).toHaveClass(/border-primary/)
-
-      // 同じ天気をクリックして解除
-      await sunnyOption.click()
-
-      // 選択解除される
-      await expect(container).not.toHaveClass(/border-primary/)
-    })
-  })
-
-  // ============================================================
-  // 施設名・店名入力テスト
-  // ============================================================
-
-  test.describe('施設名・店名入力', () => {
-    test('施設名の入力欄と文字数カウンターが表示される', async ({ page }) => {
-      await createAccountAndLogin(page, 'place-name-display')
-      await openPhotoContributionDialog(page)
-
-      // 施設名入力欄が表示される
-      const placeNameInput = page.getByLabel('場所の名前')
-      await expect(placeNameInput).toBeVisible()
-
-      // 文字数カウンターが表示される
+    test('場所の名前を入力すると、文字数が更新される', async ({ page }) => {
       await expect(page.getByText('0/100文字')).toBeVisible()
-    })
-
-    test('施設名を入力すると文字数カウンターが更新される', async ({ page }) => {
-      await createAccountAndLogin(page, 'place-name-counter')
-      await openPhotoContributionDialog(page)
-
-      const placeNameInput = page.getByLabel('場所の名前')
-      await placeNameInput.fill('東京タワー')
-
-      // カウンターが更新される
+      await page.getByLabel('場所の名前').fill('東京タワー')
       await expect(page.getByText('5/100文字')).toBeVisible()
     })
   })
 
-  // ============================================================
-  // キャンセル操作テスト
-  // ============================================================
+  test.describe('場所の指定', () => {
+    test('地図を開いて動かしただけでは指定したことにならず、「この場所にする」を押した位置で投稿される', async ({ page }) => {
+      const requests = await mockPhotoPostingApis(page)
+      await loginAndOpen(page, 'location-map')
+      await selectPhotos(page, getTestImagePath('small'))
+      const card = photoCards(page).first()
 
-  test.describe('キャンセル操作', () => {
-    test('キャンセルボタンでダイアログを閉じられる', async ({ page }) => {
-      await createAccountAndLogin(page, 'cancel-button')
+      await card.getByRole('button', { name: '地図で場所を指定' }).click()
+      await dragMapToEast(page)
+      await backToList(page)
+      await expect(card.getByText('場所が未指定')).toBeVisible()
+
+      await card.getByRole('button', { name: '地図で場所を指定' }).click()
+      await dragMapToEast(page)
+      await page.getByRole('button', { name: 'この場所にする' }).click()
+      await expect(dialogHeading(page)).toBeVisible()
+      await expect(card.getByText('場所が未指定')).not.toBeVisible()
+
+      await openEditor(page)
+      await selectCategory(page, '自然風景')
+      await selectOption(page, 'スマートフォン')
+      await backToList(page)
+      await postButton(page).click()
+
+      await expect.poll(() => requests.length, { timeout: 15000 }).toBe(1)
+      expect(requests[0].longitude).toBeGreaterThan(DEFAULT_PIN_POSITION.lng + MIN_DRAG_SHIFT_DEG)
+      expect(Math.abs(requests[0].latitude - DEFAULT_PIN_POSITION.lat)).toBeLessThan(MIN_DRAG_SHIFT_DEG)
+    })
+  })
+
+  test.describe('投稿の流れ', () => {
+    test('3枚をまとめて投稿する: まとめて入力 → AI の値を確かめる → 送信 → 完了して閉じ、審査のお知らせが出る', async ({ page }) => {
+      const requests = await mockPhotoPostingApis(page, { analysis: ANALYSIS })
+      await loginAndOpen(page, 'post-batch')
+      await selectPhotos(page, [NIGHT, NOON, MORNING])
+      await expect(photoCards(page)).toHaveCount(3)
+
+      // 1枚だけ、先に自分でカテゴリーを入れておく
+      await openEditor(page, 0)
+      await selectCategory(page, '植物')
+      await backToList(page)
+
+      // 共通の項目（機材種別）を、すべての写真に当てはめる
+      await page.getByRole('button', { name: 'まとめて入力' }).click()
+      await selectOption(page, '一眼レフ')
+      await page.getByRole('button', { name: '全体に当てはめる' }).click()
+      await expect(page.getByText('機材種別が未選択')).toHaveCount(0)
+
+      // 確認の段階: 空いていた項目だけに AI の値が入り、「AI」の印が付く。まだ何も送られない
+      await postButton(page).click()
+      await expect(page.getByText('AI が入力した項目を確かめてください')).toBeVisible()
+      await expect(cardValues(page, 0)).toHaveText(['植物', 'AI晴れ', '一眼レフ', 'AIテスト用の詳細カテゴリー'])
+      await expect(cardValues(page, 1)).toHaveText(['AI夜景', 'AI晴れ', '一眼レフ', 'AIテスト用の詳細カテゴリー'])
+      await expect(page.getByRole('button', { name: '写真を追加' })).not.toBeVisible()
+      expect(requests).toHaveLength(0)
+
+      // AI の値を1つ直すと、印が外れる
+      await openEditor(page, 2)
+      await selectOption(page, '雨')
+      await backToList(page)
+      await expect(cardValues(page, 2)).toHaveText(['AI夜景', '雨', '一眼レフ', 'AIテスト用の詳細カテゴリー'])
+
+      await page.getByRole('button', { name: 'この内容で投稿する' }).click()
+      await expect(photoCards(page).getByText('完了')).toHaveCount(3)
+      await expectDialogClosed(page)
+      await expectMessageOnTop(page, '3枚が公開されました')
+
+      const sent = [...requests].sort((a, b) => a.takenAt.localeCompare(b.takenAt))
+      expect(sent.map(({ takenAt, categories, weather }) => ({ takenAt, categories, weather }))).toEqual([
+        { takenAt: '2025-11-11T08:00:00', categories: ['植物'], weather: 401 },
+        { takenAt: '2025-11-11T12:00:00', categories: ['夜景'], weather: 401 },
+        { takenAt: '2025-11-11T20:00:00', categories: ['夜景'], weather: 403 },
+      ])
+      for (const request of sent) {
+        expect(request).toMatchObject({ tagIds: [999001], aiOriginatedTagIds: [999001], analyzeToken: 'e2e-token' })
+      }
+      expect(new Set(sent.map(({ s3ObjectKey }) => s3ObjectKey)).size).toBe(3)
+
+      // 開き直すと、前の写真は残っていない
       await openPhotoContributionDialog(page)
-
-      // キャンセルボタンをクリック
-      await page.getByRole('button', { name: 'キャンセル' }).click()
-
-      // ダイアログが閉じる
-      await expect(page.getByRole('heading', { name: '写真を投稿' })).not.toBeVisible()
+      await expect(photoCards(page)).toHaveCount(0)
     })
 
-    test('ダイアログ外をクリックして閉じられる', async ({ page }) => {
-      await createAccountAndLogin(page, 'cancel-outside')
+    test('1枚の投稿が失敗したら閉じず、その写真だけを送り直して完了する', async ({ page }) => {
+      const requests = await mockPhotoPostingApis(page, { analysis: ANALYSIS, failedPostCount: 1 })
+      await loginAndOpen(page, 'post-retry')
+      await selectPhotos(page, [MORNING, NOON])
+      await page.getByRole('button', { name: 'まとめて入力' }).click()
+      await selectOption(page, '一眼レフ')
+      await page.getByRole('button', { name: '全体に当てはめる' }).click()
+      await submitWithConfirmation(page)
+
+      await expectMessageOnTop(
+        page,
+        '送信できなかった写真があります。「送り直す」からもう一度お試しください。'
+      )
+      await expect(photoCards(page).getByText('失敗')).toHaveCount(1)
+      await expect(photoCards(page).getByText('完了')).toHaveCount(1)
+      const failedTakenAt = requests[0].takenAt
+
+      await page.getByRole('button', { name: '送り直す' }).click()
+      await expect(photoCards(page).getByText('完了')).toHaveCount(2)
+      await expectDialogClosed(page)
+      // 送り直したのは、失敗した写真だけ
+      expect(requests).toHaveLength(3)
+      expect(requests[2].takenAt).toBe(failedTakenAt)
+    })
+  })
+
+  test.describe('閉じる操作', () => {
+    test('写真を選んでいなければ、キャンセルでも外側を押しても、そのまま閉じる', async ({ page }) => {
+      await loginAndOpen(page, 'cancel-empty')
+      await page.getByRole('button', { name: 'キャンセル' }).click()
+      await expectDialogClosed(page)
+
       await openPhotoContributionDialog(page)
+      await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 10, y: 10 } })
+      await expectDialogClosed(page)
+    })
 
-      // ダイアログ外（オーバーレイ）をクリック - 左上隅をクリック
-      const overlay = page.locator('[data-slot="dialog-overlay"]')
-      await overlay.click({ position: { x: 10, y: 10 } })
+    test('写真を選んでいたら、破棄するかを確かめる', async ({ page }) => {
+      await loginAndOpen(page, 'cancel-confirm')
+      await selectPhotos(page, MORNING)
+      await expect(photoCards(page)).toHaveCount(1)
 
-      // ダイアログが閉じる
-      await expect(page.getByRole('heading', { name: '写真を投稿' })).not.toBeVisible({ timeout: 3000 })
+      await page.getByRole('button', { name: 'キャンセル' }).click()
+      await expect(page.getByText('入力した内容を破棄しますか？')).toBeVisible()
+      await page.getByRole('button', { name: '戻る' }).click()
+      await expect(photoCards(page)).toHaveCount(1)
+
+      await page.getByRole('button', { name: 'キャンセル' }).click()
+      await page.getByRole('button', { name: '破棄する' }).click()
+      await expectDialogClosed(page)
     })
   })
 })

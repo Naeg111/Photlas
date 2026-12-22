@@ -1,4 +1,5 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { useState, useCallback, useRef, useEffect, useImperativeHandle, useMemo } from 'react'
+import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import Map, { Marker } from 'react-map-gl'
 import type { MapEvent, ViewStateChangeEvent } from 'react-map-gl'
@@ -39,7 +40,14 @@ interface MarkerConfig {
   color: string
 }
 
+/** Spec#162: 親の部品から、今のピンの位置を読むための口 */
+export interface InlineMapPickerHandle {
+  /** 地図を1度も動かしていなくても（onPositionChange が呼ばれていなくても）、今のピンの位置を返す */
+  getCenter: () => { lat: number; lng: number }
+}
+
 interface InlineMapPickerProps {
+  ref?: Ref<InlineMapPickerHandle>
   position: { lat: number; lng: number } | null
   onPositionChange: (position: { lat: number; lng: number }) => void
   /** Spec#158: ユーザーが能動的に選んだ位置のみ通知（検索候補選択・ドラッグ・現在地ボタン）。自動移動（EXIF/自動現在地寄せ）では発火しない */
@@ -129,7 +137,13 @@ const overlayStyles = {
 
 const DEFAULT_PIN_COLOR = '#ef4444'
 
-export function InlineMapPicker({ position, onPositionChange, onUserPositionChange, pinColor = DEFAULT_PIN_COLOR, markers, showLocationButton = true }: Readonly<InlineMapPickerProps>) {
+/** 地図の中心を、小数点以下6桁（約10cm）に丸めて返す */
+function getRoundedCenter(map: MapboxMap): { lat: number; lng: number } {
+  const { lat, lng } = map.getCenter()
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 }
+}
+
+export function InlineMapPicker({ ref, position, onPositionChange, onUserPositionChange, pinColor = DEFAULT_PIN_COLOR, markers, showLocationButton = true }: Readonly<InlineMapPickerProps>) {
   const { t, i18n } = useTranslation()
   const mapboxLang = MAPBOX_LANGUAGE_MAP[i18n.language as SupportedLanguage] || 'en'
   const mapRef = useRef<MapboxMap | null>(null)
@@ -438,6 +452,12 @@ export function InlineMapPicker({ position, onPositionChange, onUserPositionChan
     }
     return { center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }
   }, [position])
+
+  useImperativeHandle(ref, () => ({
+    // 移動の途中なら移動先を、地図の読み込みが終わっていなければ最初に表示する位置を返す
+    getCenter: () =>
+      moveTargetRef.current ?? (mapRef.current ? getRoundedCenter(mapRef.current) : initialCenter.center),
+  }), [initialCenter])
 
   // Spec#106: ブラウザ位置情報（許可済み）を取得して、得られたらマップを移動する
   useEffect(() => {
