@@ -301,39 +301,6 @@ public class ModerationStatusTest {
         ).isInstanceOf(PhotoNotFoundException.class);
     }
 
-    // ===== getPhotoForOwnerテスト =====
-
-    @Test
-    @DisplayName("Spec#54 - getPhotoForOwnerで投稿者本人は写真を取得できる")
-    void testGetPhotoForOwner_Owner_ReturnsPhoto() {
-        Spot spot = createSpot();
-        Photo photo = createPhotoWithStatus(spot, "photos/owner001.jpg", CodeConstants.MODERATION_STATUS_PENDING_REVIEW);
-
-        Photo result = photoService.getPhotoForOwner(photo.getPhotoId(), testUser.getId());
-
-        assertThat(result).isNotNull();
-        assertThat(result.getPhotoId()).isEqualTo(photo.getPhotoId());
-    }
-
-    @Test
-    @DisplayName("Spec#54 - getPhotoForOwnerで他ユーザーは写真を取得できない")
-    void testGetPhotoForOwner_OtherUser_ThrowsException() {
-        Spot spot = createSpot();
-        Photo photo = createPhotoWithStatus(spot, "photos/owner002.jpg", CodeConstants.MODERATION_STATUS_PENDING_REVIEW);
-
-        assertThatThrownBy(() ->
-                photoService.getPhotoForOwner(photo.getPhotoId(), otherUser.getId())
-        ).isInstanceOf(PhotoNotFoundException.class);
-    }
-
-    @Test
-    @DisplayName("Spec#54 - getPhotoForOwnerで存在しない写真IDは例外")
-    void testGetPhotoForOwner_NonExistentPhoto_ThrowsException() {
-        assertThatThrownBy(() ->
-                photoService.getPhotoForOwner(99999L, testUser.getId())
-        ).isInstanceOf(PhotoNotFoundException.class);
-    }
-
     // ===== アカウント停止チェックテスト =====
 
     @Test

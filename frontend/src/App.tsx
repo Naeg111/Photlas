@@ -74,14 +74,13 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { useDialogState } from './hooks/useDialogState'
 import { useHeadingIndicator, isHeadingIndicatorAvailable } from './hooks/useHeadingIndicator'
 import { transformMonths, transformTimesOfDay, transformWeathers, transformDeviceTypes, transformCategories, categoryNamesToIds } from './utils/filterTransform'
-import { fetchCategories, getPhotoUploadUrl, uploadFileToS3, createPhoto, ApiError, getAuthHeaders } from './utils/apiClient'
+import { fetchCategories } from './utils/apiClient'
 import { EMAIL_JUST_VERIFIED_KEY } from './pages/EmailVerificationPage'
 import { EMAIL_JUST_CHANGED_KEY } from './pages/ConfirmEmailChangePage'
-import { MODERATION_STATUS_PUBLISHED, MODERATION_STATUS_QUARANTINED, ROLE_ADMIN } from './utils/codeConstants'
-import { stripExif } from './utils/stripExif'
+import { ROLE_ADMIN } from './utils/codeConstants'
 import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './config/app'
+import { useModerationNotice } from './hooks/useModerationNotice'
 import { useOAuthLoginToast } from './hooks/useOAuthLoginToast'
-import { useLatest } from './hooks/useLatest'
 import { useCanonicalUrl } from './hooks/useCanonicalUrl'
 import { SlidersHorizontal, Menu, Plus, Minus, LocateFixed, Search } from 'lucide-react'
 import { CompassIcon } from './components/CompassIcon'
@@ -270,73 +269,15 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
   // プレビュー期間中ずっとonCloseを確実にガードできる。
   const isInPreviewRef = useRef(false)
 
-  // Spec#54: モデレーションステータスポーリング
-  const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  // 実行中の setInterval が古い t を閉じ込めないよう、お知らせの文言は ref 経由で今の言語の t を使う
-  // （ポーリング中に言語を切り替えても、切り替え後の言語で出す）
-  const tRef = useLatest(t)
+  // Spec#162 3.7: 投稿した写真の審査の状態を確かめて、お知らせを出す
+  const { startCheck: startModerationCheck, stopCheck: stopModerationCheck } = useModerationNotice({
+    onPublished: () => mapRef.current?.refreshSpots({ bypassCache: true }),
+  })
 
-  const startModerationPolling = useCallback((photoId: number) => {
-    // 既存のポーリングをクリア
-    if (pollingIntervalRef.current) {
-      clearInterval(pollingIntervalRef.current)
-    }
-
-    const POLLING_INTERVAL_MS = 2000
-    const MAX_POLLING_COUNT = 15 // 最大30秒間
-
-    let pollCount = 0
-
-    pollingIntervalRef.current = setInterval(async () => {
-      pollCount++
-
-      if (pollCount > MAX_POLLING_COUNT) {
-        if (pollingIntervalRef.current) {
-          clearInterval(pollingIntervalRef.current)
-          pollingIntervalRef.current = null
-        }
-        toast.info(tRef.current('photo.moderationStillPending'))
-        return
-      }
-
-      try {
-        const response = await fetch(`${API_V1_URL}/photos/${photoId}/status`, {
-          headers: getAuthHeaders(),
-        })
-
-        if (!response.ok) return
-
-        const data = await response.json()
-        const status = data.moderation_status
-
-        if (status === MODERATION_STATUS_PUBLISHED) {
-          toast.success(tRef.current('photo.moderationPublished'))
-          if (pollingIntervalRef.current) {
-            clearInterval(pollingIntervalRef.current)
-            pollingIntervalRef.current = null
-          }
-          mapRef.current?.refreshSpots({ bypassCache: true })
-        } else if (status === MODERATION_STATUS_QUARANTINED) {
-          toast.error(tRef.current('photo.moderationQuarantined'))
-          if (pollingIntervalRef.current) {
-            clearInterval(pollingIntervalRef.current)
-            pollingIntervalRef.current = null
-          }
-        }
-      } catch {
-        // ネットワークエラーは無視（次回ポーリングで再試行）
-      }
-    }, POLLING_INTERVAL_MS)
-  }, [])
-
-  // コンポーネントアンマウント時にポーリングをクリア
+  // ログアウトしたあとは自分の写真の状態を確かめられないので、途中でもやめる
   useEffect(() => {
-    return () => {
-      if (pollingIntervalRef.current) {
-        clearInterval(pollingIntervalRef.current)
-      }
-    }
-  }, [])
+    if (!user) stopModerationCheck()
+  }, [user, stopModerationCheck])
 
   // Spec#56: パスワードリセット完了後のLoginDialog自動表示
   useEffect(() => {
@@ -528,133 +469,13 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
     }
   }
 
-  /**
-   * 写真投稿ハンドラー
-   * Spec#9: 写真アップロード処理
-   *
-   * バックエンドの createPhoto は S3 上に対象ファイルが存在することを前提
-   * （existsInS3 チェック + status タグ更新）にしているため、
-   * S3 アップロードを先に完了させた後で createPhoto を呼ぶ必要がある。
-   *
-   * 1. Presigned URL取得
-   * 2. EXIF削除（再エンコード）
-   * 3. S3 アップロード（status=pending タグ付き）
-   * 4. メタデータ保存（DB）
-   * 5. マップ更新
-   */
-  const handlePhotoSubmit = async (data: {
-    file: File
-    placeName?: string
-    categories: string[]
-    position: { lat: number; lng: number }
-    weather?: number
-    takenAt: string
-    takenAtOffsetMinutes?: number
-    takenAtOffsetSource?: number
-    deviceType: number
-    cropCenterX?: number
-    cropCenterY?: number
-    cropZoom?: number
-    locationFromExif?: boolean
-    // Spec#135/#136: 詳細カテゴリー（キーワード）と AI 解析トークン。
-    // これらを createPhoto へ転送しないと photo_tags / photo_ai_predictions に保存されない。
-    tagIds?: number[]
-    aiOriginatedTagIds?: number[]
-    analyzeToken?: string
-    exif?: {
-      cameraBody?: string
-      cameraLens?: string
-      focalLength35mm?: number
-      fValue?: string
-      iso?: number
-      shutterSpeed?: string
-      imageWidth?: number
-      imageHeight?: number
-    }
-  }) => {
-    try {
-      // 1. EXIF情報を削除して画像を再エンコード（HEIC等は JPEG に変換される）
-      //    stripExif は内部で createImageBitmap → canvas.toBlob を使うため、
-      //    HEIC のような Web で出力できない形式は image/jpeg に強制変換される。
-      //    presigned URL の Content-Type 署名と実際の PUT の Content-Type を
-      //    一致させるため、URL 取得は変換後の blob.type で行う必要がある。
-      const strippedBlob = await stripExif(data.file)
-
-      // 2. 変換後の Content-Type に合わせて拡張子を決定
-      const contentType = strippedBlob.type
-      const extension = contentType === 'image/png' ? 'png' : 'jpg'
-
-      // 3. Presigned URL取得（変換後の content-type で署名する）
-      // Spec#131: crop 情報を一緒にバックエンドへ送り、S3 metadata の署名対象に含める。
-      // フロントは続く S3 PUT で同じ crop をヘッダ送信し、Lambda が指定範囲でクロップする。
-      const cropForUpload =
-        data.cropCenterX !== undefined &&
-        data.cropCenterY !== undefined &&
-        data.cropZoom !== undefined
-          ? {
-              cropCenterX: data.cropCenterX,
-              cropCenterY: data.cropCenterY,
-              cropZoom: data.cropZoom,
-            }
-          : undefined
-
-      const { uploadUrl, objectKey } = await getPhotoUploadUrl({
-        extension,
-        contentType,
-        cropCenterX: cropForUpload?.cropCenterX,
-        cropCenterY: cropForUpload?.cropCenterY,
-        cropZoom: cropForUpload?.cropZoom,
-      })
-
-      // 4. EXIF削除済み画像をS3へアップロード
-      await uploadFileToS3(uploadUrl, strippedBlob, cropForUpload)
-
-      // 5. メタデータ保存（EXIF情報を含む）
-      const photoResponse = await createPhoto({
-        placeName: data.placeName,
-        s3ObjectKey: objectKey,
-        takenAt: data.takenAt,
-        takenAtOffsetMinutes: data.takenAtOffsetMinutes,
-        takenAtOffsetSource: data.takenAtOffsetSource,
-        latitude: data.position.lat,
-        longitude: data.position.lng,
-        categories: data.categories,
-        weather: data.weather,
-        deviceType: data.deviceType,
-        cameraBody: data.exif?.cameraBody,
-        cameraLens: data.exif?.cameraLens,
-        focalLength35mm: data.exif?.focalLength35mm,
-        fValue: data.exif?.fValue,
-        shutterSpeed: data.exif?.shutterSpeed,
-        iso: data.exif?.iso,
-        imageWidth: data.exif?.imageWidth,
-        imageHeight: data.exif?.imageHeight,
-        cropCenterX: data.cropCenterX,
-        cropCenterY: data.cropCenterY,
-        cropZoom: data.cropZoom,
-        locationFromExif: data.locationFromExif,
-        // Spec#135/#136: 選択タグと AI トークンを backend へ転送（未転送だと photo_tags が空のままになる）
-        tagIds: data.tagIds,
-        aiOriginatedTagIds: data.aiOriginatedTagIds,
-        analyzeToken: data.analyzeToken,
-      })
-
-      // 5. マップ更新
-      mapRef.current?.refreshSpots({ bypassCache: true })
-
-      // 6. Spec#54: モデレーションステータスのポーリング開始
-      if (photoResponse?.photo?.photo_id) {
-        startModerationPolling(photoResponse.photo.photo_id)
-      }
-    } catch (error) {
-      // 認証エラーの場合はログアウトしてログインダイアログを表示
-      if (error instanceof ApiError && error.isUnauthorized) {
-        logout()
-        dialog.close('photoContribution')
-        dialog.open('loginRequired')
-      }
-      throw error
-    }
+  /** Spec#162 3.6: 投稿の途中でログインが切れたら、投稿画面を閉じてログインを促す */
+  const handlePostingUnauthorized = ({ hasPosted }: { hasPosted: boolean }) => {
+    logout()
+    dialog.close('photoContribution')
+    dialog.open('loginRequired')
+    // dialog.close は onOpenChange（閉じたときの地図の更新）を通らないので、ここで更新する
+    if (hasPosted) mapRef.current?.refreshSpots({ bypassCache: true })
   }
 
   // ログアウトハンドラー
@@ -1027,7 +848,8 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
         <Suspense fallback={null}>
           <PhotoContributionDialog
             {...dialog.getProps('photoContribution')}
-            onSubmit={handlePhotoSubmit}
+            onUnauthorized={handlePostingUnauthorized}
+            onPhotosPosted={startModerationCheck}
             onOpenChange={(open) => {
               dialog.getProps('photoContribution').onOpenChange(open)
               if (!open) mapRef.current?.refreshSpots({ bypassCache: true })

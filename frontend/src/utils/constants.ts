@@ -49,6 +49,26 @@ export const PHOTO_UPLOAD = {
 } as const
 
 /**
+ * Spec#162: 複数枚の投稿の定数
+ */
+export const PHOTO_BATCH = {
+  /** 1回の投稿で扱える写真の枚数 */
+  MAX_PHOTOS: 20,
+  /** 写真1枚に付けられる詳細カテゴリーの数（表示名が同じものは、まとめて1つと数える） */
+  MAX_KEYWORDS: 3,
+  /** 選んだ写真を同時に読み取る枚数。元の画像を一度に広げすぎると、スマホのメモリが足りなくなる */
+  READ_CONCURRENCY: 2,
+  /** AI 解析を同時に行う枚数 */
+  ANALYZE_CONCURRENCY: 4,
+  /** 同時に送る枚数 */
+  SEND_CONCURRENCY: 2,
+  /** 一覧に出す縮小画像の長辺（px） */
+  THUMBNAIL_MAX_DIMENSION: 640,
+  /** 残り枚数 API から上限を取れなかったときに、メッセージに出す枚数（サーバーの設定の既定の値） */
+  DEFAULT_POST_LIMIT: 100,
+} as const
+
+/**
  * ライトボックス（写真拡大表示）関連の定数
  */
 export const LIGHTBOX = {
@@ -68,10 +88,4 @@ export const LIGHTBOX = {
 export const UPLOAD_STATUS = {
   /** 成功後のダイアログ閉じる遅延（ミリ秒） */
   SUCCESS_CLOSE_DELAY: 1500,
-  /** エラー後のリセット遅延（ミリ秒） */
-  ERROR_RESET_DELAY: 3000,
-  /** プログレスバー更新間隔（ミリ秒） */
-  PROGRESS_INTERVAL: 200,
-  /** プログレスバー増分 */
-  PROGRESS_INCREMENT: 10,
 } as const

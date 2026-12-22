@@ -16,26 +16,39 @@ export type AiPrefillEvent =
   | 'ai_parent_fallback_used'
   | 'ai_exif_rule_fired'
 
-export type AiPrefillModificationType = 'category' | 'weather' | 'both'
+/** 直した項目の組み合わせ。both は「カテゴリーと天気」（Spec#119 からの値）、keyword は詳細カテゴリー（Spec#162） */
+export type AiPrefillModificationType =
+  | 'category'
+  | 'weather'
+  | 'both'
+  | 'keyword'
+  | 'category_keyword'
+  | 'weather_keyword'
+  | 'all'
 
 /**
  * AI 結果と最終ユーザー選択の比較入力。
+ * Spec#162: AI が埋めなかった項目（空・null）は比べない。
  */
 export interface AiPrefillComparisonInput {
-  /** AI が提案したカテゴリコード（200番台） */
+  /** AI が埋めたカテゴリコード（200番台） */
   aiCategories: number[]
-  /** AI が提案した天候コード（400番台、提案なしは null） */
+  /** AI が埋めた天候コード（400番台、埋めていなければ null） */
   aiWeather: number | null
+  /** AI が埋めた詳細カテゴリーの ID */
+  aiTagIds?: number[]
   /** 投稿時のユーザー選択カテゴリコード（200番台） */
   userCategories: number[]
   /** 投稿時のユーザー選択天候コード（400番台、未選択は null） */
   userWeather: number | null
+  /** 投稿時の詳細カテゴリーの ID */
+  userTagIds?: number[]
 }
 
 export interface AiPrefillComparisonResult {
   /** ユーザーが AI 提案を修正したか */
   isModified: boolean
-  /** 修正の種類（カテゴリのみ / 天候のみ / 両方）。{@code isModified=false} なら null */
+  /** 修正の種類。{@code isModified=false} なら null */
   modificationType: AiPrefillModificationType | null
   /**
    * Spec#119 3.3: ユーザー選択カテゴリと AI 予測カテゴリの「重複ゼロ」フラグ。
@@ -62,40 +75,42 @@ export function trackAiPrefillEvent(
   }
 }
 
+function isSameSet(a: readonly number[], b: readonly number[]): boolean {
+  const setA = new Set(a)
+  const setB = new Set(b)
+  return setA.size === setB.size && [...setA].every((value) => setB.has(value))
+}
+
+/** 直した項目（順に、カテゴリー・天気・詳細カテゴリー）の組み合わせを、計測の値にする */
+function toModificationType(
+  isCategoryModified: boolean,
+  isWeatherModified: boolean,
+  isKeywordModified: boolean
+): AiPrefillModificationType | null {
+  if (isCategoryModified && isWeatherModified) return isKeywordModified ? 'all' : 'both'
+  if (isCategoryModified) return isKeywordModified ? 'category_keyword' : 'category'
+  if (isWeatherModified) return isKeywordModified ? 'weather_keyword' : 'weather'
+  return isKeywordModified ? 'keyword' : null
+}
+
 /**
- * AI 提案と最終ユーザー選択を比較し、accepted/modified の判定情報を返す。
- *
- * @param input AI 結果とユーザー選択
- * @returns     比較結果（修正の有無、修正種別、user_diff_flag）
+ * AI が埋めた値と、投稿する値を比べて、accepted / modified の判定に使う情報を返す。
  */
 export function compareAiPrefill(input: AiPrefillComparisonInput): AiPrefillComparisonResult {
-  const aiCatSet = new Set(input.aiCategories)
-  const userCatSet = new Set(input.userCategories)
+  const { aiCategories, aiWeather, aiTagIds = [], userCategories, userWeather, userTagIds = [] } = input
+  const modificationType = toModificationType(
+    aiCategories.length > 0 && !isSameSet(aiCategories, userCategories),
+    aiWeather !== null && aiWeather !== userWeather,
+    aiTagIds.length > 0 && !isSameSet(aiTagIds, userTagIds)
+  )
+  if (modificationType === null) return { isModified: false, modificationType, userDiffFlag: false }
 
-  const categoriesEqual =
-    aiCatSet.size === userCatSet.size && [...aiCatSet].every((c) => userCatSet.has(c))
-  const weatherEqual = (input.aiWeather ?? null) === (input.userWeather ?? null)
-
-  if (categoriesEqual && weatherEqual) {
-    return { isModified: false, modificationType: null, userDiffFlag: false }
+  const hasCommonCategory = aiCategories.some((code) => userCategories.includes(code))
+  return {
+    isModified: true,
+    modificationType,
+    userDiffFlag: aiCategories.length > 0 && !hasCommonCategory,
   }
-
-  let modificationType: AiPrefillModificationType
-  if (!categoriesEqual && !weatherEqual) {
-    modificationType = 'both'
-  } else if (!categoriesEqual) {
-    modificationType = 'category'
-  } else {
-    modificationType = 'weather'
-  }
-
-  let userDiffFlag = false
-  if (input.aiCategories.length > 0) {
-    const intersection = [...aiCatSet].filter((c) => userCatSet.has(c))
-    userDiffFlag = intersection.length === 0
-  }
-
-  return { isModified: true, modificationType, userDiffFlag }
 }
 
 // ========== Spec#132: AI 解析の観測イベント ==========

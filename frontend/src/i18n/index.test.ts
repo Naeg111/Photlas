@@ -26,6 +26,13 @@ function placeholders(text: string): string[] {
   return [...text.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort()
 }
 
+/**
+ * 枚数の入る文は、英語だけ単数（_one）と複数（_other）を分ける（Spec#162）。
+ * ほかの言語は _other だけを持つので、_one はそろっているかの比較から外し、_other と組になっているかを別に確かめる。
+ */
+const SINGULAR_SUFFIX = '_one'
+const isSingularKey = (key: string) => key.endsWith(SINGULAR_SUFFIX)
+
 describe('i18n - Spec#130', () => {
   // Spec#93 2.7: 非ログイン時のブラウザ言語検出
   describe('detectInitialLanguage', () => {
@@ -149,7 +156,7 @@ describe('i18n - Spec#130', () => {
     it.each(Object.entries(others))('%s は ja と同じ項目をすべて持つ', (_lng, resource) => {
       const flat = flatten(resource as Record<string, unknown>)
       const missing = Object.keys(jaFlat).filter((key) => !(key in flat))
-      const extra = Object.keys(flat).filter((key) => !(key in jaFlat))
+      const extra = Object.keys(flat).filter((key) => !(key in jaFlat) && !isSingularKey(key))
       expect(missing).toEqual([])
       expect(extra).toEqual([])
     })
@@ -160,6 +167,16 @@ describe('i18n - Spec#130', () => {
         (key) => key in flat && placeholders(jaFlat[key]).join() !== placeholders(flat[key]).join()
       )
       expect(mismatched).toEqual([])
+    })
+
+    it('Spec#162 - 英語の枚数の入る文は、単数と複数の両方があり、差し込み変数も同じ', () => {
+      const flat = flatten(en)
+      const pluralKeys = Object.keys(flat).filter((key) => key.endsWith('_other'))
+      expect(Object.keys(flat).filter(isSingularKey)).toHaveLength(pluralKeys.length)
+      for (const key of pluralKeys) {
+        const singular = flat[key.replace(/_other$/, SINGULAR_SUFFIX)]
+        expect(placeholders(singular ?? '')).toEqual(placeholders(flat[key]))
+      }
     })
   })
 })

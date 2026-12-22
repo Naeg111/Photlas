@@ -171,6 +171,40 @@ describe('compareAiPrefill', () => {
   })
 })
 
+describe('Spec#162 - compareAiPrefill は、AI が埋めた項目だけを比べる', () => {
+  const AI = { aiCategories: [201], aiWeather: 401, aiTagIds: [1, 2] }
+  const SAME = { userCategories: [201], userWeather: 401, userTagIds: [2, 1] }
+
+  it('カテゴリー・天気・詳細カテゴリーが AI の値のままなら、直していない', () => {
+    expect(compareAiPrefill({ ...AI, ...SAME })).toMatchObject({ isModified: false, modificationType: null })
+  })
+
+  it('ユーザーが先に入れた（AI が埋めていない）項目は比べない', () => {
+    const result = compareAiPrefill({
+      aiCategories: [],
+      aiWeather: null,
+      aiTagIds: [1],
+      userCategories: [205],
+      userWeather: 402,
+      userTagIds: [1],
+    })
+    expect(result).toEqual({ isModified: false, modificationType: null, userDiffFlag: false })
+  })
+
+  it.each([
+    ['keyword', { userTagIds: [1] }],
+    ['category_keyword', { userCategories: [202], userTagIds: [] }],
+    ['weather_keyword', { userWeather: null, userTagIds: [1, 2, 3] }],
+    ['all', { userCategories: [202], userWeather: 402, userTagIds: [3] }],
+    ['both', { userCategories: [202], userWeather: 402 }],
+  ])('直した項目の組み合わせを %s で表す', (expected, changes) => {
+    expect(compareAiPrefill({ ...AI, ...SAME, ...changes })).toMatchObject({
+      isModified: true,
+      modificationType: expected,
+    })
+  })
+})
+
 describe('Spec#132 - trackParentFallbackEvents', () => {
   let mockGtag: ReturnType<typeof vi.fn>
 

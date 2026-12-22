@@ -444,27 +444,6 @@ public class PhotoService {
     }
 
     /**
-     * Spec#54: 投稿者本人用に写真を取得する（ポーリング用）
-     * 投稿者本人でない場合は例外をスロー
-     *
-     * @param photoId 写真ID
-     * @param userId ユーザーID
-     * @return 写真エンティティ
-     * @throws PhotoNotFoundException 写真が見つからないか、投稿者でない場合
-     */
-    @Transactional(readOnly = true)
-    public Photo getPhotoForOwner(Long photoId, Long userId) {
-        Photo photo = photoRepository.findById(photoId)
-                .orElseThrow(() -> new PhotoNotFoundException(ERROR_PHOTO_NOT_FOUND));
-
-        if (!photo.getUserId().equals(userId)) {
-            throw new PhotoNotFoundException(ERROR_PHOTO_NOT_FOUND);
-        }
-
-        return photo;
-    }
-
-    /**
      * Spec#57: ユーザーが自分の写真を削除する（ソフトデリート）
      *
      * @param photoId 写真ID

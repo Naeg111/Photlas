@@ -1134,44 +1134,6 @@ public class PhotoServiceTest {
         assertThat(content).hasSize(1);
     }
 
-    // ===== Spec#54: getPhotoForOwnerテスト =====
-
-    @Test
-    @DisplayName("Spec#54 - 写真ステータス取得: オーナーは自分の写真のステータスを取得できる")
-    void testGetPhotoForOwner_OwnerCanAccessOwnPhoto() {
-        Spot spot = createSpot("35.658581", "139.745433");
-        Photo photo = createPhotoWithStatus(spot, "photos/status001.jpg", CodeConstants.MODERATION_STATUS_PENDING_REVIEW);
-
-        Photo result = photoService.getPhotoForOwner(photo.getPhotoId(), testUser.getId());
-        assertThat(result).isNotNull();
-        assertThat(result.getModerationStatus()).isEqualTo(CodeConstants.MODERATION_STATUS_PENDING_REVIEW);
-    }
-
-    @Test
-    @DisplayName("Spec#54 - 写真ステータス取得: 他ユーザーは取得不可（404）")
-    void testGetPhotoForOwner_NonOwnerCannotAccess() {
-        Spot spot = createSpot("35.658581", "139.745433");
-        Photo photo = createPhotoWithStatus(spot, "photos/status002.jpg", CodeConstants.MODERATION_STATUS_PENDING_REVIEW);
-
-        User otherUser = new User();
-        otherUser.setUsername("nonowner");
-        otherUser.setEmail("nonowner@example.com");
-        otherUser.setPasswordHash("hashedpassword");
-        otherUser.setRole(CodeConstants.ROLE_USER);
-        otherUser = userRepository.save(otherUser);
-
-        Long otherUserId = otherUser.getId();
-        assertThatThrownBy(() -> photoService.getPhotoForOwner(photo.getPhotoId(), otherUserId))
-                .isInstanceOf(PhotoNotFoundException.class);
-    }
-
-    @Test
-    @DisplayName("Spec#54 - 写真ステータス取得: 存在しない写真は404")
-    void testGetPhotoForOwner_NonExistentPhoto_ThrowsNotFound() {
-        assertThatThrownBy(() -> photoService.getPhotoForOwner(99999L, testUser.getId()))
-                .isInstanceOf(PhotoNotFoundException.class);
-    }
-
     // ===== 写真詳細: 存在しない写真テスト =====
 
     @Test

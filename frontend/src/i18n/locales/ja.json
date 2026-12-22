@@ -198,17 +198,12 @@
   "photo": {
     "contributeTitle": "写真を投稿",
     "contributeDescription": "写真とコンテクスト情報を投稿する",
-    "photoRequired": "写真（必須）",
     "selectPhoto": "写真を選択",
     "photoFormat": "JPEG、PNG、HEIC（最大{{maxSize}}）",
     "fileSizeError": "ファイルサイズは{{maxSize}}以下にしてください。",
     "fileFormatError": "JPEG、PNG、HEIC形式のファイルのみ対応しています。",
     "takenAt": "撮影日時",
-    "takenAtMissingError": "撮影日時の情報がない写真は投稿できません。カメラやスマートフォンで撮影した元の写真を選んでください。",
-    "takenAtInvalidError": "撮影日時が正しくない写真（未来の日時や、1990年より前の日時）は投稿できません。カメラの日時の設定を確かめてください。",
     "exifReadFailedError": "写真の情報を読み取れませんでした。通信状態を確かめ、ページを再読み込みしてから、もう一度お試しください。",
-    "brokenFileError": "この写真は読み取れません。別の写真を選んでください。",
-    "photoRequiredError": "写真を選択してください。",
     "zoom": "ズーム",
     "cameraInfo": "カメラ情報",
     "camera": "カメラ",
@@ -223,17 +218,12 @@
     "locationAutoHint": "写真に位置情報が登録されている場合は自動で設定されます",
     "gpsLocationHint": "位置情報は写真のGPSから自動設定されています。1km以内で微調整できます",
     "gpsTooFarError": "撮影場所はGPSの位置から1km以内で指定してください",
-    "locationError": "位置情報を設定してください。",
     "locationName": "場所の名前",
     "locationNamePlaceholder": "例：東京スカイツリー、富士山",
     "categoryRequired": "カテゴリー（必須・1つ選択）",
     "deviceTypeRequired": "機材種別（必須）",
     "weatherLabel": "天気",
     "post": "投稿する",
-    "uploading": "送信しています",
-    "uploadComplete": "完了しました",
-    "sessionExpired": "ログインの有効期限が切れました。再度ログインしてください",
-    "uploadError": "エラー 時間をおいて再度お試しください",
     "postPhoto": "新しい写真を投稿する",
     "postPhotoTitle": "写真を投稿",
     "detailTitle": "写真詳細",
@@ -252,9 +242,6 @@
     "loadMoreFailed": "次の写真の読み込みに失敗しました",
     "quarantined": "この投稿はコンテンツポリシーに違反している可能性があるため、現在非公開です。",
     "pendingReview": "この投稿は審査中です。審査完了後に公開されます。",
-    "moderationPublished": "写真が公開されました",
-    "moderationStillPending": "写真は審査中です。審査完了後に公開されます。",
-    "moderationQuarantined": "写真がコンテンツポリシーに違反している可能性があります",
     "notFound": "写真が見つかりません",
     "shootingInfo": "撮影情報",
     "suggestionSent": "指摘を送信しました",
@@ -270,6 +257,66 @@
     "lightboxTitle": "写真の拡大表示",
     "fullSizeAlt": "フルサイズ写真",
     "zoomLevel": "拡大: {{percent}}%"
+  },
+  "photoBatch": {
+    "remaining_other": "あと{{count}}枚投稿できます",
+    "addPhotos": "写真を追加",
+    "bulkInput": "まとめて入力",
+    "applyToAll": "全体に当てはめる",
+    "setLocationOnMap": "地図で場所を指定",
+    "useThisLocation": "この場所にする",
+    "editTitle": "写真の情報を編集",
+    "backToList": "一覧に戻る",
+    "removePhoto": "この写真を外す",
+    "submit": "この内容で投稿する",
+    "resend": "送り直す",
+    "aiMark": "AI",
+    "confirmAiTitle": "AI が入力した項目を確かめてください",
+    "confirmTitle": "投稿する前に内容を確かめてください",
+    "status": {
+      "waiting": "待機中",
+      "analyzing": "解析中",
+      "sending": "送信中",
+      "completed": "完了",
+      "failed": "失敗",
+      "blocked": "投稿できない"
+    },
+    "notice": {
+      "location": "場所が未指定",
+      "deviceType": "機材種別が未選択",
+      "category": "カテゴリーを選んでください",
+      "keywordOverflow": "入りきらない詳細カテゴリーがあります（3つまで）"
+    },
+    "discard": {
+      "title": "入力した内容を破棄しますか？",
+      "action": "破棄する"
+    },
+    "stopSending": {
+      "title": "送信を止めますか？",
+      "description": "送信中の写真も止まります。送信済みの写真は残ります。",
+      "action": "送信を止める"
+    },
+    "discardRest": {
+      "title_other": "残りの写真{{count}}枚を破棄しますか？"
+    },
+    "message": {
+      "dailyLimit": "24時間で投稿できるのは{{limit}}枚までです。あと{{wait}}で、また投稿できるようになります。",
+      "maxPhotos_other": "一度に投稿できるのは{{count}}枚までです",
+      "overRemaining_other": "あと投稿できるのは{{count}}枚です",
+      "shortage_other": "あと投稿できるのは{{remaining}}枚です。選択を{{count}}枚減らしてください。",
+      "takenAtMissing_other": "撮影日時の情報がない写真{{count}}枚を外しました。カメラやスマートフォンで撮影した元の写真を選んでください。",
+      "takenAtInvalid_other": "撮影日時が正しくない写真（未来の日時や、1990年より前の日時）{{count}}枚を外しました。カメラの日時の設定を確かめてください。",
+      "brokenFile_other": "読み取れない写真{{count}}枚を外しました。別の写真を選んでください。",
+      "duplicate_other": "すでに選んでいる写真{{count}}枚は追加しませんでした。",
+      "sendFailed": "送信できなかった写真があります。「送り直す」からもう一度お試しください。",
+      "uploadQuarantined": "この写真はコンテンツポリシーに違反している可能性があるため、投稿できません。",
+      "alreadyPosted": "この写真はすでに投稿されていたため、直した内容は反映されていません。写真の詳細から直してください。"
+    },
+    "moderation": {
+      "published_other": "{{count}}枚が公開されました",
+      "pending_other": "{{count}}枚は審査中です。審査が終わると公開されます",
+      "quarantined_other": "{{count}}枚はコンテンツポリシーに違反している可能性があるため、非公開になりました"
+    }
   },
   "profile": {
     "posts": "投稿",
@@ -585,8 +632,6 @@
     "other": "その他"
   },
   "aiPrefill": {
-    "banner": "いくつかの項目を AI が自動入力しました。内容をご確認ください。",
-    "analyzing": "AI 解析中...",
     "error": "自動入力できませんでした。お手数ですがカテゴリー・天候を選択してください。"
   },
   "weather": {

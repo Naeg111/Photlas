@@ -198,17 +198,12 @@
   "photo": {
     "contributeTitle": "發布照片",
     "contributeDescription": "附上拍攝資訊發布照片",
-    "photoRequired": "照片（必填）",
     "selectPhoto": "選擇照片",
     "photoFormat": "JPEG、PNG、HEIC（最大 {{maxSize}}）",
     "fileSizeError": "檔案大小必須在 {{maxSize}} 以內。",
     "fileFormatError": "僅支援 JPEG、PNG 及 HEIC 格式。",
     "takenAt": "拍攝時間",
-    "takenAtMissingError": "沒有拍攝時間資訊的照片無法發布。請選擇以相機或智慧型手機拍攝的原始照片。",
-    "takenAtInvalidError": "拍攝時間不正確的照片（未來的時間或早於1990年的時間）無法發布。請檢查相機的日期與時間設定。",
     "exifReadFailedError": "無法讀取照片資訊。請檢查網路連線，重新載入頁面後再試一次。",
-    "brokenFileError": "無法讀取這張照片。請選擇其他照片。",
-    "photoRequiredError": "請選擇照片。",
     "zoom": "縮放",
     "cameraInfo": "相機資訊",
     "camera": "相機",
@@ -223,17 +218,12 @@
     "locationAutoHint": "若照片含有 GPS 資料，將自動偵測位置",
     "gpsLocationHint": "位置資訊已依照片的 GPS 自動設定。可在 1km 範圍內微調",
     "gpsTooFarError": "請將拍攝地點設定在 GPS 位置 1km 以內",
-    "locationError": "請設定位置。",
     "locationName": "地點名稱",
     "locationNamePlaceholder": "例：台北101、玉山",
     "categoryRequired": "分類（必填，選1個）",
     "deviceTypeRequired": "裝置（必填）",
     "weatherLabel": "天氣",
     "post": "發布",
-    "uploading": "上傳中",
-    "uploadComplete": "完成",
-    "sessionExpired": "登入已逾時，請重新登入",
-    "uploadError": "發生錯誤，請稍後再試",
     "postPhoto": "發布新照片",
     "postPhotoTitle": "發布照片",
     "detailTitle": "照片詳情",
@@ -252,9 +242,6 @@
     "loadMoreFailed": "下一批照片載入失敗",
     "quarantined": "此貼文可能違反內容政策，目前已隱藏。",
     "pendingReview": "此貼文正在審核中，通過後將公開。",
-    "moderationPublished": "照片已公開",
-    "moderationStillPending": "照片正在審核中，審核完成後將公開。",
-    "moderationQuarantined": "照片可能違反了內容政策",
     "notFound": "找不到照片",
     "shootingInfo": "拍攝資訊",
     "suggestionSent": "已送出位置建議",
@@ -270,6 +257,66 @@
     "lightboxTitle": "照片放大顯示",
     "fullSizeAlt": "全尺寸照片",
     "zoomLevel": "縮放：{{percent}}%"
+  },
+  "photoBatch": {
+    "remaining_other": "還可以發布{{count}}張照片",
+    "addPhotos": "新增照片",
+    "bulkInput": "批次填寫",
+    "applyToAll": "套用到全部",
+    "setLocationOnMap": "在地圖上指定位置",
+    "useThisLocation": "使用此位置",
+    "editTitle": "編輯照片資訊",
+    "backToList": "返回清單",
+    "removePhoto": "移除這張照片",
+    "submit": "以此內容發布",
+    "resend": "重新傳送",
+    "aiMark": "AI",
+    "confirmAiTitle": "請確認 AI 填寫的項目",
+    "confirmTitle": "發布前請確認內容",
+    "status": {
+      "waiting": "等待中",
+      "analyzing": "分析中",
+      "sending": "傳送中",
+      "completed": "完成",
+      "failed": "失敗",
+      "blocked": "無法發布"
+    },
+    "notice": {
+      "location": "未指定位置",
+      "deviceType": "未選擇裝置",
+      "category": "請選擇分類",
+      "keywordOverflow": "有些詳細分類未能加入（最多3個）"
+    },
+    "discard": {
+      "title": "要捨棄已填寫的內容嗎？",
+      "action": "捨棄"
+    },
+    "stopSending": {
+      "title": "要停止傳送嗎？",
+      "description": "正在傳送的照片也會停止。已傳送的照片會保留。",
+      "action": "停止傳送"
+    },
+    "discardRest": {
+      "title_other": "要捨棄剩餘的{{count}}張照片嗎？"
+    },
+    "message": {
+      "dailyLimit": "24小時內最多可發布{{limit}}張照片。{{wait}}後可以再次發布。",
+      "maxPhotos_other": "一次最多可發布{{count}}張照片",
+      "overRemaining_other": "只能再發布{{count}}張照片",
+      "shortage_other": "只能再發布{{remaining}}張照片。請減少{{count}}張。",
+      "takenAtMissing_other": "已移除{{count}}張沒有拍攝時間資訊的照片。請選擇以相機或智慧型手機拍攝的原始照片。",
+      "takenAtInvalid_other": "已移除{{count}}張拍攝時間不正確的照片（未來的時間或早於1990年的時間）。請檢查相機的日期與時間設定。",
+      "brokenFile_other": "已移除{{count}}張無法讀取的照片。請選擇其他照片。",
+      "duplicate_other": "已選擇過的{{count}}張照片未被新增。",
+      "sendFailed": "有照片未能傳送。請點選「重新傳送」再試一次。",
+      "uploadQuarantined": "這張照片可能違反內容政策，因此無法發布。",
+      "alreadyPosted": "這張照片已經發布，因此修改的內容未生效。請在照片詳情中修改。"
+    },
+    "moderation": {
+      "published_other": "{{count}}張照片已公開",
+      "pending_other": "{{count}}張照片正在審核中，審核完成後將公開",
+      "quarantined_other": "{{count}}張照片可能違反內容政策，已設為不公開"
+    }
   },
   "profile": {
     "posts": "發布",
@@ -585,8 +632,6 @@
     "other": "其他"
   },
   "aiPrefill": {
-    "banner": "部分項目已由 AI 自動填寫。請確認內容。",
-    "analyzing": "AI 分析中...",
     "error": "自動填寫失敗。請手動選擇分類和天氣。"
   },
   "weather": {
