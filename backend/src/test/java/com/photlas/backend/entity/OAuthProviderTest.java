@@ -68,6 +68,13 @@ class OAuthProviderTest {
         }
 
         @Test
+        @DisplayName("Spec#163 - 1403 と apple から APPLE を取得できる")
+        void appleLookup() {
+            assertThat(OAuthProvider.fromCode(1403)).isEqualTo(OAuthProvider.APPLE);
+            assertThat(OAuthProvider.fromRegistrationId("apple")).isEqualTo(OAuthProvider.APPLE);
+        }
+
+        @Test
         @DisplayName("Spec#81 - 未定義コードは IllegalArgumentException を投げる")
         void fromUnknownCodeThrows() {
             assertThatThrownBy(() -> OAuthProvider.fromCode(9999))

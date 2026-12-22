@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -291,6 +292,35 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AdminAppLoginNotAllowedException.class)
     public ResponseEntity<ErrorResponse> handleAdminAppLogin(AdminAppLoginNotAllowedException ex) {
         ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.ADMIN_APP_LOGIN_NOT_ALLOWED, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse);
+    }
+
+    /**
+     * Spec#163: SNS ログインの使い捨てコードが無効なとき
+     */
+    @ExceptionHandler(InvalidExchangeCodeException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidExchangeCodeException(InvalidExchangeCodeException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.EXCHANGE_CODE_INVALID, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    /**
+     * Spec#163: Sign in with Apple の本人確認ができないとき
+     */
+    @ExceptionHandler(AppleLoginFailedException.class)
+    public ResponseEntity<ErrorResponse> handleAppleLoginFailedException(AppleLoginFailedException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.APPLE_LOGIN_FAILED, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorResponse);
+    }
+
+    /**
+     * Spec#163: Sign in with Apple で、停止中などのためにログインを断るとき。
+     * Google・LINE で戻り先の URL に付けるものと同じコードを返す。
+     */
+    @ExceptionHandler(OAuth2AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> handleSocialLoginRejected(OAuth2AuthenticationException ex) {
+        ErrorResponse errorResponse =
+                new ErrorResponse(ex.getError().getErrorCode(), ex.getError().getDescription());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse);
     }
 

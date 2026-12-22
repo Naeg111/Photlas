@@ -1,5 +1,6 @@
 package com.photlas.backend.entity;
 
+import com.photlas.backend.util.OAuthTokenEncryptor;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import org.hibernate.annotations.CreationTimestamp;
@@ -59,6 +60,13 @@ public class UserOAuthConnection {
 
     @Column(name = "token_expires_at")
     private LocalDateTime tokenExpiresAt;
+
+    /** Spec#163: 暗号化した Apple のリフレッシュトークン。期限がなく、退会のときの失効に使う */
+    @Column(name = "refresh_token_encrypted")
+    private byte[] refreshTokenEncrypted;
+
+    @Column(name = "refresh_token_iv")
+    private byte[] refreshTokenIv;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -140,6 +148,27 @@ public class UserOAuthConnection {
 
     public void setTokenExpiresAt(LocalDateTime tokenExpiresAt) {
         this.tokenExpiresAt = tokenExpiresAt;
+    }
+
+    /**
+     * 暗号化したリフレッシュトークンを返す。
+     *
+     * @return リフレッシュトークン（なければ null）
+     */
+    public OAuthTokenEncryptor.Encrypted getRefreshToken() {
+        return refreshTokenEncrypted == null
+                ? null
+                : new OAuthTokenEncryptor.Encrypted(refreshTokenEncrypted, refreshTokenIv);
+    }
+
+    /**
+     * 暗号化したリフレッシュトークンを保存する。
+     *
+     * @param refreshToken リフレッシュトークン（なければ null）
+     */
+    public void setRefreshToken(OAuthTokenEncryptor.Encrypted refreshToken) {
+        this.refreshTokenEncrypted = refreshToken == null ? null : refreshToken.ciphertext();
+        this.refreshTokenIv = refreshToken == null ? null : refreshToken.iv();
     }
 
     public LocalDateTime getCreatedAt() {

@@ -5,7 +5,6 @@ import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.service.OAuth2UserServiceHelper;
 import com.photlas.backend.util.ServerTime;
-import jakarta.servlet.http.HttpSession;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
@@ -17,15 +16,11 @@ import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -97,7 +92,7 @@ public class CustomOidcUserService implements OAuth2UserService<OidcUserRequest,
         LocalDateTime tokenExpiresAt = toServerLocalDateTime(
                 accessToken != null ? accessToken.getExpiresAt() : null);
 
-        String language = readLanguageFromSession();
+        String language = OAuth2LoginSession.currentLanguage();
 
         OAuth2UserInfo info = new OAuth2UserInfo(
                 provider,
@@ -105,7 +100,9 @@ public class CustomOidcUserService implements OAuth2UserService<OidcUserRequest,
                 email,
                 tokenValue,
                 tokenExpiresAt,
-                language
+                language,
+                null,
+                OAuth2LoginSession.currentClientType()
         );
 
         User user = helper.processOAuthUser(info);
@@ -127,19 +124,6 @@ public class CustomOidcUserService implements OAuth2UserService<OidcUserRequest,
             );
         }
         return value;
-    }
-
-    private static String readLanguageFromSession() {
-        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-        if (!(attrs instanceof ServletRequestAttributes servletAttrs)) {
-            return null;
-        }
-        HttpSession session = servletAttrs.getRequest().getSession(false);
-        if (session == null) {
-            return null;
-        }
-        Object lang = session.getAttribute(CustomOAuth2UserService.SESSION_ATTRIBUTE_LANG);
-        return lang != null ? Objects.toString(lang, null) : null;
     }
 
     /**

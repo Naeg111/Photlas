@@ -1,5 +1,6 @@
 package com.photlas.backend.config;
 
+import com.photlas.backend.security.AppLoginCallback;
 import com.photlas.backend.security.CustomOAuth2AuthorizationRequestResolver;
 import com.photlas.backend.security.CustomOAuth2UserService;
 import com.photlas.backend.security.CustomOidcUserService;
@@ -7,6 +8,7 @@ import com.photlas.backend.security.OAuth2LoginFailureHandler;
 import com.photlas.backend.security.OAuth2LoginSuccessHandler;
 import com.photlas.backend.service.JwtService;
 import com.photlas.backend.service.OAuth2UserServiceHelper;
+import com.photlas.backend.service.OAuthLinkConfirmationService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -84,14 +86,20 @@ public class OAuth2SecurityConfig {
 
     private final OAuth2UserServiceHelper oAuth2UserServiceHelper;
     private final JwtService jwtService;
+    private final OAuthLinkConfirmationService linkConfirmationService;
+    private final AppLoginCallback appLoginCallback;
     private final String frontendUrl;
 
     public OAuth2SecurityConfig(
             OAuth2UserServiceHelper oAuth2UserServiceHelper,
             JwtService jwtService,
+            OAuthLinkConfirmationService linkConfirmationService,
+            AppLoginCallback appLoginCallback,
             @Value("${app.frontend-url:https://photlas.jp}") String frontendUrl) {
         this.oAuth2UserServiceHelper = oAuth2UserServiceHelper;
         this.jwtService = jwtService;
+        this.linkConfirmationService = linkConfirmationService;
+        this.appLoginCallback = appLoginCallback;
         this.frontendUrl = frontendUrl;
     }
 
@@ -117,7 +125,7 @@ public class OAuth2SecurityConfig {
      *   <li>LINE: <strong>HS256</strong>（HMAC + SHA-256、共通鍵 = チャネルシークレット）。
      *       LINE Login v2.1 のデフォルト。Spring は MacAlgorithm を返すと
      *       自動で {@code clientRegistration.getClientSecret()} を HMAC 鍵として使う。</li>
-     *   <li>その他: デフォルトの RS256（将来 OIDC 化する Apple Sign In 等を想定）。</li>
+     *   <li>その他: デフォルトの RS256。</li>
      * </ul>
      */
     @Bean
@@ -144,12 +152,12 @@ public class OAuth2SecurityConfig {
 
     @Bean
     public OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler() {
-        return new OAuth2LoginSuccessHandler(jwtService, frontendUrl);
+        return new OAuth2LoginSuccessHandler(jwtService, appLoginCallback, frontendUrl);
     }
 
     @Bean
     public OAuth2LoginFailureHandler oAuth2LoginFailureHandler() {
-        return new OAuth2LoginFailureHandler(frontendUrl);
+        return new OAuth2LoginFailureHandler(linkConfirmationService, appLoginCallback, frontendUrl);
     }
 
     // ---------- SecurityFilterChain ----------

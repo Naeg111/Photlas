@@ -1,6 +1,7 @@
 package com.photlas.backend.service;
 
 import com.photlas.backend.dto.OAuth2UserInfo;
+import com.photlas.backend.dto.PendingOAuthLink;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
@@ -60,7 +61,6 @@ class OAuth2UserServiceHelperTest {
     @Mock private AuthService authService;
     @Mock private OAuthTokenEncryptor oauthTokenEncryptor;
     @Mock private SecurityAuditLogger securityAuditLogger;
-    @Mock private OAuthLinkConfirmationService oauthLinkConfirmationService;
 
     private OAuth2UserServiceHelper helper;
 
@@ -74,8 +74,7 @@ class OAuth2UserServiceHelperTest {
                 userOAuthConnectionRepository,
                 authService,
                 oauthTokenEncryptor,
-                securityAuditLogger,
-                oauthLinkConfirmationService
+                securityAuditLogger
         );
     }
 
@@ -327,7 +326,7 @@ class OAuth2UserServiceHelperTest {
     /* 7. 認証済み非管理者メール一致 → リンク確認フロー                 */
     /* -------------------------------------------------------------- */
     @Test
-    @DisplayName("Spec#99 - メール一致・email_verified=true・非管理者 なら OAuth2LinkConfirmationException を投げトークンを発行する")
+    @DisplayName("Spec#99 - メール一致・email_verified=true・非管理者 なら 連携せずに OAuth2LinkConfirmationException で確認待ちを伝える")
     void verifiedEmailMatchTriggersLinkConfirmation() {
         OAuth2UserInfo info = new OAuth2UserInfo(OAuthProvider.GOOGLE, GOOGLE_SUB, EMAIL);
 
@@ -338,20 +337,11 @@ class OAuth2UserServiceHelperTest {
         when(userOAuthConnectionRepository.findByProviderCodeAndProviderUserId(anyInt(), anyString()))
                 .thenReturn(Optional.empty());
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(existing));
-        when(oauthLinkConfirmationService.issue(eq(20L), eq(OAuthProvider.GOOGLE), eq(GOOGLE_SUB), eq(EMAIL)))
-                .thenReturn("link-token-xyz");
 
         assertThatThrownBy(() -> helper.processOAuthUser(info))
                 .isInstanceOf(OAuth2LinkConfirmationException.class)
-                .satisfies(e -> {
-                    OAuth2LinkConfirmationException ex = (OAuth2LinkConfirmationException) e;
-                    assertThat(ex.getLinkConfirmationToken()).isEqualTo("link-token-xyz");
-                    assertThat(ex.getProvider()).isEqualTo(OAuthProvider.GOOGLE);
-                });
-
-        // OAuthLinkConfirmationService.issue が呼ばれてトークンが発行される
-        verify(oauthLinkConfirmationService, times(1))
-                .issue(20L, OAuthProvider.GOOGLE, GOOGLE_SUB, EMAIL);
+                .satisfies(e -> assertThat(((OAuth2LinkConfirmationException) e).getLink())
+                        .isEqualTo(new PendingOAuthLink(20L, OAuthProvider.GOOGLE, GOOGLE_SUB, EMAIL)));
 
         // OAuth 接続はまだ INSERT しない（confirm-link API 呼び出し時に consume() が INSERT する）
         verify(userOAuthConnectionRepository, never()).save(any(UserOAuthConnection.class));

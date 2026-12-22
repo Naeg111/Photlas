@@ -1,8 +1,8 @@
 package com.photlas.backend.service;
 
 import com.photlas.backend.dto.LinkedAppSession;
+import com.photlas.backend.dto.PendingOAuthLink;
 import com.photlas.backend.entity.OAuthLinkConfirmation;
-import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.entity.UserOAuthConnection;
 import com.photlas.backend.exception.ErrorCodes;
@@ -12,7 +12,6 @@ import com.photlas.backend.repository.UserOAuthConnectionRepository;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.util.TokenHasher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
@@ -53,23 +52,21 @@ public class OAuthLinkConfirmationService {
     /**
      * リンク確認トークンを発行する。生トークンのみ呼び出し元に返し、DB には SHA-256 ハッシュを保存する。
      *
-     * <p>Spec#99: 呼び出し元 ({@link OAuth2UserServiceHelper#processOAuthUser}) は
-     * 直後に {@link com.photlas.backend.security.OAuth2LinkConfirmationException} を投げるため、
-     * 外側のトランザクションは必ずロールバックされる。本メソッドの save() を保護するために
-     * {@link Propagation#REQUIRES_NEW} で独立トランザクションとして実行し、
-     * 外側のロールバックの影響を受けないようにする。
+     * @param link 確認を待っている連携
+     * @return 確認用トークン（生の値）
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public String issue(Long userId, OAuthProvider provider, String providerUserId, String providerEmail) {
+    @Transactional
+    public String issue(PendingOAuthLink link) {
         String rawToken = generateRawToken();
         String hashed = TokenHasher.sha256Hex(rawToken);
 
         OAuthLinkConfirmation record = new OAuthLinkConfirmation();
         record.setTokenHash(hashed);
-        record.setUserId(userId);
-        record.setProviderCode(provider.getCode());
-        record.setProviderUserId(providerUserId);
-        record.setProviderEmail(providerEmail);
+        record.setUserId(link.userId());
+        record.setProviderCode(link.provider().getCode());
+        record.setProviderUserId(link.providerUserId());
+        record.setProviderEmail(link.email());
+        record.setRefreshToken(link.refreshToken());
         record.setExpiresAt(LocalDateTime.now().plusMinutes(TOKEN_TTL_MINUTES));
         repository.save(record);
 
@@ -109,10 +106,12 @@ public class OAuthLinkConfirmationService {
         connection.setProviderUserId(record.getProviderUserId());
         connection.setEmail(record.getProviderEmail());
         connection.setEmailVerified(true);
+        connection.setRefreshToken(record.getRefreshToken());
         userOAuthConnectionRepository.save(connection);
 
-        // 消費済みにマーク
+        // 消費済みにマーク。預かっていたリフレッシュトークンは連携へ移したので消す
         record.setConsumedAt(LocalDateTime.now());
+        record.setRefreshToken(null);
         repository.save(record);
 
         return user;

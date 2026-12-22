@@ -24,6 +24,7 @@ import java.time.Duration;
  *   <li>Google: {@code POST https://oauth2.googleapis.com/revoke?token={access_token}}</li>
  *   <li>LINE: {@code POST https://api.line.me/oauth2/v2.1/revoke}（form-urlencoded で
  *       access_token / client_id / client_secret を送信）</li>
+ *   <li>Apple: {@link AppleAuthClient#revoke} に任せる（Spec#163）</li>
  * </ul>
  */
 @Component
@@ -37,12 +38,15 @@ public class HttpOAuthProviderRevokeClient implements OAuthProviderRevokeClient 
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
 
     private final RestClient restClient;
+    private final AppleAuthClient appleAuthClient;
     private final String lineClientId;
     private final String lineClientSecret;
 
     public HttpOAuthProviderRevokeClient(
+            AppleAuthClient appleAuthClient,
             @Value("${spring.security.oauth2.client.registration.line.client-id:}") String lineClientId,
             @Value("${spring.security.oauth2.client.registration.line.client-secret:}") String lineClientSecret) {
+        this.appleAuthClient = appleAuthClient;
         this.lineClientId = lineClientId;
         this.lineClientSecret = lineClientSecret;
 
@@ -56,10 +60,11 @@ public class HttpOAuthProviderRevokeClient implements OAuthProviderRevokeClient 
     }
 
     @Override
-    public void revoke(OAuthProvider provider, String accessToken) {
+    public void revoke(OAuthProvider provider, String token) {
         switch (provider) {
-            case GOOGLE -> revokeGoogle(accessToken);
-            case LINE -> revokeLine(accessToken);
+            case GOOGLE -> revokeGoogle(token);
+            case LINE -> revokeLine(token);
+            case APPLE -> appleAuthClient.revoke(token);
         }
     }
 

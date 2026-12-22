@@ -1,12 +1,16 @@
 package com.photlas.backend.service;
 
 import com.photlas.backend.entity.CodeConstants;
+import com.photlas.backend.entity.OAuthLinkConfirmation;
+import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.PasswordResetToken;
 import com.photlas.backend.entity.EmailVerificationToken;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.repository.EmailVerificationTokenRepository;
+import com.photlas.backend.repository.OAuthLinkConfirmationRepository;
 import com.photlas.backend.repository.PasswordResetTokenRepository;
 import com.photlas.backend.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,6 +40,12 @@ public class TokenCleanupServiceTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private OAuthLinkConfirmationRepository oauthLinkConfirmationRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     private TokenCleanupService tokenCleanupService;
@@ -81,6 +92,32 @@ public class TokenCleanupServiceTest {
 
         assertTrue(passwordResetTokenRepository.findByToken("valid-token").isPresent(),
                 "有効期限内のトークンは残っている");
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 使い終わった連携の確認の記録は削除され、確認待ちの記録は残る")
+    void testCleanup_ConsumedLinkConfirmation_IsDeleted() {
+        OAuthLinkConfirmation consumed = saveLinkConfirmation("a");
+        consumed.setConsumedAt(LocalDateTime.now());
+        oauthLinkConfirmationRepository.save(consumed);
+        OAuthLinkConfirmation waiting = saveLinkConfirmation("b");
+
+        tokenCleanupService.cleanupExpiredTokens();
+        entityManager.clear();
+
+        assertTrue(oauthLinkConfirmationRepository.findById(consumed.getId()).isEmpty());
+        assertTrue(oauthLinkConfirmationRepository.findById(waiting.getId()).isPresent());
+    }
+
+    private OAuthLinkConfirmation saveLinkConfirmation(String hashCharacter) {
+        OAuthLinkConfirmation record = new OAuthLinkConfirmation();
+        record.setTokenHash(hashCharacter.repeat(64));
+        record.setUserId(testUser.getId());
+        record.setProviderCode(OAuthProvider.GOOGLE.getCode());
+        record.setProviderUserId("google-user");
+        record.setProviderEmail(testUser.getEmail());
+        record.setExpiresAt(LocalDateTime.now().plusMinutes(5));
+        return oauthLinkConfirmationRepository.save(record);
     }
 
     @Test

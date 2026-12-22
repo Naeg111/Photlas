@@ -1,5 +1,6 @@
 package com.photlas.backend.config;
 
+import com.photlas.backend.controller.AppleLoginController;
 import com.photlas.backend.security.CustomOAuth2AuthorizationRequestResolver;
 import com.photlas.backend.security.CustomOAuth2UserService;
 import com.photlas.backend.security.OAuth2LoginFailureHandler;
@@ -67,6 +68,12 @@ class OAuth2SecurityConfigDisabledTest {
     @DisplayName("OAuth 無効時は OAuth2LoginFailureHandler Bean が登録されない")
     void oauthDisabled_oAuth2LoginFailureHandlerNotRegistered() {
         assertThat(ctx.getBeanNamesForType(OAuth2LoginFailureHandler.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Spec#163 - OAuth 無効時は、Apple ログインの API も登録されない")
+    void oauthDisabled_appleLoginControllerNotRegistered() {
+        assertThat(ctx.getBeanNamesForType(AppleLoginController.class)).isEmpty();
     }
 
     @Test

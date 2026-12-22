@@ -1,6 +1,7 @@
 package com.photlas.backend.service;
 
 import com.photlas.backend.entity.CodeConstants;
+import com.photlas.backend.dto.PendingOAuthLink;
 import com.photlas.backend.entity.OAuthLinkConfirmation;
 import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
@@ -70,6 +71,10 @@ class OAuthLinkConfirmationServiceTest {
                 repository, userRepository, userOAuthConnectionRepository, appSessionService);
     }
 
+    private static PendingOAuthLink googleLink() {
+        return new PendingOAuthLink(USER_ID, OAuthProvider.GOOGLE, PROVIDER_USER_ID, PROVIDER_EMAIL);
+    }
+
     // ---------- issue ----------
 
     @Test
@@ -78,7 +83,7 @@ class OAuthLinkConfirmationServiceTest {
         when(repository.save(any(OAuthLinkConfirmation.class))).thenAnswer(inv -> inv.getArgument(0));
 
         LocalDateTime before = LocalDateTime.now();
-        String rawToken = service.issue(USER_ID, OAuthProvider.GOOGLE, PROVIDER_USER_ID, PROVIDER_EMAIL);
+        String rawToken = service.issue(googleLink());
         LocalDateTime after = LocalDateTime.now();
 
         // 生トークンは hex 64 文字（32 バイトの 16 進表現）
@@ -109,8 +114,8 @@ class OAuthLinkConfirmationServiceTest {
     void issue_returnsDifferentTokensOnMultipleCalls() {
         when(repository.save(any(OAuthLinkConfirmation.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        String t1 = service.issue(USER_ID, OAuthProvider.GOOGLE, PROVIDER_USER_ID, PROVIDER_EMAIL);
-        String t2 = service.issue(USER_ID, OAuthProvider.GOOGLE, PROVIDER_USER_ID, PROVIDER_EMAIL);
+        String t1 = service.issue(googleLink());
+        String t2 = service.issue(googleLink());
 
         assertThat(t1).isNotEqualTo(t2);
     }

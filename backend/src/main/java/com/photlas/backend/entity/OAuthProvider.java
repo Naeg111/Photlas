@@ -3,13 +3,15 @@ package com.photlas.backend.entity;
 /**
  * Spec#81 - OAuth プロバイダー列挙型。
  *
- * 数値コード: 1401=GOOGLE, 1402=LINE（CodeConstants 他フィールドとの衝突回避のため 1400 番台）。
+ * 数値コード: 1401=GOOGLE, 1402=LINE, 1403=APPLE（CodeConstants 他フィールドとの衝突回避のため 1400 番台）。
  * Spring Security OAuth2 Client の registrationId ("google" / "line") と対応する。
  */
 public enum OAuthProvider {
 
     GOOGLE(1401, "google"),
-    LINE(1402, "line");
+    LINE(1402, "line"),
+    /** Spec#163: iOS アプリだけで使う。Spring Security の OAuth2 ログインは通らない */
+    APPLE(1403, "apple");
 
     private final int code;
     private final String registrationId;
@@ -30,7 +32,7 @@ public enum OAuthProvider {
     /**
      * 数値コードから enum 値を逆引きする。
      *
-     * @param code 1401 または 1402
+     * @param code 1401・1402・1403 のいずれか
      * @return 対応する OAuthProvider
      * @throws IllegalArgumentException 未定義コードのとき
      */
@@ -46,7 +48,7 @@ public enum OAuthProvider {
     /**
      * Spring Security の registrationId から enum 値を逆引きする。
      *
-     * @param registrationId "google" または "line"
+     * @param registrationId "google"・"line"・"apple" のいずれか
      * @return 対応する OAuthProvider
      * @throws IllegalArgumentException 未定義 registrationId のとき
      */

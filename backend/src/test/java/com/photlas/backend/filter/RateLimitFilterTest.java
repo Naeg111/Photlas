@@ -7,6 +7,8 @@ import com.photlas.backend.service.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -283,6 +285,16 @@ public class RateLimitFilterTest {
 
         mockMvc.perform(get(url))
                 .andExpect(status().isTooManyRequests());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/auth/exchange", "/api/v1/auth/apple"})
+    @DisplayName("Spec#163 - 使い捨てコードの交換と Apple ログインは、auth カテゴリ（10リクエスト/分）で制限する")
+    void testRateLimitFilter_SocialLoginEndpoints_LimitedAt10(String url) throws Exception {
+        for (int i = 0; i < 10; i++) {
+            assertTrue(mockMvc.perform(post(url)).andReturn().getResponse().getStatus() != 429);
+        }
+        mockMvc.perform(post(url)).andExpect(status().isTooManyRequests());
     }
 
     @Test

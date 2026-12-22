@@ -1,10 +1,14 @@
 package com.photlas.backend.service;
 
 import com.photlas.backend.dto.AppSessionTokens;
+import com.photlas.backend.dto.ClientType;
+import com.photlas.backend.dto.ExchangeCodeRequest;
+import com.photlas.backend.dto.PendingOAuthLink;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.exception.ErrorCodes;
+import com.photlas.backend.exception.InvalidExchangeCodeException;
 import com.photlas.backend.exception.InvalidRefreshTokenException;
 import com.photlas.backend.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +26,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -45,11 +50,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AppSessionTransactionTest {
 
     private static final String PROVIDER_USER_ID = "app-session-google-sub";
+    /** RFC 7636 の Appendix B に載っている例の組み合わせ */
+    private static final String CODE_VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    private static final String CODE_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
     @Autowired
     private MockMvc mockMvc;
     @Autowired
     private AppSessionService appSessionService;
+    @Autowired
+    private AuthExchangeService authExchangeService;
     @Autowired
     private OAuthLinkConfirmationService oauthLinkConfirmationService;
     @Autowired
@@ -148,9 +158,34 @@ class AppSessionTransactionTest {
                 .isZero();
     }
 
+    @Test
+    @DisplayName("Spec#163 - 使い捨てコードを同時に2回送っても、ログインできるのは1回だけ")
+    void testConcurrentExchange_SucceedsOnlyOnce() throws Exception {
+        String code = authExchangeService.issueForLogin(user.getId(), CODE_CHALLENGE);
+        CountDownLatch ready = new CountDownLatch(1);
+
+        Future<Boolean> one = executor.submit(() -> exchangeAfter(ready, code));
+        Future<Boolean> other = executor.submit(() -> exchangeAfter(ready, code));
+        ready.countDown();
+
+        assertThat(List.of(one.get(10, TimeUnit.SECONDS), other.get(10, TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(true, false);
+        assertThat(countTokens("TRUE")).isEqualTo(1);
+    }
+
+    private boolean exchangeAfter(CountDownLatch ready, String code) throws InterruptedException {
+        ready.await(10, TimeUnit.SECONDS);
+        try {
+            authExchangeService.exchange(new ExchangeCodeRequest(code, CODE_VERIFIER, ClientType.APP));
+            return true;
+        } catch (InvalidExchangeCodeException e) {
+            return false;
+        }
+    }
+
     private String issueLinkToken() {
-        return oauthLinkConfirmationService.issue(
-                user.getId(), OAuthProvider.GOOGLE, PROVIDER_USER_ID, user.getEmail());
+        return oauthLinkConfirmationService.issue(new PendingOAuthLink(
+                user.getId(), OAuthProvider.GOOGLE, PROVIDER_USER_ID, user.getEmail()));
     }
 
     private ResultActions confirmLinkFromApp(String linkToken) throws Exception {
