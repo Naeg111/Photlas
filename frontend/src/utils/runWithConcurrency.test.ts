@@ -56,6 +56,24 @@ describe('runWithConcurrency (Spec#162)', () => {
     expect(started).toEqual([0, 1])
   })
 
+  it('仕事が思わぬエラーを投げたら、新しく始めず、動いている仕事が終わるのを待ってから、そのエラーを投げる', async () => {
+    const { items, started, finish, run } = createManualTasks(4)
+    let isSettled = false
+
+    const done = runWithConcurrency(items, 2, (item) =>
+      item === 1 ? Promise.reject(new Error('unexpected')) : run(item)
+    )
+    done.catch(() => {}).finally(() => {
+      isSettled = true
+    })
+    await flush()
+    expect(isSettled).toBe(false)
+
+    finish[0]()
+    await expect(done).rejects.toThrow('unexpected')
+    expect(started).toEqual([0])
+  })
+
   it('仕事がなければ、すぐに終わる', async () => {
     await expect(runWithConcurrency([], 2, async () => {})).resolves.toBeUndefined()
   })
