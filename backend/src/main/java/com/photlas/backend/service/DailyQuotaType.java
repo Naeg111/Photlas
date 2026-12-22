@@ -7,7 +7,11 @@ public enum DailyQuotaType {
     /** AI 解析（Rekognition の料金がかかる） */
     ANALYZE(ErrorCodes.ANALYZE_QUOTA_EXCEEDED),
     /** 写真のアップロード URL の発行（アップロードのたびに、審査の Lambda の料金がかかる） */
-    UPLOAD_URL(ErrorCodes.UPLOAD_URL_QUOTA_EXCEEDED);
+    UPLOAD_URL(ErrorCodes.UPLOAD_URL_QUOTA_EXCEEDED),
+    /** プロフィール画像の変更（保存） */
+    PROFILE_IMAGE_CHANGE(ErrorCodes.PROFILE_IMAGE_CHANGE_LIMITED),
+    /** プロフィール画像のアップロード URL の発行（アップロードのたびに、審査の Lambda の料金がかかる） */
+    PROFILE_IMAGE_UPLOAD_URL(ErrorCodes.PROFILE_IMAGE_CHANGE_LIMITED);
 
     private final String exceededErrorCode;
 

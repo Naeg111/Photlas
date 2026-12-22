@@ -133,4 +133,20 @@ class DailyQuotaServiceTest {
         assertThat(service.countTrackedUsers()).isZero();
         assertThat(service.getUsage(DailyQuotaType.ANALYZE, USER_ID).used()).isZero();
     }
+
+    @Test
+    @DisplayName("Spec#162 - いちばん新しい1回だけを、数えなかったことにできる")
+    void testCancelLatest_RemovesOnlyNewestCall() {
+        consumeTimes(1);
+        clock.advance(Duration.ofHours(1));
+        consumeTimes(1);
+
+        service.cancelLatest(DailyQuotaType.ANALYZE, USER_ID);
+
+        assertThat(service.getUsage(DailyQuotaType.ANALYZE, USER_ID))
+                .isEqualTo(new QuotaUsage(1, Duration.ofHours(23).toSeconds()));
+        service.cancelLatest(DailyQuotaType.ANALYZE, USER_ID);
+        service.cancelLatest(DailyQuotaType.ANALYZE, USER_ID);
+        assertThat(service.getUsage(DailyQuotaType.ANALYZE, USER_ID)).isEqualTo(QuotaUsage.NONE);
+    }
 }

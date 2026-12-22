@@ -1,5 +1,7 @@
 {
   "common": {
+    "waitHoursMinutes": "{{hours}}小时{{minutes}}分钟",
+    "waitMinutes": "{{minutes}}分钟",
     "cancel": "取消",
     "close": "关闭",
     "delete": "删除",
@@ -277,6 +279,8 @@
     "editSnsLinks": "编辑SNS链接",
     "duplicateUsername": "该昵称已被使用",
     "imageRegisterFailed": "头像设置失败",
+    "imageChangeLimited": "头像每24小时只能更改1次。{{wait}}后可以再次更改。",
+    "imageQuarantined": "此图片可能违反内容政策，因此无法设为头像。",
     "accountName": "账号名",
     "dialogDescription": "用户个人主页信息",
     "reportProfile": "举报此个人主页"

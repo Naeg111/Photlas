@@ -35,13 +35,16 @@ public class ReportService {
     private final PhotoRepository photoRepository;
     private final UserRepository userRepository;
     private final QuarantineService quarantineService;
+    private final UploadResultService uploadResultService;
 
     public ReportService(ReportRepository reportRepository, PhotoRepository photoRepository,
-                         UserRepository userRepository, QuarantineService quarantineService) {
+                         UserRepository userRepository, QuarantineService quarantineService,
+                         UploadResultService uploadResultService) {
         this.reportRepository = reportRepository;
         this.photoRepository = photoRepository;
         this.userRepository = userRepository;
         this.quarantineService = quarantineService;
+        this.uploadResultService = uploadResultService;
     }
 
     /**
@@ -79,8 +82,7 @@ public class ReportService {
                 CodeConstants.TARGET_TYPE_PHOTO, photoId);
         if (reportCount >= QUARANTINE_THRESHOLD
                 && Integer.valueOf(CodeConstants.MODERATION_STATUS_PUBLISHED).equals(photo.getModerationStatus())) {
-            photo.setModerationStatus(CodeConstants.MODERATION_STATUS_QUARANTINED);
-            quarantineService.quarantinePhoto(photo);
+            quarantineService.quarantineReportedPhoto(photoId);
             logger.info("通報件数が閾値に達したため写真を隔離: photoId={}, reportCount={}",
                     photoId, reportCount);
         }
@@ -112,12 +114,11 @@ public class ReportService {
 
         Report savedReport = saveReport(reporterUserId, CodeConstants.TARGET_TYPE_PROFILE, targetUserId, request);
 
-        // 通報件数が閾値に達したらプロフィール画像をリセット
+        // 通報件数が閾値に達したらプロフィール画像をリセット（Spec#162: ファイルも隔離の場所へ移す）
         long reportCount = reportRepository.countByTargetTypeAndTargetId(
                 CodeConstants.TARGET_TYPE_PROFILE, targetUserId);
-        if (reportCount >= QUARANTINE_THRESHOLD && targetUser.getProfileImageS3Key() != null) {
-            targetUser.setProfileImageS3Key(null);
-            userRepository.save(targetUser);
+        if (reportCount >= QUARANTINE_THRESHOLD
+                && uploadResultService.quarantineReportedProfileImage(targetUserId)) {
             logger.info("通報件数が閾値に達したためプロフィール画像をリセット: userId={}, reportCount={}",
                     targetUserId, reportCount);
         }

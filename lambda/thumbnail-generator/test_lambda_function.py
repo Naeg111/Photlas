@@ -314,7 +314,7 @@ class TestSpec100DoubleCheck:
         mock_s3.put_object_tagging.assert_not_called()
 
 
-def create_sns_wrapped_s3_event(key, bucket=TEST_BUCKET):
+def create_sns_wrapped_s3_event(key, bucket=TEST_BUCKET, event_name="ObjectCreated:Put"):
     """S3 イベントを SNS でラップした Lambda イベントを生成する。
 
     setup-s3-notifications.sh の修正で S3 → SNS → Lambda となった場合の
@@ -322,6 +322,7 @@ def create_sns_wrapped_s3_event(key, bucket=TEST_BUCKET):
     """
     import json as _json
     s3_event = create_s3_event(key, bucket)
+    s3_event["Records"][0]["eventName"] = event_name
     return {
         "Records": [{
             "EventSource": "aws:sns",
@@ -691,3 +692,16 @@ class TestSpec131UserSpecifiedCropFromMetadata:
         # 中央クロップで通常のサムネイルが生成される
         result_img = Image.open(io.BytesIO(captured["data"]))
         assert result_img.size == (800, 800)
+
+
+class TestSpec162CopiedObject:
+    """Spec#162: コピーでできたファイル（隔離の復元など）のサムネイルは作り直さない。"""
+
+    @patch("lambda_function.s3_client")
+    def test_copied_object_is_skipped(self, mock_s3):
+        event = create_sns_wrapped_s3_event("uploads/1/restored.jpg", event_name="ObjectCreated:Copy")
+
+        lambda_handler(event, None)
+
+        mock_s3.get_object.assert_not_called()
+        mock_s3.put_object.assert_not_called()

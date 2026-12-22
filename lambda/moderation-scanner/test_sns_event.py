@@ -29,9 +29,10 @@ def make_direct_s3_event(s3_key, bucket="test-bucket"):
     }
 
 
-def make_sns_wrapped_s3_event(s3_key, bucket="test-bucket"):
+def make_sns_wrapped_s3_event(s3_key, bucket="test-bucket", event_name="ObjectCreated:Put"):
     """S3 イベントを SNS 経由で受け取るときの Lambda イベント形式を生成する。"""
     s3_event = make_direct_s3_event(s3_key, bucket)
+    s3_event["Records"][0]["eventName"] = event_name
     return {
         "Records": [{
             "EventSource": "aws:sns",
@@ -80,4 +81,28 @@ class TestSnsWrappedEvent:
         lambda_handler(event, None)
 
         mock_scan.assert_called_once_with("test-bucket", "uploads/1/direct.jpg")
+        mock_callback.assert_called_once()
+
+
+class TestSpec162CopiedObject:
+    """Spec#162: コピーでできたファイル（隔離の復元など）は審査し直さない。"""
+
+    @patch("lambda_function.callback_to_backend")
+    @patch("lambda_function.scan_image")
+    def test_copied_object_is_skipped(self, mock_scan, mock_callback):
+        event = make_sns_wrapped_s3_event("uploads/1/restored.jpg", event_name="ObjectCreated:Copy")
+
+        lambda_handler(event, None)
+
+        mock_scan.assert_not_called()
+        mock_callback.assert_not_called()
+
+    @patch("lambda_function.callback_to_backend")
+    @patch("lambda_function.scan_image", return_value=[])
+    def test_uploaded_object_is_scanned(self, mock_scan, mock_callback):
+        event = make_sns_wrapped_s3_event("uploads/1/new.jpg", event_name="ObjectCreated:Put")
+
+        lambda_handler(event, None)
+
+        mock_scan.assert_called_once()
         mock_callback.assert_called_once()

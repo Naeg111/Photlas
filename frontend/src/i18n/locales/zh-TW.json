@@ -1,5 +1,7 @@
 {
   "common": {
+    "waitHoursMinutes": "{{hours}}小時{{minutes}}分鐘",
+    "waitMinutes": "{{minutes}}分鐘",
     "cancel": "取消",
     "close": "關閉",
     "delete": "刪除",
@@ -277,6 +279,8 @@
     "editSnsLinks": "編輯 SNS 連結",
     "duplicateUsername": "此顯示名稱已被使用",
     "imageRegisterFailed": "個人頭像設定失敗",
+    "imageChangeLimited": "個人頭像每24小時只能變更1次。{{wait}}後可以再次變更。",
+    "imageQuarantined": "此圖片可能違反內容政策，因此無法設為個人頭像。",
     "accountName": "帳號名稱",
     "dialogDescription": "使用者個人頁面資訊",
     "reportProfile": "檢舉此個人頁面"

@@ -287,7 +287,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /**
      * Spec#162: 行のロックを取れなかったとき（503 Service Unavailable + Retry-After）をハンドリング
      *
-     * <p>同じ人の前の投稿が S3 の遅れなどで長引き、{@code UserLockService} の待ち時間の上限を超えたときに起きる。
+     * <p>同じ人の前の投稿が S3 の遅れなどで長引き、{@code RowLockService} の待ち時間の上限を超えたときに起きる。
      * 少し待てばやり直せるため、想定外のエラー（500）と分ける。
      */
     @ExceptionHandler(PessimisticLockingFailureException.class)

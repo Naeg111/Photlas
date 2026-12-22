@@ -141,7 +141,7 @@ async function parseErrorBody(response: Response): Promise<unknown> {
  * - 数値文字列（RFC 9110 §10.2.3 の delta-seconds）のみ対応
  * - 欠落・不正値は `DEFAULT_RETRY_AFTER_SECONDS` を返す
  */
-function parseRetryAfter(headerValue: string | null): number {
+export function parseRetryAfter(headerValue: string | null): number {
   if (!headerValue) return DEFAULT_RETRY_AFTER_SECONDS
   const parsed = Number.parseInt(headerValue, 10)
   if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_RETRY_AFTER_SECONDS

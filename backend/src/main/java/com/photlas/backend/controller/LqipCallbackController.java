@@ -1,12 +1,10 @@
 package com.photlas.backend.controller;
 
+import com.photlas.backend.config.InternalApiKeyVerifier;
 import com.photlas.backend.dto.ErrorResponse;
-import com.photlas.backend.entity.Photo;
-import com.photlas.backend.exception.PhotoNotFoundException;
-import com.photlas.backend.repository.PhotoRepository;
+import com.photlas.backend.service.UploadResultService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -27,7 +25,6 @@ import java.util.Map;
 public class LqipCallbackController {
 
     private static final Logger logger = LoggerFactory.getLogger(LqipCallbackController.class);
-    private static final String API_KEY_HEADER = "X-API-Key";
     private static final String FIELD_S3_OBJECT_KEY = "s3_object_key";
     private static final String FIELD_LQIP_DATA_URL = "lqip_data_url";
     private static final String KEY_MESSAGE = "message";
@@ -35,28 +32,31 @@ public class LqipCallbackController {
     /** 防御的措置: lqip_data_url の最大サイズ。想定値は ~800 byte。 */
     private static final int MAX_LQIP_DATA_URL_LENGTH = 10 * 1024;
 
-    @Value("${moderation.api-key:test-moderation-api-key}")
-    private String validApiKey;
+    private final UploadResultService uploadResultService;
+    private final InternalApiKeyVerifier internalApiKeyVerifier;
 
-    private final PhotoRepository photoRepository;
-
-    public LqipCallbackController(PhotoRepository photoRepository) {
-        this.photoRepository = photoRepository;
+    public LqipCallbackController(UploadResultService uploadResultService,
+                                  InternalApiKeyVerifier internalApiKeyVerifier) {
+        this.uploadResultService = uploadResultService;
+        this.internalApiKeyVerifier = internalApiKeyVerifier;
     }
 
     /**
      * LQIP コールバック。
      * Lambda が生成した data URL 形式の LQIP を photos.lqip_data_url に保存する。
      *
+     * Spec#162: 写真の投稿より先に届いたときは、取っておいて 200 を返す。
+     * キーか data URL の形が正しくないときと、キーのユーザーがいないときは 400 を返す。
+     *
      * リクエスト: { "s3_object_key": "uploads/.../abc.jpg", "lqip_data_url": "data:image/webp;base64,..." }
      * 認証: X-API-Key ヘッダ
      */
     @PostMapping("/lqip")
     public ResponseEntity<?> handleLqipCallback(
-            @RequestHeader(API_KEY_HEADER) String apiKey,
+            @RequestHeader(InternalApiKeyVerifier.API_KEY_HEADER) String apiKey,
             @RequestBody Map<String, Object> request
     ) {
-        if (!validApiKey.equals(apiKey)) {
+        if (!internalApiKeyVerifier.isValid(apiKey)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ErrorResponse.withoutCode("無効なAPIキーです"));
         }
@@ -78,14 +78,9 @@ public class LqipCallbackController {
                             "lqip_data_url exceeds max size (" + MAX_LQIP_DATA_URL_LENGTH + " bytes)"));
         }
 
-        Photo photo = photoRepository.findByS3ObjectKey(s3ObjectKey)
-                .orElseThrow(() -> new PhotoNotFoundException("写真が見つかりません: " + s3ObjectKey));
+        uploadResultService.receiveLqip(s3ObjectKey, lqipDataUrl);
 
-        photo.setLqipDataUrl(lqipDataUrl);
-        photoRepository.save(photo);
-
-        logger.info("LQIP saved: photoId={}, s3_object_key={}, lqip_size={} chars",
-                photo.getPhotoId(), s3ObjectKey, lqipDataUrl.length());
+        logger.info("LQIP saved: s3_object_key={}, lqip_size={} chars", s3ObjectKey, lqipDataUrl.length());
 
         return ResponseEntity.ok().build();
     }

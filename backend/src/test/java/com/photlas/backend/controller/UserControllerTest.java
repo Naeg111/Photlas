@@ -775,7 +775,7 @@ public class UserControllerTest {
     @Test
     @DisplayName("Spec#29 - PUT /api/v1/users/me/profile-image - プロフィール画像キー登録成功")
     void testUpdateProfileImage_ValidRequest_ReturnsOk() throws Exception {
-        String requestBody = "{\"objectKey\":\"profile-images/" + testUser.getId() + "/test-uuid.jpg\"}";
+        String requestBody = "{\"objectKey\":\"profile-images/" + testUser.getId() + "/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg\"}";
 
         mockMvc.perform(put(PROFILE_IMAGE_ENDPOINT)
                 .with(csrf())
@@ -789,7 +789,7 @@ public class UserControllerTest {
     @Test
     @DisplayName("Spec#29 - PUT /api/v1/users/me/profile-image - 未認証の場合は401を返す")
     void testUpdateProfileImage_Unauthenticated_ReturnsUnauthorized() throws Exception {
-        String requestBody = "{\"objectKey\":\"profile-images/1/test-uuid.jpg\"}";
+        String requestBody = "{\"objectKey\":\"profile-images/1/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg\"}";
 
         mockMvc.perform(put(PROFILE_IMAGE_ENDPOINT)
                 .with(csrf())

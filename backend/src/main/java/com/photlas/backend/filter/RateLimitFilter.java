@@ -2,6 +2,7 @@ package com.photlas.backend.filter;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.photlas.backend.config.InternalApiKeyVerifier;
 import com.photlas.backend.config.RateLimitConfig;
 import io.github.bucket4j.Bucket;
 import jakarta.servlet.FilterChain;
@@ -35,6 +36,10 @@ import java.util.Set;
  *   2. /api/v1/auth/* 以下         → auth      (10 req/分, フォールバック含む)
  *   3. /api/v1/photos または /api/v1/photos/ 配下 → photo (150 req/分)
  *   4. 上記以外                     → general   (80 req/分)
+ *
+ * Spec#162: 内部用の API（/api/v1/internal/ 配下）は、正しい鍵を持った呼び出し（Lambda）だけ制限しない。
+ * 20枚の投稿では審査の結果などが40本ほぼ同時に届き、断ると写真が「審査中」のまま止まるため。
+ * 鍵を当てようとする呼び出しは、今までどおり制限する。
  */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
@@ -60,6 +65,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String AUTH_PATH_PREFIX = "/api/v1/auth/";
     private static final String PHOTO_PATH_EXACT = "/api/v1/photos";
     private static final String PHOTO_PATH_PREFIX = "/api/v1/photos/";
+    private static final String INTERNAL_PATH_PREFIX = "/api/v1/internal/";
 
     // ユーザー識別子プレフィックス
     private static final String USER_PREFIX = "user:";
@@ -98,12 +104,22 @@ public class RateLimitFilter extends OncePerRequestFilter {
             .expireAfterAccess(CACHE_TTL)
             .build();
 
+    private final InternalApiKeyVerifier internalApiKeyVerifier;
+
+    public RateLimitFilter(InternalApiKeyVerifier internalApiKeyVerifier) {
+        this.internalApiKeyVerifier = internalApiKeyVerifier;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                      HttpServletResponse response,
                                      FilterChain filterChain) throws ServletException, IOException {
 
         String requestPath = resolveRequestPath(request);
+        if (isTrustedInternalCall(request, requestPath)) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         int rateLimit = determineRateLimit(requestPath);
         String userIdentifier = getUserIdentifier(request);
         String cacheKey = rateLimit + ":" + userIdentifier;
@@ -153,6 +169,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             current = decoded;
         }
         return current;
+    }
+
+    private boolean isTrustedInternalCall(HttpServletRequest request, String requestPath) {
+        return requestPath.startsWith(INTERNAL_PATH_PREFIX)
+                && internalApiKeyVerifier.isValid(request.getHeader(InternalApiKeyVerifier.API_KEY_HEADER));
     }
 
     private void handleRateLimitExceeded(HttpServletResponse response, String userIdentifier,

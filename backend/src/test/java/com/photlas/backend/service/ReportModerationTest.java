@@ -154,8 +154,8 @@ public class ReportModerationTest {
     // ===== Spec#54: S3隔離フロー整合性テスト =====
 
     @Test
-    @DisplayName("Spec#54 - 通報2件でQUARANTINED時にs3_object_keyがquarantined/プレフィックス付きに更新される")
-    void testCreateReport_TwoReports_S3ObjectKeyUpdated() {
+    @DisplayName("Spec#162 - 通報2件でQUARANTINEDになっても、ファイルを移すまでs3_object_keyを変えない")
+    void testCreateReport_TwoReports_S3ObjectKeyUnchangedUntilMoved() {
         ReportRequest request1 = new ReportRequest(CodeConstants.REASON_ADULT_CONTENT, "不適切");
         ReportRequest request2 = new ReportRequest(CodeConstants.REASON_VIOLENCE, "暴力的");
 
@@ -163,7 +163,7 @@ public class ReportModerationTest {
         reportService.createReport(testPhoto.getPhotoId(), request2, reporter2.getId());
 
         Photo updatedPhoto = photoRepository.findById(testPhoto.getPhotoId()).orElseThrow();
-        assertThat(updatedPhoto.getS3ObjectKey()).startsWith("quarantined/");
+        assertThat(updatedPhoto.getS3ObjectKey()).isEqualTo("photos/report-test.jpg");
     }
 
     // ===== テストヘルパーメソッド =====

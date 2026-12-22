@@ -12,7 +12,7 @@ import { PLATFORM_TWITTER } from '../utils/codeConstants'
 
 // sonner (toast) のモック
 vi.mock('sonner', () => ({
-  toast: vi.fn(),
+  toast: Object.assign(vi.fn(), { error: vi.fn() }),
 }))
 
 // ProfileImageCropperのモック: レンダリング時にonCropCompleteを自動で呼び出す
@@ -581,6 +581,51 @@ describe('SignUpDialog', () => {
       expect(s3PutHeaders['x-amz-tagging']).toBe('status=pending')
       // Spec#124: 同上、署名対象に含まれているため必須
       expect(s3PutHeaders['Cache-Control']).toBe('public, max-age=31536000, immutable')
+      // Spec#162: 上書きを禁止する条件。同上、署名対象に含まれているため必須
+      expect(s3PutHeaders['If-None-Match']).toBe('*')
+    })
+
+    it('Spec#162 - 審査で隔離された画像は、登録は成功したまま、設定できない理由を知らせる', async () => {
+      const { toast } = await import('sonner')
+      const user = userEvent.setup()
+      mockFetch
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ user: { id: 1 }, token: 'test-jwt-token' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ uploadUrl: 'https://s3.example.com/upload', objectKey: 'profile-images/1/test.png' })
+          )
+        )
+        .mockResolvedValueOnce({ ok: true })
+        .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'UPLOAD_QUARANTINED' }), { status: 400 }))
+
+      render(<SignUpDialog {...defaultProps} />)
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+      await user.upload(fileInput, new File(['test'], 'test.png', { type: 'image/png' }))
+      await waitFor(() => {
+        expect(screen.getByAltText('')).toBeInTheDocument()
+      }, { timeout: 1000 }).catch(() => {
+        // プレビュー画像がない場合も続行
+      })
+      await user.type(screen.getByLabelText(/表示名/), 'テストユーザー')
+      await user.type(screen.getByLabelText(/メールアドレス/), 'test@example.com')
+      await user.type(screen.getByLabelText(/^パスワード（必須）/), 'Password123')
+      await user.type(screen.getByLabelText(/パスワード（確認用・必須）/), 'Password123')
+      await user.click(screen.getByRole('checkbox', { name: /利用規約/ }))
+      await user.click(screen.getByRole('checkbox', { name: /プライバシーポリシー/ }))
+      await user.click(screen.getByRole('checkbox', { name: /13歳以上/ }))
+      await user.click(screen.getByRole('button', { name: '登録する' }))
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith(
+          'この画像はコンテンツポリシーに違反している可能性があるため、プロフィール画像に設定できません。'
+        )
+        expect(defaultProps.onOpenChange).toHaveBeenCalledWith(false)
+      })
     })
 
     it('registration succeeds even if profile image upload fails', async () => {

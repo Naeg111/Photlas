@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -460,5 +461,41 @@ public class RateLimitFilterTest {
         mockMvc.perform(get("/api/v1/photos/statuses").param("ids", "1"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("RATE_LIMIT_EXCEEDED"));
+    }
+
+    private MockHttpServletResponse callInternalApi(String apiKey) throws Exception {
+        return mockMvc.perform(get("/api/v1/internal/moderation/stale-check").header("X-API-Key", apiKey))
+                .andReturn().getResponse();
+    }
+
+    @Test
+    @DisplayName("Spec#162 - 内部用の API は、正しい鍵なら一般の上限（80/分）を超えても断られない")
+    void testRateLimitFilter_InternalApiWithValidKey_IsNotLimited() throws Exception {
+        for (int i = 0; i < 81; i++) {
+            assertEquals(200, callInternalApi("test-moderation-api-key").getStatus());
+        }
+    }
+
+    @Test
+    @DisplayName("Spec#162 - 内部用の API でも、間違った鍵の呼び出しは今までどおり制限される")
+    void testRateLimitFilter_InternalApiWithInvalidKey_IsLimited() throws Exception {
+        for (int i = 0; i < 80; i++) {
+            assertEquals(401, callInternalApi("wrong-key").getStatus());
+        }
+
+        assertEquals(429, callInternalApi("wrong-key").getStatus());
+    }
+
+    @Test
+    @DisplayName("Spec#162 - 正しい鍵を付けても、内部用でない API は制限される")
+    void testRateLimitFilter_ValidKeyOnOtherApi_IsLimited() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            mockMvc.perform(get("/api/v1/photos/statuses").param("ids", "1")
+                    .header("X-API-Key", "test-moderation-api-key"));
+        }
+
+        mockMvc.perform(get("/api/v1/photos/statuses").param("ids", "1")
+                        .header("X-API-Key", "test-moderation-api-key"))
+                .andExpect(status().isTooManyRequests());
     }
 }

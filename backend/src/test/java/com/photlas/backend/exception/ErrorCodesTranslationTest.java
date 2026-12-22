@@ -44,6 +44,10 @@ class ErrorCodesTranslationTest {
             ErrorCodes.UPLOAD_URL_QUOTA_EXCEEDED,
             // Spec#162: 投稿画面が、ほかの失敗と同じ文言で表示する
             ErrorCodes.TEMPORARILY_BUSY,
+            // Spec#162: プロフィール画像の画面が、待ち時間の入る専用の文言で表示する
+            ErrorCodes.PROFILE_IMAGE_CHANGE_LIMITED,
+            // Spec#162: 投稿とプロフィール画像で文言が違うため、画面ごとの専用の文言で表示する
+            ErrorCodes.UPLOAD_QUARANTINED,
             // Spec#162: 投稿画面が「完了」や「発行からやり直し」として扱い、文言を出さない
             ErrorCodes.PHOTO_ALREADY_POSTED,
             ErrorCodes.UPLOAD_NOT_FOUND);

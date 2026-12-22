@@ -1,6 +1,8 @@
 package com.photlas.backend.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -10,8 +12,12 @@ import java.util.List;
  * 写真エンティティ
  * ユーザーが投稿した写真の情報を表します。
  * 撮影スポット、カテゴリ、撮影情報などを含みます。
+ *
+ * <p>Spec#162: 変えた列だけを更新する（{@code @DynamicUpdate}）。すべての列を書くと、投稿者が写真を編集・削除して
+ * いるあいだに、審査の結果や隔離のファイルの移動で変わった状態・キーを、読んだときの古い値に戻してしまうため。</p>
  */
 @Entity
+@DynamicUpdate
 @Table(name = "photos", indexes = {
     @Index(name = "idx_photos_spot_id", columnList = "spot_id"),
     @Index(name = "idx_photos_user_id", columnList = "user_id"),
@@ -101,6 +107,10 @@ public class Photo {
 
     @Column(name = "moderation_status", nullable = false)
     private Integer moderationStatus = 1001;
+
+    /** Spec#162: AI の審査の結果で公開になったか（管理者の承認なら false）。公開でない写真では意味を持たない。 */
+    @Column(name = "published_by_ai", nullable = false)
+    private boolean publishedByAi = false;
 
     /**
      * Spec#146: 撮影場所が写真の EXIF GPS 由来かどうか。
@@ -357,6 +367,14 @@ public class Photo {
 
     public void setModerationStatus(Integer moderationStatus) {
         this.moderationStatus = moderationStatus;
+    }
+
+    public boolean isPublishedByAi() {
+        return publishedByAi;
+    }
+
+    public void setPublishedByAi(boolean publishedByAi) {
+        this.publishedByAi = publishedByAi;
     }
 
     public String getLqipDataUrl() {

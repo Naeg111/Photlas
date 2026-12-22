@@ -14,7 +14,8 @@ import { Upload, Eye, EyeOff } from 'lucide-react'
 import { SnsLinkEditDialog } from './SnsLinkEditDialog'
 import { API_V1_URL } from '../config/api'
 import { toast } from 'sonner'
-import { ApiError, S3_TAG_HEADER_NAME, S3_TAG_HEADER_VALUE_PENDING, S3_CACHE_CONTROL_VALUE } from '../utils/apiClient'
+import { ApiError, S3_UPLOAD_HEADERS } from '../utils/apiClient'
+import { notifyProfileImageError } from '../utils/notifyProfileImageError'
 import { fetchJson } from '../utils/fetchJson'
 import { getRateLimitInlineMessage } from '../utils/notifyIfRateLimited'
 import { useRateLimitCooldown } from '../hooks/useRateLimitCooldown'
@@ -136,6 +137,7 @@ export function SignUpDialog({
   /**
    * 登録後にプロフィール画像をアップロードする
    * 画像アップロードの失敗は登録処理には影響しない
+   * Spec#162: 24時間の上限と、審査で隔離された画像のときだけ、理由をトーストで知らせる
    */
   const uploadProfileImage = async (token: string, file: File) => {
     try {
@@ -154,22 +156,20 @@ export function SignUpDialog({
         }
       )
 
-      if (!presignedResponse.ok) return
+      if (!presignedResponse.ok) {
+        await notifyProfileImageError(presignedResponse, t)
+        return
+      }
 
       const { uploadUrl, objectKey } = await presignedResponse.json()
 
       await fetch(uploadUrl, {
         method: 'PUT',
         body: file,
-        headers: {
-          // Spec#100: presigned URL の署名と整合させるため必須
-          [S3_TAG_HEADER_NAME]: S3_TAG_HEADER_VALUE_PENDING,
-          // Spec#124: presigned URL の SignedHeaders に cache-control が含まれるため必須
-          'Cache-Control': S3_CACHE_CONTROL_VALUE,
-        },
+        headers: S3_UPLOAD_HEADERS,
       })
 
-      await fetch(`${API_V1_URL}/users/me/profile-image`, {
+      const registerResponse = await fetch(`${API_V1_URL}/users/me/profile-image`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -177,6 +177,9 @@ export function SignUpDialog({
         },
         body: JSON.stringify({ objectKey }),
       })
+      if (!registerResponse.ok) {
+        await notifyProfileImageError(registerResponse, t)
+      }
     } catch {
       // 画像アップロードの失敗は登録処理に影響しない
     }

@@ -54,6 +54,25 @@ describe('notifyIfRateLimited', () => {
     expect(t).toHaveBeenCalledWith('errors.RATE_LIMIT_EXCEEDED_SHORT', { seconds: 60 })
   })
 
+  it.each([
+    'POST_QUOTA_EXCEEDED',
+    'ANALYZE_QUOTA_EXCEEDED',
+    'UPLOAD_URL_QUOTA_EXCEEDED',
+    'PROFILE_IMAGE_CHANGE_LIMITED',
+  ])('Spec#162 - 24時間の上限（%s）では、1分あたりの制限の文を出さず false を返す', (code) => {
+    const err = new ApiError('quota exceeded', 429, 3600, { code })
+    expect(notifyIfRateLimited(err, t)).toBe(false)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['RATE_LIMIT_EXCEEDED', { code: 'RATE_LIMIT_EXCEEDED' }],
+    ['コードなし', undefined],
+  ])('Spec#162 - 1分あたりの制限（%s）では、今までどおり文を出す', (_label, body) => {
+    expect(notifyIfRateLimited(new ApiError('rate limited', 429, 60, body), t)).toBe(true)
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
   it('retryAfterSeconds 欠落時は 60 秒で i18n キーを呼ぶ', () => {
     const err = new ApiError('rate limited', 429)
     notifyIfRateLimited(err, t)

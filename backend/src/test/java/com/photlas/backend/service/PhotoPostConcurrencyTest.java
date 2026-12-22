@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
 class PhotoPostConcurrencyTest extends PhotoPostTestBase {
 
     @Autowired
-    private UserLockService userLockService;
+    private RowLockService rowLockService;
     @Autowired
     private TransactionTemplate transactionTemplate;
 
@@ -103,7 +103,7 @@ class PhotoPostConcurrencyTest extends PhotoPostTestBase {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             return transactionTemplate.execute(transaction -> {
-                userLockService.lockUser(user.getId());
+                rowLockService.lockUser(user.getId());
                 Future<MockHttpServletResponse> result = executor.submit(
                         () -> postPhoto(user, postRequest(newKey(user))).andReturn().getResponse());
                 return assertDoesNotThrow(() -> result.get(maxWaitSeconds, TimeUnit.SECONDS));
@@ -138,7 +138,7 @@ class PhotoPostConcurrencyTest extends PhotoPostTestBase {
     @DisplayName("Spec#162 - ロックを待つ時間の上限は、そのトランザクションのあいだだけ効く")
     void testLockUser_LimitsWaitWithinTransaction() {
         String duringTransaction = transactionTemplate.execute(transaction -> {
-            userLockService.lockUser(user.getId());
+            rowLockService.lockUser(user.getId());
             return showLockTimeout();
         });
 

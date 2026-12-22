@@ -63,6 +63,7 @@ public class AccountService {
     private final ObjectProvider<OAuthTokenRevokeService> oauthTokenRevokeServiceProvider;
     /** Spec#104: cancel-registration の監査ログ記録用 */
     private final SecurityAuditLogger securityAuditLogger;
+    private final UploadResultService uploadResultService;
 
     @Value("${app.frontend-url:https://photlas.jp}")
     private String frontendUrl;
@@ -80,7 +81,8 @@ public class AccountService {
             JwtService jwtService,
             UserOAuthConnectionRepository userOAuthConnectionRepository,
             ObjectProvider<OAuthTokenRevokeService> oauthTokenRevokeServiceProvider,
-            SecurityAuditLogger securityAuditLogger) {
+            SecurityAuditLogger securityAuditLogger,
+            UploadResultService uploadResultService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.spotRepository = spotRepository;
@@ -94,6 +96,7 @@ public class AccountService {
         this.userOAuthConnectionRepository = userOAuthConnectionRepository;
         this.oauthTokenRevokeServiceProvider = oauthTokenRevokeServiceProvider;
         this.securityAuditLogger = securityAuditLogger;
+        this.uploadResultService = uploadResultService;
     }
 
     /**
@@ -281,14 +284,14 @@ public class AccountService {
         Long userId = user.getId();
 
         // OAuth トークン revoke を先に実行（user_oauth_connections を参照するため、削除前）
-        OAuthTokenRevokeService revokeService = oauthTokenRevokeServiceProvider.getIfAvailable();
-        if (revokeService != null) {
-            revokeService.revokeForUser(userId);
-        }
+        revokeOAuthTokens(userId);
 
         // user_oauth_connections を明示的に削除（DB の ON DELETE CASCADE もあるが、
         // @Transactional テスト等では CASCADE がトランザクションコミット前に効かないため明示削除する）
         userOAuthConnectionRepository.deleteByUserId(userId);
+
+        // Spec#162: 取っておいた審査の結果（隔離の記録も含む）と、そのファイルを削除
+        uploadResultService.deleteAllForUser(userId);
 
         // users を物理削除（テスト等のトランザクション内検証で確実に反映するため flush する）
         userRepository.delete(user);
@@ -298,6 +301,13 @@ public class AccountService {
         java.util.LinkedHashMap<String, Object> fields = new java.util.LinkedHashMap<>();
         fields.put("user_id", userId);
         securityAuditLogger.log(SecurityAuditLogger.Event.OAUTH_ACCOUNT_CANCELLED, fields);
+    }
+
+    private void revokeOAuthTokens(Long userId) {
+        OAuthTokenRevokeService revokeService = oauthTokenRevokeServiceProvider.getIfAvailable();
+        if (revokeService != null) {
+            revokeService.revokeForUser(userId);
+        }
     }
 
     /**

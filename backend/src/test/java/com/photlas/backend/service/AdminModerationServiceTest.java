@@ -32,6 +32,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
 /**
  * Spec#54: 管理者モデレーション操作のテスト
@@ -307,6 +309,7 @@ public class AdminModerationServiceTest {
     @DisplayName("Spec#54 - 承認時にs3_object_keyからquarantined/プレフィックスが除去される")
     void testApprovePhoto_RestoresS3ObjectKey() {
         Photo photo = createPhotoWithStatus("quarantined/uploads/1/test.jpg", CodeConstants.MODERATION_STATUS_QUARANTINED);
+        when(s3Service.moveIfExists(anyString(), anyString())).thenReturn(true);
 
         adminModerationService.approvePhoto(photo.getPhotoId());
 

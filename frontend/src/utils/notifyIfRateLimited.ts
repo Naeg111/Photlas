@@ -6,6 +6,7 @@
  *   ＊ `PhotoDetailDialog` が prev/current/next を並行 prefetch する際、
  *     3 連続で 429 を受け取って 3 回トーストが重なるのを防ぐ
  * - 429 以外や ApiError でないエラーは何もしない（各画面側で個別処理）
+ * - Spec#162: 24時間の上限の 429 も何もしない（`false` を返す。各画面側で専用の文を出す）
  *
  * 戻り値: 429 を検出したかどうか。呼び出し側は `if (!notifyIfRateLimited(e, t)) toast.error(fallback)`
  * のように書くことで、429 時にフォールバックトーストを出さない分岐を簡潔に書ける。
@@ -33,6 +34,17 @@ export function buildRateLimitApiError(
   return new ApiError(message, 429, seconds)
 }
 
+/**
+ * Spec#162: 24時間の上限のエラーコード。同じ 429 でも、1分あたりの制限とは待ち時間も文言も違うため、
+ * 画面ごとの専用の文で知らせる。
+ */
+const DAILY_LIMIT_CODES: readonly string[] = [
+  'POST_QUOTA_EXCEEDED',
+  'ANALYZE_QUOTA_EXCEEDED',
+  'UPLOAD_URL_QUOTA_EXCEEDED',
+  'PROFILE_IMAGE_CHANGE_LIMITED',
+]
+
 /** デバウンス窓（ms） */
 const NOTIFY_DEBOUNCE_MS = 1000
 
@@ -43,6 +55,10 @@ let lastNotifiedAt = 0
 
 export function notifyIfRateLimited(error: unknown, t: TranslateFn): boolean {
   if (!(error instanceof ApiError) || !error.isRateLimited) {
+    return false
+  }
+  // コードのない 429（本文を読まない画面のもの）は、1分あたりの制限として扱う
+  if (error.code && DAILY_LIMIT_CODES.includes(error.code)) {
     return false
   }
 

@@ -1,5 +1,7 @@
 {
   "common": {
+    "waitHoursMinutes": "{{hours}} hr {{minutes}} min",
+    "waitMinutes": "{{minutes}} min",
     "cancel": "Cancel",
     "close": "Close",
     "delete": "Delete",
@@ -277,6 +279,8 @@
     "editSnsLinks": "Edit SNS Links",
     "duplicateUsername": "This display name is already taken",
     "imageRegisterFailed": "Failed to register profile image",
+    "imageChangeLimited": "You can change your profile image once every 24 hours. You can change it again in {{wait}}.",
+    "imageQuarantined": "This image can't be set as your profile image because it may violate our content policy.",
     "accountName": "Account name",
     "dialogDescription": "User profile information",
     "reportProfile": "Report this profile"

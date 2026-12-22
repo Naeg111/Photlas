@@ -108,7 +108,7 @@ public class AccountSettingsFixTest {
     @Test
     @DisplayName("#4 - 他ユーザーのS3キーを指定した場合は400を返す")
     void testUpdateProfileImage_WrongUserPrefix_ReturnsBadRequest() throws Exception {
-        String requestBody = "{\"objectKey\":\"profile-images/9999/fake.jpg\"}"; // 別ユーザーのID
+        String requestBody = "{\"objectKey\":\"profile-images/9999/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg\"}"; // 別ユーザーのID
 
         mockMvc.perform(put("/api/v1/users/me/profile-image")
                 .with(csrf())
@@ -121,7 +121,7 @@ public class AccountSettingsFixTest {
     @Test
     @DisplayName("#4 - 正しいプレフィックスのS3キーは受け付ける")
     void testUpdateProfileImage_CorrectPrefix_ReturnsOk() throws Exception {
-        String objectKey = "profile-images/" + testUser.getId() + "/test.jpg";
+        String objectKey = "profile-images/" + testUser.getId() + "/0b8f2a52-9d4e-4a58-9d43-1f6f0a6d2b11.jpg";
         String requestBody = "{\"objectKey\":\"" + objectKey + "\"}";
 
         mockMvc.perform(put("/api/v1/users/me/profile-image")

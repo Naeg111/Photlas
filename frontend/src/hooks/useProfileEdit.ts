@@ -5,7 +5,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { validateUsername as validateUsernameLite } from '../utils/validation/username'
 import { localizeFieldError } from '../utils/validation/localizeFieldError'
 import { getErrorCode, translateErrorCode } from '../utils/apiErrorMessage'
-import { S3_TAG_HEADER_NAME, S3_TAG_HEADER_VALUE_PENDING, S3_CACHE_CONTROL_VALUE } from '../utils/apiClient'
+import { S3_UPLOAD_HEADERS } from '../utils/apiClient'
+import { notifyProfileImageError } from '../utils/notifyProfileImageError'
 
 // APIエンドポイント定数
 const API_ENDPOINTS = {
@@ -307,12 +308,7 @@ export const useProfileEdit = ({
           const s3Response = await fetch(uploadUrl, {
             method: 'PUT',
             body: pendingImageBlob,
-            headers: {
-              // Spec#100: presigned URL の署名と整合させるため必須
-              [S3_TAG_HEADER_NAME]: S3_TAG_HEADER_VALUE_PENDING,
-              // Spec#124: presigned URL の SignedHeaders に cache-control が含まれるため必須
-              'Cache-Control': S3_CACHE_CONTROL_VALUE,
-            },
+            headers: S3_UPLOAD_HEADERS,
           })
 
           if (!s3Response.ok) {
@@ -324,12 +320,15 @@ export const useProfileEdit = ({
               body: JSON.stringify({ objectKey }),
             })
 
-            if (!registerResponse.ok) {
-              toast.error(t('profile.imageRegisterFailed'))
-            } else {
+            if (registerResponse.ok) {
               setPendingImageBlob(null)
+            } else if (!(await notifyProfileImageError(registerResponse, t))) {
+              toast.error(t('profile.imageRegisterFailed'))
             }
           }
+        } else {
+          // Spec#162: 変更したあとの24時間は、URL の発行の時点で断られる
+          await notifyProfileImageError(presignedResponse, t)
         }
       }
 

@@ -53,7 +53,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * Spec#162: ユーザーの行をロックして読む（{@code SELECT ... FOR UPDATE}）。
-     * 待つ時間の上限を付けるため、直接呼ばずに {@code UserLockService} を使うこと。
+     * 待つ時間の上限を付けるため、直接呼ばずに {@code RowLockService} を使うこと。
      *
      * @param userId ユーザー ID
      * @return ロックしたユーザー（存在しない場合はOptional.empty()）

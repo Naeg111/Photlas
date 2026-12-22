@@ -58,6 +58,7 @@ public class AdminModerationService {
     private final ModerationDetailRepository moderationDetailRepository;
     private final ModerationNotificationService notificationService;
     private final QuarantineService quarantineService;
+    private final RowLockService rowLockService;
 
     public AdminModerationService(
             PhotoRepository photoRepository,
@@ -67,7 +68,8 @@ public class AdminModerationService {
             ReportRepository reportRepository,
             ModerationDetailRepository moderationDetailRepository,
             ModerationNotificationService notificationService,
-            QuarantineService quarantineService
+            QuarantineService quarantineService,
+            RowLockService rowLockService
     ) {
         this.photoRepository = photoRepository;
         this.violationRepository = violationRepository;
@@ -77,6 +79,7 @@ public class AdminModerationService {
         this.moderationDetailRepository = moderationDetailRepository;
         this.notificationService = notificationService;
         this.quarantineService = quarantineService;
+        this.rowLockService = rowLockService;
     }
 
     /**
@@ -88,15 +91,15 @@ public class AdminModerationService {
      */
     @Transactional
     public void approvePhoto(Long photoId) {
-        Photo photo = photoRepository.findById(photoId)
+        // Spec#162: 定期処理がファイルを移している最中に、古いキーで上書きしないよう、行をロックしてから読む
+        Photo photo = rowLockService.findAndLockPhoto(photoId)
                 .orElseThrow(() -> new PhotoNotFoundException("写真が見つかりません"));
 
         // Spec#54: S3ファイルをquarantined/から元の場所に復元
-        if (quarantineService.isQuarantined(photo.getS3ObjectKey())) {
-            quarantineService.restorePhoto(photo);
-        }
+        quarantineService.restorePhoto(photo);
 
         photo.setModerationStatus(CodeConstants.MODERATION_STATUS_PUBLISHED);
+        photo.setPublishedByAi(false);
         photoRepository.save(photo);
 
         logger.info("写真を承認しました: photoId={}", photoId);

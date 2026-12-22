@@ -24,6 +24,11 @@ public class MutableClock extends Clock {
         now = now.plus(duration);
     }
 
+    /** 今の実際の時刻に戻す。1つの時計を複数のテストで使い回すときに、テストの前に呼ぶ。 */
+    public void reset() {
+        now = Instant.now();
+    }
+
     @Override
     public ZoneId getZone() {
         return zone;

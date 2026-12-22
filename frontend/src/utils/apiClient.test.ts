@@ -170,6 +170,13 @@ describe('Spec#100 - S3 タグベース孤立ファイル対応', () => {
       // 文字列リテラルで明示的に検証（undefined === undefined の false-pass を防ぐ）
       expect(headers['x-amz-tagging']).toBe('status=pending')
     })
+
+    it('Spec#162 - すでにあるファイルを上書きしない条件（If-None-Match: *）を送る', async () => {
+      await uploadFileToS3('https://example.com/upload', new Blob(['test'], { type: 'image/jpeg' }))
+
+      const headers = (fetchMock.mock.calls[0][1] as RequestInit).headers as Record<string, string>
+      expect(headers['If-None-Match']).toBe('*')
+    })
   })
 })
 

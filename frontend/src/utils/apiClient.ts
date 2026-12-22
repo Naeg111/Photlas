@@ -318,6 +318,24 @@ export const S3_TAG_HEADER_VALUE_PENDING = 'status=pending'
 export const S3_CACHE_CONTROL_VALUE = 'public, max-age=31536000, immutable'
 
 /**
+ * Spec#162: 「同じキーにファイルがまだないときだけ書き込む」条件（If-None-Match ヘッダーの値）
+ *
+ * すでにファイルがあると、S3 が 412 で断る。署名に入っているので、送らないと 403 になる。
+ * バックエンド (S3Service の S3_IF_NONE_MATCH_VALUE) と値を揃える。
+ */
+export const S3_IF_NONE_MATCH_VALUE = '*'
+
+/**
+ * S3 へアップロードするときに必ず送るヘッダー。どれも presigned URL の署名に入っている。
+ * 写真（uploadFileToS3）・プロフィール画像（useProfileEdit・SignUpDialog）で共通。
+ */
+export const S3_UPLOAD_HEADERS: Readonly<Record<string, string>> = {
+  [S3_TAG_HEADER_NAME]: S3_TAG_HEADER_VALUE_PENDING,
+  'Cache-Control': S3_CACHE_CONTROL_VALUE,
+  'If-None-Match': S3_IF_NONE_MATCH_VALUE,
+}
+
+/**
  * Spec#131: S3 オブジェクトメタデータ送信用の HTTP ヘッダ名（"x-amz-meta-" プレフィックス込み）
  *
  * バックエンド S3Service.java の S3_METADATA_KEY_CROP_CENTER_X 等
@@ -351,8 +369,7 @@ export async function uploadFileToS3(
 ): Promise<void> {
   const headers: Record<string, string> = {
     'Content-Type': file.type,
-    'Cache-Control': S3_CACHE_CONTROL_VALUE,
-    [S3_TAG_HEADER_NAME]: S3_TAG_HEADER_VALUE_PENDING,
+    ...S3_UPLOAD_HEADERS,
   }
   if (crop) {
     // 数値文字列化はバックエンドと揃えて小数点 4 桁固定

@@ -356,6 +356,16 @@ def process_lqip_callback(image: Image.Image, s3_object_key: str) -> None:
         logger.warning("LQIP processing failed (non-fatal): %s", str(e))
 
 
+def is_copied_object(record: dict) -> bool:
+    """Spec#162: S3 のコピーでできたファイルかどうかを判定する。
+
+    管理者が隔離された写真を承認すると、バックエンドがファイルを quarantined/ から元の場所へ
+    コピーして戻す。その通知でサムネイルを作り直すと、いっしょに戻したサムネイルとプレビュー画像を無駄に上書きするため、
+    コピーは処理しない。
+    """
+    return record.get("eventName", "").endswith("ObjectCreated:Copy")
+
+
 def lambda_handler(event, context):
     """Lambda関数ハンドラー。
 
@@ -369,6 +379,10 @@ def lambda_handler(event, context):
 
         if not should_process(key):
             logger.info("Skipping non-upload key: %s", key)
+            continue
+
+        if is_copied_object(record):
+            logger.info("Skipping copied object: %s", key)
             continue
 
         try:

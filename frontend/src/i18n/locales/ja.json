@@ -1,5 +1,7 @@
 {
   "common": {
+    "waitHoursMinutes": "{{hours}}時間{{minutes}}分",
+    "waitMinutes": "{{minutes}}分",
     "cancel": "キャンセル",
     "close": "閉じる",
     "delete": "削除",
@@ -277,6 +279,8 @@
     "editSnsLinks": "SNSリンクを編集",
     "duplicateUsername": "この表示名はすでに使用されています",
     "imageRegisterFailed": "プロフィール画像の登録に失敗しました",
+    "imageChangeLimited": "プロフィール画像の変更は24時間で1回までです。あと{{wait}}で、また変更できるようになります。",
+    "imageQuarantined": "この画像はコンテンツポリシーに違反している可能性があるため、プロフィール画像に設定できません。",
     "accountName": "アカウント名",
     "dialogDescription": "ユーザープロフィール情報",
     "reportProfile": "このプロフィールを通報"
