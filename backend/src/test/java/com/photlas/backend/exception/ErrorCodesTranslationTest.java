@@ -35,6 +35,13 @@ class ErrorCodesTranslationTest {
             ErrorCodes.VALIDATION_ERROR,
             ErrorCodes.BAD_REQUEST,
             ErrorCodes.INTERNAL_ERROR,
+            // Spec#163: アプリが通行証の取り直しやログアウトに使い、文言を出さない
+            ErrorCodes.ACCESS_TOKEN_INVALID,
+            ErrorCodes.REFRESH_TOKEN_INVALID,
+            // Spec#163: アプリの画面（iOS アプリの土台の PR で作る）が専用の文言で表示する
+            ErrorCodes.ADMIN_APP_LOGIN_NOT_ALLOWED,
+            // 429 は、フロントがコードではなくステータスで見分けて共通の文言を出す
+            ErrorCodes.RATE_LIMIT_EXCEEDED,
             // アカウント設定のデータエクスポートが settings.* の専用文言（次に使える日時入り）で表示する
             ErrorCodes.EXPORT_IN_PROGRESS,
             ErrorCodes.EXPORT_RATE_LIMITED,

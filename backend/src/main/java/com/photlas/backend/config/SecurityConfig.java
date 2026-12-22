@@ -7,8 +7,8 @@ import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -56,17 +56,22 @@ public class SecurityConfig {
     private static final String USER_PROFILE_PATTERN = "/api/v1/users/\\d+";
     private static final String USER_PHOTOS_PATTERN = "/api/v1/users/\\d+/photos.*";
     private static final String GEO_ENDPOINT_PATTERN = "/api/v1/geo/**"; // Spec#106: IP国判定（認証不要）
+    // Spec#163: アプリの最低バージョン。ログインの前に確かめるため認証不要
+    private static final String APP_VERSION_ENDPOINT = "/api/v1/app/version-requirements";
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final RateLimitFilter rateLimitFilter;
     private final TraceIdFilter traceIdFilter;
+    private final ApiAuthenticationEntryPoint authenticationEntryPoint;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
                           RateLimitFilter rateLimitFilter,
-                          TraceIdFilter traceIdFilter) {
+                          TraceIdFilter traceIdFilter,
+                          ApiAuthenticationEntryPoint authenticationEntryPoint) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.rateLimitFilter = rateLimitFilter;
         this.traceIdFilter = traceIdFilter;
+        this.authenticationEntryPoint = authenticationEntryPoint;
     }
 
     @Bean
@@ -91,6 +96,9 @@ public class SecurityConfig {
 
         // 許可するヘッダー
         configuration.setAllowedHeaders(Arrays.asList("*"));
+
+        // Spec#163: アプリは API と別のオリジンから通信するため、明示しないと待ち時間を読めない
+        configuration.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
 
         // 認証情報（Cookie、Authorization header等）を許可
         configuration.setAllowCredentials(true);
@@ -139,6 +147,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/sitemap-photos-*.xml").permitAll() // 写真サイトマップ
                 .requestMatchers("/api/v1/sitemap-tags.xml").permitAll()      // Spec#135: キーワードサイトマップ
                 .requestMatchers("/api/v1/internal/**").permitAll()         // Spec#54: 内部API（APIキー認証）
+                .requestMatchers(HttpMethod.GET, APP_VERSION_ENDPOINT).permitAll()
                 .requestMatchers(GEO_ENDPOINT_PATTERN).permitAll()          // Spec#106: IP国判定エンドポイント
                 // Spec#162: 写真閲覧の permitAll より先にマッチさせて認証必須にする
                 .requestMatchers(PHOTO_STATUSES_ENDPOINT).authenticated()
@@ -149,12 +158,7 @@ public class SecurityConfig {
             )
             // 認証エラーハンドリング
             .exceptionHandling(exception -> exception
-                .authenticationEntryPoint((request, response, authException) ->
-                    response.sendError(
-                        HttpStatus.UNAUTHORIZED.value(),
-                        HttpStatus.UNAUTHORIZED.getReasonPhrase()
-                    )
-                )
+                .authenticationEntryPoint(authenticationEntryPoint)
             )
             // セキュリティヘッダー
             .headers(headers -> headers

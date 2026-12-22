@@ -1,9 +1,13 @@
 package com.photlas.backend.controller;
 
+import com.photlas.backend.dto.AppSessionTokens;
+import com.photlas.backend.dto.ClientType;
 import com.photlas.backend.dto.ConfirmLinkRequest;
 import com.photlas.backend.dto.ErrorResponse;
+import com.photlas.backend.dto.LinkedAppSession;
 import com.photlas.backend.dto.LoginRequest;
 import com.photlas.backend.dto.PasswordResetRequest;
+import com.photlas.backend.dto.RefreshTokenRequest;
 import com.photlas.backend.dto.RegisterRequest;
 import com.photlas.backend.dto.RegisterResponse;
 import com.photlas.backend.dto.ResetPasswordRequest;
@@ -14,6 +18,7 @@ import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.User;
 import com.photlas.backend.exception.ErrorCodes;
 import com.photlas.backend.service.AccountService;
+import com.photlas.backend.service.AppSessionService;
 import com.photlas.backend.service.AuthService;
 import com.photlas.backend.service.JwtService;
 import com.photlas.backend.service.OAuthLinkConfirmationService;
@@ -36,24 +41,29 @@ public class AuthController {
 
     private static final String KEY_MESSAGE = "message";
     private static final String FIELD_EMAIL = "email";
+    private static final String FIELD_TOKEN = "token";
+    private static final String FIELD_REFRESH_TOKEN = "refreshToken";
 
     private final AuthService authService;
     private final PasswordService passwordService;
     private final AccountService accountService;
     private final OAuthLinkConfirmationService oauthLinkConfirmationService;
     private final JwtService jwtService;
+    private final AppSessionService appSessionService;
 
     public AuthController(
             AuthService authService,
             PasswordService passwordService,
             AccountService accountService,
             OAuthLinkConfirmationService oauthLinkConfirmationService,
-            JwtService jwtService) {
+            JwtService jwtService,
+            AppSessionService appSessionService) {
         this.authService = authService;
         this.passwordService = passwordService;
         this.accountService = accountService;
         this.oauthLinkConfirmationService = oauthLinkConfirmationService;
         this.jwtService = jwtService;
+        this.appSessionService = appSessionService;
     }
 
     /**
@@ -76,6 +86,23 @@ public class AuthController {
             @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
         RegisterResponse response = authService.loginUser(request, acceptLanguage);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Spec#163: アプリの通行証の取り直し。通行証が切れていても、更新用トークンだけで呼べる。
+     */
+    @PostMapping("/refresh")
+    public AppSessionTokens refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return appSessionService.refresh(request.refreshToken());
+    }
+
+    /**
+     * Spec#163: アプリのログアウト。その端末の更新用トークンを無効にする。
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
+        appSessionService.end(request.refreshToken());
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -133,16 +160,12 @@ public class AuthController {
 
     /**
      * Spec#86: メールアドレス変更確認
-     * トークンを検証し、メールアドレスを更新してJWTを再発行する。
+     * トークンを検証し、メールアドレスを更新する。ログインし直してもらうため、通行証は返さない（Spec#163）。
      */
     @GetMapping("/confirm-email-change")
     public ResponseEntity<Map<String, String>> confirmEmailChange(@RequestParam String token) {
-        AccountService.EmailChangeResult result = accountService.confirmEmailChange(token);
-
-        Map<String, String> response = new HashMap<>();
-        response.put("token", result.token());
-        response.put(FIELD_EMAIL, result.email());
-        return ResponseEntity.ok(response);
+        String newEmail = accountService.confirmEmailChange(token);
+        return ResponseEntity.ok(Map.of(FIELD_EMAIL, newEmail));
     }
 
     /**
@@ -151,17 +174,22 @@ public class AuthController {
      * <p>既存パスワードアカウントに OAuth 連携を結ぶ際、ユーザーが LinkAccountConfirmDialog で
      * 「連携する」を選択すると本エンドポイントが呼ばれる。短命トークンを消費して
      * UserOAuthConnection を作成し、JWT を返す（リンク成功直後からログイン状態）。
+     * Spec#163: アプリからのときは、1時間の通行証と更新用トークンを返す。
      */
     @PostMapping("/oauth2/confirm-link")
     public ResponseEntity<Map<String, String>> confirmOAuthLink(@Valid @RequestBody ConfirmLinkRequest request) {
+        if (request.getClientType() == ClientType.APP) {
+            LinkedAppSession session = oauthLinkConfirmationService.consumeForApp(request.getToken());
+            return ResponseEntity.ok(Map.of(
+                    FIELD_EMAIL, session.email(),
+                    FIELD_TOKEN, session.tokens().token(),
+                    FIELD_REFRESH_TOKEN, session.tokens().refreshToken()));
+        }
+
         User user = oauthLinkConfirmationService.consume(request.getToken());
         String jwt = jwtService.generateTokenWithRole(
                 user.getEmail(), CodeConstants.roleToJwtString(user.getRole()));
-
-        Map<String, String> response = new HashMap<>();
-        response.put("token", jwt);
-        response.put(FIELD_EMAIL, user.getEmail());
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(Map.of(FIELD_EMAIL, user.getEmail(), FIELD_TOKEN, jwt));
     }
 
     /**

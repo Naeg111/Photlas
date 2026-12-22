@@ -59,12 +59,15 @@ class OAuthLinkConfirmationServiceTest {
     @Mock
     private UserOAuthConnectionRepository userOAuthConnectionRepository;
 
+    @Mock
+    private AppSessionService appSessionService;
+
     private OAuthLinkConfirmationService service;
 
     @BeforeEach
     void setUp() {
         service = new OAuthLinkConfirmationService(
-                repository, userRepository, userOAuthConnectionRepository);
+                repository, userRepository, userOAuthConnectionRepository, appSessionService);
     }
 
     // ---------- issue ----------

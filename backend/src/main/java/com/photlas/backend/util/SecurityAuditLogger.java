@@ -34,7 +34,9 @@ public class SecurityAuditLogger {
         OAUTH_TOKEN_REVOKE_FAILED,
         OAUTH_LINK_CONFIRMED,
         OAUTH_LINK_REJECTED,
-        OAUTH_ACCOUNT_CANCELLED;  // Spec#104: 同意ダイアログでキャンセルされた未同意アカウントの削除
+        OAUTH_ACCOUNT_CANCELLED,  // Spec#104: 同意ダイアログでキャンセルされた未同意アカウントの削除
+        REFRESH_TOKEN_REUSED,     // Spec#163: 使い終わった更新用トークンが使われた（盗難の恐れ）
+        ADMIN_APP_LOGIN_REJECTED; // Spec#163: 管理者のアプリからのログインを断った
     }
 
     /**

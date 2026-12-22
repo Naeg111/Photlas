@@ -7,6 +7,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import com.photlas.backend.config.InternalApiKeyVerifier;
+import com.photlas.backend.config.ApiAuthenticationEntryPoint;
 import com.photlas.backend.config.SecurityConfig;
 import com.photlas.backend.service.JwtService;
 
@@ -23,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * - {"status":"UP"} レスポンス
  */
 @WebMvcTest(HealthController.class)
-@Import({SecurityConfig.class, InternalApiKeyVerifier.class})
+@Import({SecurityConfig.class, InternalApiKeyVerifier.class, ApiAuthenticationEntryPoint.class})
 class HealthControllerTest {
 
     @Autowired

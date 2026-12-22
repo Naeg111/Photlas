@@ -1,6 +1,7 @@
 package com.photlas.backend.controller;
 
 import com.photlas.backend.config.InternalApiKeyVerifier;
+import com.photlas.backend.config.ApiAuthenticationEntryPoint;
 import com.photlas.backend.config.SecurityConfig;
 import com.photlas.backend.filter.XRobotsTagFilter;
 import com.photlas.backend.service.JwtService;
@@ -25,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 認証なしで Disallow:/ を返し、X-Robots-Tag ヘッダも noindex で付与されることを検証する。</p>
  */
 @WebMvcTest(RobotsTxtController.class)
-@Import({SecurityConfig.class, XRobotsTagFilter.class, InternalApiKeyVerifier.class})
+@Import({SecurityConfig.class, XRobotsTagFilter.class, InternalApiKeyVerifier.class, ApiAuthenticationEntryPoint.class})
 class RobotsTxtControllerTest {
 
     @Autowired

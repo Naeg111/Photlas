@@ -50,6 +50,9 @@ services:
       - LINE_CLIENT_SECRET=${LINE_CLIENT_SECRET:-placeholder-line-secret}
       - OAUTH_ENCRYPTION_KEY_BASE64=${OAUTH_ENCRYPTION_KEY_BASE64:-}
       - PHOTLAS_OAUTH_ENABLED=${PHOTLAS_OAUTH_ENABLED:-false}
+      # Spec#163: アプリの最低バージョン。上げるときは、この既定値を変えてデプロイする
+      - APP_MIN_VERSION_IOS=${APP_MIN_VERSION_IOS:-0.0.0}
+      - APP_MIN_VERSION_ANDROID=${APP_MIN_VERSION_ANDROID:-0.0.0}
     networks:
       - photlas-network
     healthcheck:

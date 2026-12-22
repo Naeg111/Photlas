@@ -34,6 +34,12 @@ public class JwtService {
     private int jwtExpiration;
 
     /**
+     * Spec#163: アプリの通行証の有効期限（ミリ秒）。更新用トークンで取り直せるので、Web より短くする
+     */
+    @Value("${jwt.app-expiration}")
+    private long appJwtExpiration;
+
+    /**
      * トークンから表示名（email）を抽出
      *
      * @param token JWTトークン
@@ -77,6 +83,17 @@ public class JwtService {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
         return generateToken(claims, username);
+    }
+
+    /**
+     * Spec#163: アプリ用の、有効期限の短い通行証を生成
+     *
+     * @param username 表示名（email）
+     * @param role ユーザーロール（USER, ADMIN）
+     * @return 生成されたJWTトークン
+     */
+    public String generateAppToken(String username, String role) {
+        return buildToken(Map.of("role", role), username, appJwtExpiration);
     }
 
     /**

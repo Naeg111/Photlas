@@ -1,5 +1,7 @@
 package com.photlas.backend.service;
 
+import com.photlas.backend.util.TokenHasher;
+import com.photlas.backend.repository.RefreshTokenRepository;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.AccountSanction;
 import com.photlas.backend.entity.ModerationDetail;
@@ -16,6 +18,7 @@ import com.photlas.backend.repository.ReportRepository;
 import com.photlas.backend.repository.SpotRepository;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.repository.ViolationRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,6 +69,15 @@ public class AdminModerationServiceTest {
 
     @Autowired
     private AccountSanctionRepository accountSanctionRepository;
+
+    @Autowired
+    private AppSessionService appSessionService;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
 
     @Autowired
     private ModerationDetailRepository moderationDetailRepository;
@@ -222,6 +234,22 @@ public class AdminModerationServiceTest {
 
         User updated = userRepository.findById(photoOwner.getId()).orElseThrow();
         assertThat(updated.getRole()).isEqualTo(CodeConstants.ROLE_SUSPENDED);
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 永久停止時: アプリのログインがすべて無効になる")
+    void testRejectPhoto_PermanentSuspension_RevokesAppSessions() {
+        String refreshToken = appSessionService.start(photoOwner).refreshToken();
+
+        for (int i = 1; i <= 3; i++) {
+            Photo photo = createPhotoWithStatus("photos/app" + i + ".jpg", CodeConstants.MODERATION_STATUS_QUARANTINED);
+            adminModerationService.rejectPhoto(photo.getPhotoId(), "違反" + i);
+        }
+        // まとめて更新した値は、読み込み済みのエンティティには反映されないため、DB から読み直す
+        entityManager.clear();
+
+        assertThat(refreshTokenRepository.findByTokenHash(TokenHasher.sha256Hex(refreshToken)).orElseThrow()
+                .isAlive(LocalDateTime.now())).isFalse();
     }
 
     @Test

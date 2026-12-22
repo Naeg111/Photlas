@@ -59,6 +59,7 @@ public class AdminModerationService {
     private final ModerationNotificationService notificationService;
     private final QuarantineService quarantineService;
     private final RowLockService rowLockService;
+    private final AppSessionService appSessionService;
 
     public AdminModerationService(
             PhotoRepository photoRepository,
@@ -69,7 +70,8 @@ public class AdminModerationService {
             ModerationDetailRepository moderationDetailRepository,
             ModerationNotificationService notificationService,
             QuarantineService quarantineService,
-            RowLockService rowLockService
+            RowLockService rowLockService,
+            AppSessionService appSessionService
     ) {
         this.photoRepository = photoRepository;
         this.violationRepository = violationRepository;
@@ -80,6 +82,7 @@ public class AdminModerationService {
         this.notificationService = notificationService;
         this.quarantineService = quarantineService;
         this.rowLockService = rowLockService;
+        this.appSessionService = appSessionService;
     }
 
     /**
@@ -119,6 +122,8 @@ public class AdminModerationService {
                 .orElseThrow(() -> new PhotoNotFoundException("写真が見つかりません"));
 
         Long userId = photo.getUserId();
+        // Spec#163: 停止ではユーザーの行もロックする。ほかの処理と待ち合わないよう、写真を変える前にロックする
+        rowLockService.findAndLockUser(userId);
 
         // ステータスをREMOVEDに変更
         photo.setModerationStatus(CodeConstants.MODERATION_STATUS_REMOVED);
@@ -199,6 +204,7 @@ public class AdminModerationService {
         if (user != null) {
             user.setRole(CodeConstants.ROLE_SUSPENDED);
             userRepository.save(user);
+            appSessionService.revokeAll(userId);
         }
 
         // 公開中・審査待ちの写真を全てREMOVEDにする（既にREMOVED/QUARANTINEDのものは除く）

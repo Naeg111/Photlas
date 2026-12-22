@@ -41,6 +41,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** Spec#162: 行のロックを取れなかったとき、やり直すまでに待ってもらう秒数 */
     private static final int LOCK_RETRY_AFTER_SECONDS = 5;
 
+    /** Spec#163: 1分あたりのレート制限を超えたとき、やり直すまでに待ってもらう秒数（RateLimitFilter と同じ） */
+    private static final int RATE_LIMIT_RETRY_AFTER_SECONDS = 60;
+
     /**
      * バリデーションエラーをハンドリング
      */
@@ -270,6 +273,37 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ErrorResponse errorResponse = new ErrorResponse(ex.getCode(), ex.getMessage());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+                .body(errorResponse);
+    }
+
+    /**
+     * Spec#163: 更新用トークンが無効（401 Unauthorized）をハンドリング
+     */
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidRefreshToken(InvalidRefreshTokenException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.REFRESH_TOKEN_INVALID, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorResponse);
+    }
+
+    /**
+     * Spec#163: 管理者のアプリからのログイン（403 Forbidden）をハンドリング
+     */
+    @ExceptionHandler(AdminAppLoginNotAllowedException.class)
+    public ResponseEntity<ErrorResponse> handleAdminAppLogin(AdminAppLoginNotAllowedException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.ADMIN_APP_LOGIN_NOT_ALLOWED, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse);
+    }
+
+    /**
+     * Spec#163: 1分あたりのレート制限（429 Too Many Requests + Retry-After）をハンドリング
+     * ログの「レート制限超過」は、{@code setup-app-ratelimit-alarm.sh} の警報が数える文。
+     */
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handleRateLimitExceeded(RateLimitExceededException ex) {
+        logger.warn("レート制限超過: {}", ex.getMessage());
+        ErrorResponse errorResponse = new ErrorResponse(ErrorCodes.RATE_LIMIT_EXCEEDED, "リクエストが多すぎます");
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(RATE_LIMIT_RETRY_AFTER_SECONDS))
                 .body(errorResponse);
     }
 

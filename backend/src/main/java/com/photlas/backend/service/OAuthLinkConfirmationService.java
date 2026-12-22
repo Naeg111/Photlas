@@ -1,5 +1,6 @@
 package com.photlas.backend.service;
 
+import com.photlas.backend.dto.LinkedAppSession;
 import com.photlas.backend.entity.OAuthLinkConfirmation;
 import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.User;
@@ -9,11 +10,11 @@ import com.photlas.backend.exception.InvalidRequestException;
 import com.photlas.backend.repository.OAuthLinkConfirmationRepository;
 import com.photlas.backend.repository.UserOAuthConnectionRepository;
 import com.photlas.backend.repository.UserRepository;
+import com.photlas.backend.util.TokenHasher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
@@ -35,15 +36,18 @@ public class OAuthLinkConfirmationService {
     private final OAuthLinkConfirmationRepository repository;
     private final UserRepository userRepository;
     private final UserOAuthConnectionRepository userOAuthConnectionRepository;
+    private final AppSessionService appSessionService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public OAuthLinkConfirmationService(
             OAuthLinkConfirmationRepository repository,
             UserRepository userRepository,
-            UserOAuthConnectionRepository userOAuthConnectionRepository) {
+            UserOAuthConnectionRepository userOAuthConnectionRepository,
+            AppSessionService appSessionService) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.userOAuthConnectionRepository = userOAuthConnectionRepository;
+        this.appSessionService = appSessionService;
     }
 
     /**
@@ -58,7 +62,7 @@ public class OAuthLinkConfirmationService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public String issue(Long userId, OAuthProvider provider, String providerUserId, String providerEmail) {
         String rawToken = generateRawToken();
-        String hashed = sha256Hex(rawToken);
+        String hashed = TokenHasher.sha256Hex(rawToken);
 
         OAuthLinkConfirmation record = new OAuthLinkConfirmation();
         record.setTokenHash(hashed);
@@ -80,7 +84,7 @@ public class OAuthLinkConfirmationService {
      */
     @Transactional
     public User consume(String rawToken) {
-        String hashed = sha256Hex(rawToken);
+        String hashed = TokenHasher.sha256Hex(rawToken);
         OAuthLinkConfirmation record = repository.findByTokenHash(hashed)
                 .orElseThrow(() -> new InvalidRequestException(ErrorCodes.INVALID_TOKEN, "リンク確認トークンが無効です"));
 
@@ -115,20 +119,24 @@ public class OAuthLinkConfirmationService {
     }
 
     /**
+     * Spec#163: アプリからの連携の確認。連携を作り、そのままアプリのログインを始める。
+     * 管理者や停止中の人を断ったときに連携だけが残らないよう、1つのトランザクションで行う。
+     *
+     * @param rawToken リンク確認トークン
+     * @return 連携したユーザーのメールアドレスと、発行したトークン
+     */
+    @Transactional
+    public LinkedAppSession consumeForApp(String rawToken) {
+        User user = consume(rawToken);
+        return new LinkedAppSession(user.getEmail(), appSessionService.start(user));
+    }
+
+    /**
      * 32 バイトの SecureRandom 値を hex 64 文字で返す。
      */
     private String generateRawToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
         secureRandom.nextBytes(bytes);
         return HexFormat.of().formatHex(bytes);
-    }
-
-    private static String sha256Hex(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(input.getBytes()));
-        } catch (Exception e) {
-            throw new IllegalStateException("SHA-256 ダイジェスト計算に失敗", e);
-        }
     }
 }

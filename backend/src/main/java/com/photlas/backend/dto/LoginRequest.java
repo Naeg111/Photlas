@@ -17,6 +17,9 @@ public class LoginRequest {
     @Size(max = 20, message = "パスワードは20文字以内で入力してください")
     private String password;
 
+    /** Spec#163: アプリからは APP が送られる。ないときは Web として扱う */
+    private ClientType clientType;
+
     public LoginRequest() {}
 
     public LoginRequest(String email, String password) {
@@ -39,4 +42,7 @@ public class LoginRequest {
     public void setPassword(String password) {
         this.password = password;
     }
+
+    public ClientType getClientType() { return clientType; }
+    public void setClientType(ClientType clientType) { this.clientType = clientType; }
 }

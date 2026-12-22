@@ -1,6 +1,5 @@
 package com.photlas.backend.service;
 
-import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.EmailChangeToken;
 import com.photlas.backend.entity.OAuthProvider;
 import com.photlas.backend.entity.Spot;
@@ -54,7 +53,7 @@ public class AccountService {
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final EmailService emailService;
     private final EmailTemplateService emailTemplateService;
-    private final JwtService jwtService;
+    private final AppSessionService appSessionService;
     private final UserOAuthConnectionRepository userOAuthConnectionRepository;
     /**
      * Hotfix: OAuth 無効時は {@link OAuthTokenRevokeService} が Bean として生成されないため、
@@ -78,7 +77,7 @@ public class AccountService {
             PasswordResetTokenRepository passwordResetTokenRepository,
             EmailService emailService,
             EmailTemplateService emailTemplateService,
-            JwtService jwtService,
+            AppSessionService appSessionService,
             UserOAuthConnectionRepository userOAuthConnectionRepository,
             ObjectProvider<OAuthTokenRevokeService> oauthTokenRevokeServiceProvider,
             SecurityAuditLogger securityAuditLogger,
@@ -92,7 +91,7 @@ public class AccountService {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.emailService = emailService;
         this.emailTemplateService = emailTemplateService;
-        this.jwtService = jwtService;
+        this.appSessionService = appSessionService;
         this.userOAuthConnectionRepository = userOAuthConnectionRepository;
         this.oauthTokenRevokeServiceProvider = oauthTokenRevokeServiceProvider;
         this.securityAuditLogger = securityAuditLogger;
@@ -156,12 +155,14 @@ public class AccountService {
 
     /**
      * Spec#86: メールアドレス変更確認
-     * トークンを検証し、メールアドレスを更新してJWTを再発行する。
+     * トークンを検証し、メールアドレスを更新する。
+     * Spec#163: すべての端末でログインし直してもらうため、通行証は返さない。
      *
-     * @return 新メールアドレスベースのJWTと新メールアドレス
+     * @param token 確認トークン
+     * @return 新メールアドレス
      */
     @Transactional
-    public EmailChangeResult confirmEmailChange(String token) {
+    public String confirmEmailChange(String token) {
         Optional<EmailChangeToken> tokenOptional = emailChangeTokenRepository.findByToken(token);
         if (tokenOptional.isEmpty()) {
             throw new InvalidRequestException(ErrorCodes.INVALID_TOKEN, "トークンが無効または期限切れです");
@@ -186,18 +187,12 @@ public class AccountService {
 
         user.setEmail(changeToken.getNewEmail());
         userRepository.save(user);
+        appSessionService.revokeAll(user.getId());
 
         emailChangeTokenRepository.delete(changeToken);
 
-        String newJwt = jwtService.generateTokenWithRole(user.getEmail(), CodeConstants.roleToJwtString(user.getRole()));
-
-        return new EmailChangeResult(newJwt, user.getEmail());
+        return user.getEmail();
     }
-
-    /**
-     * メールアドレス変更確認の結果
-     */
-    public record EmailChangeResult(String token, String email) {}
 
     /**
      * アカウント削除 - ソフトデリート
@@ -247,6 +242,7 @@ public class AccountService {
 
         user.setDeletedAt(java.time.LocalDateTime.now());
         userRepository.save(user);
+        appSessionService.revokeAll(user.getId());
 
         // Spec#81 Phase 4d: 退会後に OAuth access_token の revoke を非同期で試みる（best-effort）
         // Hotfix: OAuth 無効時は Bean が不在のため ObjectProvider.ifAvailable で skip

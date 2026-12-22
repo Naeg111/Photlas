@@ -33,9 +33,10 @@ import java.util.Set;
  *
  * カテゴリ判定の優先度:
  *   1. SENSITIVE_PATHS（完全一致） → sensitive (3 req/分)
- *   2. /api/v1/auth/* 以下         → auth      (10 req/分, フォールバック含む)
- *   3. /api/v1/photos または /api/v1/photos/ 配下 → photo (150 req/分)
- *   4. 上記以外                     → general   (80 req/分)
+ *   2. /api/v1/auth/refresh（完全一致） → IP ごとに 60 req/分（Spec#163。端末ごとの上限は RefreshRateLimiter）
+ *   3. /api/v1/auth/* 以下         → auth      (10 req/分, フォールバック含む)
+ *   4. /api/v1/photos または /api/v1/photos/ 配下 → photo (150 req/分)
+ *   5. 上記以外                     → general   (80 req/分)
  *
  * Spec#162: 内部用の API（/api/v1/internal/ 配下）は、正しい鍵を持った呼び出し（Lambda）だけ制限しない。
  * 20枚の投稿では審査の結果などが40本ほぼ同時に届き、断ると写真が「審査中」のまま止まるため。
@@ -63,6 +64,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     // エンドポイントパス定数
     private static final String AUTH_PATH_PREFIX = "/api/v1/auth/";
+    private static final String REFRESH_PATH = "/api/v1/auth/refresh";
     private static final String PHOTO_PATH_EXACT = "/api/v1/photos";
     private static final String PHOTO_PATH_PREFIX = "/api/v1/photos/";
     private static final String INTERNAL_PATH_PREFIX = "/api/v1/internal/";
@@ -70,6 +72,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // ユーザー識別子プレフィックス
     private static final String USER_PREFIX = "user:";
     private static final String IP_PREFIX = "ip:";
+    /** 上限の数がほかの種類と同じでも、回数を分けて数えるための印 */
+    private static final String REFRESH_IP_PREFIX = "refresh-ip:";
     private static final String ANONYMOUS_USER = "anonymousUser";
 
     // HTTP ヘッダー
@@ -121,7 +125,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         int rateLimit = determineRateLimit(requestPath);
-        String userIdentifier = getUserIdentifier(request);
+        String userIdentifier = REFRESH_PATH.equals(requestPath)
+                ? REFRESH_IP_PREFIX + extractClientIp(request)
+                : getUserIdentifier(request);
         String cacheKey = rateLimit + ":" + userIdentifier;
 
         Bucket bucket = bucketCache.get(cacheKey, k -> RateLimitConfig.createBucket(rateLimit));
@@ -187,11 +193,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     /**
      * リクエストパスに基づいてレート制限を決定する。
-     * 判定順: sensitive > auth > photo > general。
+     * 判定順: sensitive > refresh > auth > photo > general。
      */
     private int determineRateLimit(String path) {
         if (isSensitiveEndpoint(path)) {
             return RateLimitConfig.getSensitiveRateLimit();
+        } else if (REFRESH_PATH.equals(path)) {
+            return RateLimitConfig.getRefreshPerIpRateLimit();
         } else if (isAuthEndpoint(path)) {
             return RateLimitConfig.getAuthRateLimit();
         } else if (isPhotoEndpoint(path)) {

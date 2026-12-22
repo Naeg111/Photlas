@@ -39,6 +39,10 @@ class ModerationConcurrencyTest extends ModerationTestBase {
     private AdminModerationService adminModerationService;
     @Autowired
     private TransactionTemplate transactionTemplate;
+    @Autowired
+    private RowLockService rowLockService;
+    @Autowired
+    private AccountCleanupService accountCleanupService;
 
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
 
@@ -185,6 +189,43 @@ class ModerationConcurrencyTest extends ModerationTestBase {
 
         assertThat(reloadUser().getUsername()).isEqualTo("renamed");
         assertThat(reloadUser().getProfileImageS3Key()).isNull();
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 写真を拒否するときは、写真より先にユーザーをロックする")
+    void testRejectPhoto_LocksUserBeforePhoto() {
+        Photo photo = savePhoto(user, spot, uploadPhoto(), PENDING);
+
+        Future<?> reject = transactionTemplate.execute(status -> {
+            rowLockService.lockUser(user.getId());
+            Future<?> started = executor.submit(
+                    () -> adminModerationService.rejectPhoto(photo.getPhotoId(), "違反"));
+            assertDoesNotThrow(() -> assertStillWaiting(started));
+            // 逆の順だと、ここで写真のロックを持つ相手とお互いに待ち合ってしまう
+            assertThat(rowLockService.findAndLockPhoto(photo.getPhotoId())).isPresent();
+            return started;
+        });
+
+        assertDoesNotThrow(() -> reject.get(10, TimeUnit.SECONDS));
+        assertThat(reload(photo).getModerationStatus()).isEqualTo(REMOVED);
+    }
+
+    @Test
+    @DisplayName("Spec#163 - 退会者を完全に消すときも、写真より先にユーザーをロックする")
+    void testDeleteUserPermanently_LocksUserBeforePhoto() {
+        Photo photo = savePhoto(user, spot, uploadPhoto(), PENDING);
+
+        Future<?> deletion = transactionTemplate.execute(status -> {
+            rowLockService.lockUser(user.getId());
+            Future<?> started = executor.submit(() -> accountCleanupService.deleteUserPermanently(user));
+            assertDoesNotThrow(() -> assertStillWaiting(started));
+            assertThat(rowLockService.findAndLockPhoto(photo.getPhotoId())).isPresent();
+            return started;
+        });
+
+        assertDoesNotThrow(() -> deletion.get(10, TimeUnit.SECONDS));
+        assertThat(userRepository.findById(user.getId())).isEmpty();
+        assertThat(photoRepository.findById(photo.getPhotoId())).isEmpty();
     }
 
     private void runInOtherThread(Callable<?> task) {

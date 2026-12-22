@@ -1,5 +1,6 @@
 package com.photlas.backend.service;
 
+import com.photlas.backend.dto.ClientType;
 import com.photlas.backend.dto.LoginRequest;
 import com.photlas.backend.dto.RegisterRequest;
 import com.photlas.backend.dto.RegisterResponse;
@@ -42,6 +43,7 @@ public class AuthService {
     private final EmailService emailService;
     private final EmailVerificationTokenRepository emailVerificationTokenRepository;
     private final EmailTemplateService emailTemplateService;
+    private final AppSessionService appSessionService;
 
     @Value("${app.frontend-url:https://photlas.jp}")
     private String frontendUrl;
@@ -52,13 +54,15 @@ public class AuthService {
             JwtService jwtService,
             EmailService emailService,
             EmailVerificationTokenRepository emailVerificationTokenRepository,
-            EmailTemplateService emailTemplateService) {
+            EmailTemplateService emailTemplateService,
+            AppSessionService appSessionService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.emailService = emailService;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
         this.emailTemplateService = emailTemplateService;
+        this.appSessionService = appSessionService;
     }
 
     /**
@@ -102,7 +106,7 @@ public class AuthService {
 
         return new RegisterResponse(
             new RegisterResponse.UserResponse(user),
-            null
+            (String) null
         );
     }
 
@@ -134,16 +138,12 @@ public class AuthService {
      */
     @Transactional
     public RegisterResponse loginUser(LoginRequest request, String acceptLanguage) {
-        Optional<User> userOptional = userRepository.findByEmail(request.getEmail().toLowerCase());
+        User user = findByCredentials(request);
 
-        if (userOptional.isEmpty()) {
-            throw new UnauthorizedException(ERROR_INVALID_CREDENTIALS);
-        }
-
-        User user = userOptional.get();
-
-        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new UnauthorizedException(ERROR_INVALID_CREDENTIALS);
+        // Spec#163: 断ったログインで退会済みのアカウントが戻らないよう、復旧より前に確かめる
+        boolean isApp = request.getClientType() == ClientType.APP;
+        if (isApp) {
+            appSessionService.rejectAdmin(user);
         }
 
         // Spec#92: ソフトデリート済みの場合、アカウントを復旧する
@@ -162,12 +162,19 @@ public class AuthService {
         // Spec#93: ログイン時のAccept-Languageによる言語自動更新を廃止
         // 言語設定はユーザーが手動で変更する
 
-        String token = jwtService.generateTokenWithRole(user.getEmail(), CodeConstants.roleToJwtString(user.getRole()));
+        RegisterResponse.UserResponse userResponse = new RegisterResponse.UserResponse(user);
+        if (isApp) {
+            return new RegisterResponse(userResponse, appSessionService.start(user));
+        }
+        return new RegisterResponse(userResponse,
+                jwtService.generateTokenWithRole(user.getEmail(), CodeConstants.roleToJwtString(user.getRole())));
+    }
 
-        return new RegisterResponse(
-            new RegisterResponse.UserResponse(user),
-            token
-        );
+    /** メールアドレスとパスワードの合うユーザーを返す。どちらが違うかは知らせない。 */
+    private User findByCredentials(LoginRequest request) {
+        return userRepository.findByEmail(request.getEmail().toLowerCase())
+                .filter(user -> passwordEncoder.matches(request.getPassword(), user.getPasswordHash()))
+                .orElseThrow(() -> new UnauthorizedException(ERROR_INVALID_CREDENTIALS));
     }
 
     /**

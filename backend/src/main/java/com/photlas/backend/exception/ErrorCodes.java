@@ -30,6 +30,12 @@ public final class ErrorCodes {
     public static final String FORBIDDEN = "FORBIDDEN";
     public static final String ACCESS_DENIED = "ACCESS_DENIED";
     public static final String EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
+    /** Spec#163: 通行証（JWT）が切れた・無効。アプリはこのときだけ取り直す（errors.* の翻訳は持たない） */
+    public static final String ACCESS_TOKEN_INVALID = "ACCESS_TOKEN_INVALID";
+    /** Spec#163: 更新用トークンが無効。アプリはログアウトする（errors.* の翻訳は持たない） */
+    public static final String REFRESH_TOKEN_INVALID = "REFRESH_TOKEN_INVALID";
+    /** Spec#163: 管理者はアプリでログインできない。アプリの画面が専用の文言で表示する（errors.* の翻訳は持たない） */
+    public static final String ADMIN_APP_LOGIN_NOT_ALLOWED = "ADMIN_APP_LOGIN_NOT_ALLOWED";
 
     // ---- 404 ----
     public static final String USER_NOT_FOUND = "USER_NOT_FOUND";
@@ -53,6 +59,8 @@ public final class ErrorCodes {
     public static final String PHOTO_ALREADY_POSTED = "PHOTO_ALREADY_POSTED";
 
     // ---- 429 ----
+    /** 1分あたりのレート制限（{@code RateLimitFilter} の応答と同じコード。errors.* の翻訳は持たない） */
+    public static final String RATE_LIMIT_EXCEEDED = "RATE_LIMIT_EXCEEDED";
     /** フロントはアカウント設定の settings.* の専用文言（次に使える日時入り）で表示する（errors.* の翻訳は持たない） */
     public static final String EXPORT_RATE_LIMITED = "EXPORT_RATE_LIMITED";
     /** Spec#162: 24時間の上限。投稿画面は、どれも同じ専用の文言（上限の数と待ち時間入り）で表示する（errors.* の翻訳は持たない） */

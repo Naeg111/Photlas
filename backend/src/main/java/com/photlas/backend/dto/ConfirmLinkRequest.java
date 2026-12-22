@@ -13,6 +13,9 @@ public class ConfirmLinkRequest {
     @NotBlank(message = "token は必須です")
     private String token;
 
+    /** Spec#163: アプリからは APP が送られる。ないときは Web として扱う */
+    private ClientType clientType;
+
     public ConfirmLinkRequest() {}
 
     public ConfirmLinkRequest(String token) {
@@ -21,4 +24,7 @@ public class ConfirmLinkRequest {
 
     public String getToken() { return token; }
     public void setToken(String token) { this.token = token; }
+
+    public ClientType getClientType() { return clientType; }
+    public void setClientType(ClientType clientType) { this.clientType = clientType; }
 }
