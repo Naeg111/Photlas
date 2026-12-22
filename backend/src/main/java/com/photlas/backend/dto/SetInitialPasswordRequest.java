@@ -20,12 +20,20 @@ public class SetInitialPasswordRequest {
     )
     private String password;
 
+    /** Spec#163: メールに届いた確認コード */
+    @NotBlank(message = "確認コードは必須です")
+    @Pattern(regexp = "^[0-9]{6}$", message = "確認コードは数字6桁で入力してください")
+    private String code;
+
     public SetInitialPasswordRequest() {}
 
-    public SetInitialPasswordRequest(String password) {
+    public SetInitialPasswordRequest(String password, String code) {
         this.password = password;
+        this.code = code;
     }
 
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
+    public String getCode() { return code; }
+    public void setCode(String code) { this.code = code; }
 }

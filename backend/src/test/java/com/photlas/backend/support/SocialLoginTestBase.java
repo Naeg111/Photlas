@@ -1,10 +1,12 @@
 package com.photlas.backend.support;
 
+import com.photlas.backend.service.EmailService;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -48,6 +50,10 @@ public abstract class SocialLoginTestBase {
     /** Photlas が Apple との通信で使う鍵（.p8）の代わり */
     protected static final KeyPair APPLE_SECRET_KEY = generateKeyPair("EC", 256);
     protected static final FakeProviderServer PROVIDER = new FakeProviderServer(APPLE_SIGNING_KEY);
+
+    /** 差し替える部品が違うと Spring の起動を使い回せなくなるため、使わないテストの分もここで差し替える */
+    @MockitoBean
+    protected EmailService emailService;
 
     @DynamicPropertySource
     static void providerProperties(DynamicPropertyRegistry registry) {

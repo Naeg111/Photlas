@@ -81,10 +81,12 @@ describe('AccountSettingsDialog - パスワードの設定', () => {
   })
 
   it('Spec#163 - 設定できたらログアウトし、画面を閉じてログイン画面を開いてもらう', async () => {
-    mockFetch.mockResolvedValue(new Response(null, { status: 200 }))
+    mockFetch.mockImplementation(async () => new Response(null, { status: 200 }))
     renderDialog({ hasPassword: false, oauthProviders: ['GOOGLE'] })
 
     const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: '確認コードを送る' }))
+    await user.type(await screen.findByLabelText('確認コード'), '123456')
     await user.type(screen.getByLabelText('新しいパスワード'), 'NewPass123')
     await user.type(screen.getByLabelText('新しいパスワード（確認）'), 'NewPass123')
     await user.click(screen.getByRole('button', { name: 'パスワードを設定する' }))

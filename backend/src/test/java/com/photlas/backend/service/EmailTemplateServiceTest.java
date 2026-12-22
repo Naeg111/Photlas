@@ -45,6 +45,16 @@ class EmailTemplateServiceTest {
                 .contains("taro").contains("taro@example.com").contains("support@photlas.jp");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ja", "en", "ko", "zh-CN", "zh-TW"})
+    @DisplayName("Spec#163 - 確認コードのメールに、コード・有効期限・連絡先が入る。件名にはコードを出さない")
+    void passwordSetupCodeBodyContainsCode(String language) {
+        assertThat(service.body("email.passwordSetupCode", language, "012345"))
+                .contains("\n012345\n").contains("10").contains("support@photlas.jp");
+        assertThat(service.subject("email.passwordSetupCode", language, "012345"))
+                .contains("Photlas").doesNotContain("012345");
+    }
+
     @Test
     @DisplayName("Spec#113 - 件名: ja で日本語の件名が返る")
     void japaneseSubject() {

@@ -57,6 +57,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             "/api/v1/auth/resend-verification",
             // Spec#81 Phase 4h: OAuth 初回パスワード設定とバナー dismiss は短時間連打を抑止
             "/api/v1/auth/oauth2/set-password",
+            // Spec#163: パスワードの設定の確認コードは、メールの連続送信を防ぐ
+            "/api/v1/auth/oauth2/password-code",
             "/api/v1/users/me/password-recommendation/dismiss",
             // Spec#108: データエクスポートはパスワードを受け取るため総当たり防止
             "/api/v1/users/me/export"

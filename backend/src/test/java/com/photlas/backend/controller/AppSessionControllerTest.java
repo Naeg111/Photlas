@@ -2,6 +2,7 @@ package com.photlas.backend.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.photlas.backend.dto.SetInitialPasswordRequest;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.EmailChangeToken;
 import com.photlas.backend.entity.PasswordResetToken;
@@ -10,6 +11,7 @@ import com.photlas.backend.exception.ErrorCodes;
 import com.photlas.backend.filter.RateLimitFilter;
 import com.photlas.backend.repository.EmailChangeTokenRepository;
 import com.photlas.backend.repository.PasswordResetTokenRepository;
+import com.photlas.backend.repository.PasswordSetupCodeRepository;
 import com.photlas.backend.repository.UserRepository;
 import com.photlas.backend.service.AccountService;
 import com.photlas.backend.service.EmailService;
@@ -65,6 +67,8 @@ class AppSessionControllerTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Autowired
+    private PasswordSetupCodeRepository passwordSetupCodeRepository;
     @Autowired
     private EmailChangeTokenRepository emailChangeTokenRepository;
     @Autowired
@@ -166,7 +170,9 @@ class AppSessionControllerTest {
         user.setPasswordHash(null);
         userRepository.saveAndFlush(user);
 
-        passwordService.setInitialPassword(EMAIL, "NewPassword1");
+        passwordSetupCodeRepository.replace(
+                user.getId(), passwordEncoder.encode("123456"), LocalDateTime.now().plusMinutes(10));
+        passwordService.setInitialPassword(EMAIL, new SetInitialPasswordRequest("NewPassword1", "123456"));
 
         assertRefreshRejected(refreshToken);
     }

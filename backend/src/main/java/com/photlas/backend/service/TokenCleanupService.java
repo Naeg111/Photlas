@@ -5,6 +5,7 @@ import com.photlas.backend.repository.EmailChangeTokenRepository;
 import com.photlas.backend.repository.EmailVerificationTokenRepository;
 import com.photlas.backend.repository.OAuthLinkConfirmationRepository;
 import com.photlas.backend.repository.PasswordResetTokenRepository;
+import com.photlas.backend.repository.PasswordSetupCodeRepository;
 import com.photlas.backend.repository.RefreshTokenRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,7 +20,7 @@ import java.util.Date;
 /**
  * 期限切れトークンの自動クリーンアップサービス
  * 1時間ごとに、期限切れのパスワードリセット・メール認証・メールアドレス変更・更新用トークンと、
- * SNS ログインの使い捨てコード・連携の確認用トークンを削除する。
+ * SNS ログインの使い捨てコード・連携の確認用トークン・パスワードの設定の確認コードを削除する。
  */
 @Service
 public class TokenCleanupService {
@@ -32,6 +33,7 @@ public class TokenCleanupService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final AuthExchangeCodeRepository authExchangeCodeRepository;
     private final OAuthLinkConfirmationRepository oauthLinkConfirmationRepository;
+    private final PasswordSetupCodeRepository passwordSetupCodeRepository;
     private final Clock clock;
 
     public TokenCleanupService(
@@ -41,6 +43,7 @@ public class TokenCleanupService {
             RefreshTokenRepository refreshTokenRepository,
             AuthExchangeCodeRepository authExchangeCodeRepository,
             OAuthLinkConfirmationRepository oauthLinkConfirmationRepository,
+            PasswordSetupCodeRepository passwordSetupCodeRepository,
             Clock clock) {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
@@ -48,6 +51,7 @@ public class TokenCleanupService {
         this.refreshTokenRepository = refreshTokenRepository;
         this.authExchangeCodeRepository = authExchangeCodeRepository;
         this.oauthLinkConfirmationRepository = oauthLinkConfirmationRepository;
+        this.passwordSetupCodeRepository = passwordSetupCodeRepository;
         this.clock = clock;
     }
 
@@ -67,6 +71,7 @@ public class TokenCleanupService {
         refreshTokenRepository.deleteExpired(localNow);
         authExchangeCodeRepository.deleteExpired(localNow);
         oauthLinkConfirmationRepository.deleteExpiredOrConsumed(localNow);
+        passwordSetupCodeRepository.deleteExpired(localNow);
 
         logger.info("期限切れトークンのクリーンアップを実行しました");
     }

@@ -59,6 +59,7 @@ describe('notifyIfRateLimited', () => {
     'ANALYZE_QUOTA_EXCEEDED',
     'UPLOAD_URL_QUOTA_EXCEEDED',
     'PROFILE_IMAGE_CHANGE_LIMITED',
+    'PASSWORD_CODE_QUOTA_EXCEEDED',
   ])('Spec#162 - 24時間の上限（%s）では、1分あたりの制限の文を出さず false を返す', (code) => {
     const err = new ApiError('quota exceeded', 429, 3600, { code })
     expect(notifyIfRateLimited(err, t)).toBe(false)

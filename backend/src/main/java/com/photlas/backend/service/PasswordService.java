@@ -1,5 +1,6 @@
 package com.photlas.backend.service;
 
+import com.photlas.backend.dto.SetInitialPasswordRequest;
 import com.photlas.backend.entity.CodeConstants;
 import com.photlas.backend.entity.PasswordResetToken;
 import com.photlas.backend.entity.User;
@@ -38,6 +39,7 @@ public class PasswordService {
     private final EmailTemplateService emailTemplateService;
     private final AppSessionService appSessionService;
     private final RowLockService rowLockService;
+    private final PasswordSetupCodeService passwordSetupCodeService;
 
     @Value("${app.frontend-url:https://photlas.jp}")
     private String frontendUrl;
@@ -49,7 +51,8 @@ public class PasswordService {
             EmailService emailService,
             EmailTemplateService emailTemplateService,
             AppSessionService appSessionService,
-            RowLockService rowLockService) {
+            RowLockService rowLockService,
+            PasswordSetupCodeService passwordSetupCodeService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
@@ -57,6 +60,7 @@ public class PasswordService {
         this.emailTemplateService = emailTemplateService;
         this.appSessionService = appSessionService;
         this.rowLockService = rowLockService;
+        this.passwordSetupCodeService = passwordSetupCodeService;
     }
 
     /**
@@ -137,13 +141,16 @@ public class PasswordService {
      * 成功時は {@code password_recommendation_dismissed_at} を NULL に明示リセット
      * （Round 12 / Q8、将来の条件変更に備えて明示クリア）。
      *
-     * @param email       対象ユーザーのメールアドレス
-     * @param newPassword 新しく設定するパスワード
-     * @throws UnauthorizedException ユーザーが存在しない場合
-     * @throws ConflictException     既に password_hash が設定されている場合
+     * <p>Spec#163: 確認コードを間違えた回数は、例外を投げても取り消さない（{@code noRollbackFor}）。
+     *
+     * @param email   対象ユーザーのメールアドレス
+     * @param request 新しく設定するパスワードと、メールに届いた確認コード
+     * @throws UnauthorizedException   ユーザーが存在しない場合
+     * @throws ConflictException       既に password_hash が設定されている場合
+     * @throws InvalidRequestException 確認コードが無効な場合
      */
-    @Transactional
-    public void setInitialPassword(String email, String newPassword) {
+    @Transactional(noRollbackFor = InvalidRequestException.class)
+    public void setInitialPassword(String email, SetInitialPasswordRequest request) {
         Long userId = userRepository.findByEmail(email)
                 .map(User::getId)
                 .orElseThrow(() -> new UnauthorizedException(ERROR_USER_NOT_FOUND));
@@ -154,7 +161,11 @@ public class PasswordService {
             throw new ConflictException(ErrorCodes.PASSWORD_ALREADY_SET, "パスワードは既に設定されています。変更するには updatePassword を使用してください。");
         }
 
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        if (!passwordSetupCodeService.consume(userId, request.getCode())) {
+            throw new InvalidRequestException(ErrorCodes.PASSWORD_CODE_INVALID, "確認コードが無効または期限切れです");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         // Round 12 / Q8: password_hash != null となりバナー表示条件を満たさなくなるが、
         // 将来の条件変更に備えて dismissed_at を明示クリア
         user.setPasswordRecommendationDismissedAt(null);

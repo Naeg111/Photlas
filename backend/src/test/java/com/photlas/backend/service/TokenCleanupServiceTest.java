@@ -9,6 +9,7 @@ import com.photlas.backend.entity.User;
 import com.photlas.backend.repository.EmailVerificationTokenRepository;
 import com.photlas.backend.repository.OAuthLinkConfirmationRepository;
 import com.photlas.backend.repository.PasswordResetTokenRepository;
+import com.photlas.backend.repository.PasswordSetupCodeRepository;
 import com.photlas.backend.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,9 @@ public class TokenCleanupServiceTest {
 
     @Autowired
     private OAuthLinkConfirmationRepository oauthLinkConfirmationRepository;
+
+    @Autowired
+    private PasswordSetupCodeRepository passwordSetupCodeRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -92,6 +96,18 @@ public class TokenCleanupServiceTest {
 
         assertTrue(passwordResetTokenRepository.findByToken("valid-token").isPresent(),
                 "有効期限内のトークンは残っている");
+    }
+
+    @Test
+    @DisplayName("Spec#163 - パスワードの設定の確認コードは、期限が切れたら削除され、期限内なら残る")
+    void testCleanup_PasswordSetupCode_DeletedOnlyWhenExpired() {
+        passwordSetupCodeRepository.replace(testUser.getId(), "hash", LocalDateTime.now().plusMinutes(1));
+        tokenCleanupService.cleanupExpiredTokens();
+        assertTrue(passwordSetupCodeRepository.existsById(testUser.getId()));
+
+        passwordSetupCodeRepository.replace(testUser.getId(), "hash", LocalDateTime.now().minusMinutes(1));
+        tokenCleanupService.cleanupExpiredTokens();
+        assertFalse(passwordSetupCodeRepository.existsById(testUser.getId()));
     }
 
     @Test

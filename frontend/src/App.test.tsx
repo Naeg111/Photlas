@@ -677,7 +677,6 @@ describe('App - Spec#28: App.tsx再構築', () => {
         if (url.endsWith('/users/me')) {
           return respondJson({ userId: 1, hasPassword: false, oauthProviders: ['GOOGLE'] })
         }
-        if (url.endsWith('/auth/oauth2/set-password')) return respondJson({ message: 'ok' })
         return respondJson([])
       })
       vi.stubGlobal('fetch', fetchMock)
@@ -689,9 +688,11 @@ describe('App - Spec#28: App.tsx再構築', () => {
 
         await user.click(await screen.findByRole('button', { name: 'パスワードを設定する' }))
 
-        const passwordInput = await screen.findByLabelText('新しいパスワード')
-        await waitFor(() => expect(passwordInput).toHaveFocus())
-        await user.type(passwordInput, 'NewPass123')
+        const sendCodeButton = await screen.findByRole('button', { name: '確認コードを送る' })
+        await waitFor(() => expect(sendCodeButton).toHaveFocus())
+        await user.click(sendCodeButton)
+        await user.type(await screen.findByLabelText('確認コード'), '123456')
+        await user.type(screen.getByLabelText('新しいパスワード'), 'NewPass123')
         await user.type(screen.getByLabelText('新しいパスワード（確認）'), 'NewPass123')
         await user.click(screen.getByRole('button', { name: 'パスワードを設定する' }))
 

@@ -236,6 +236,17 @@ public class RateLimitFilterTest {
                 .andExpect(header().exists("Retry-After"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/auth/oauth2/password-code", "/api/v1/auth/oauth2/set-password"})
+    @DisplayName("Spec#163 - sensitive: パスワードの設定の確認コードを送る API と設定する API は3 req/分まで")
+    void testRateLimitFilter_InitialPassword_ExceedsSensitiveLimit_Returns429(String url) throws Exception {
+        for (int i = 0; i < 3; i++) {
+            mockMvc.perform(post(url)).andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post(url)).andExpect(status().isTooManyRequests());
+    }
+
     // ===== Spec#95: authカテゴリへのフォールバック（/api/v1/auth/ 配下でsensitive以外は全部10/分） =====
 
     @Test

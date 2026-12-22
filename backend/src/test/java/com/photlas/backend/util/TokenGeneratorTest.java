@@ -38,4 +38,13 @@ public class TokenGeneratorTest {
         }
         assertEquals(100, tokens.size(), "100個のトークンが全て異なる");
     }
+
+    @Test
+    @DisplayName("Spec#163 - 確認コードは、先頭が0でも数字6桁になる")
+    void testGenerateSixDigitCode_AlwaysSixDigits() {
+        // 先頭が0のコードは10回に1回出るので、これだけ作れば必ず含まれる
+        for (int i = 0; i < 1000; i++) {
+            assertTrue(TokenGenerator.generateSixDigitCode().matches("^[0-9]{6}$"));
+        }
+    }
 }

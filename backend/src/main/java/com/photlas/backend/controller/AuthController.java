@@ -23,6 +23,7 @@ import com.photlas.backend.service.AuthService;
 import com.photlas.backend.service.JwtService;
 import com.photlas.backend.service.OAuthLinkConfirmationService;
 import com.photlas.backend.service.PasswordService;
+import com.photlas.backend.service.PasswordSetupCodeService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,6 +51,7 @@ public class AuthController {
     private final OAuthLinkConfirmationService oauthLinkConfirmationService;
     private final JwtService jwtService;
     private final AppSessionService appSessionService;
+    private final PasswordSetupCodeService passwordSetupCodeService;
 
     public AuthController(
             AuthService authService,
@@ -57,13 +59,15 @@ public class AuthController {
             AccountService accountService,
             OAuthLinkConfirmationService oauthLinkConfirmationService,
             JwtService jwtService,
-            AppSessionService appSessionService) {
+            AppSessionService appSessionService,
+            PasswordSetupCodeService passwordSetupCodeService) {
         this.authService = authService;
         this.passwordService = passwordService;
         this.accountService = accountService;
         this.oauthLinkConfirmationService = oauthLinkConfirmationService;
         this.jwtService = jwtService;
         this.appSessionService = appSessionService;
+        this.passwordSetupCodeService = passwordSetupCodeService;
     }
 
     /**
@@ -193,10 +197,20 @@ public class AuthController {
     }
 
     /**
+     * Spec#163: 初回パスワード設定の前に、本人か確かめるための確認コードをメールで送る。
+     */
+    @PostMapping("/oauth2/password-code")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Map<String, String>> sendPasswordSetupCode(Authentication authentication) {
+        passwordSetupCodeService.sendCode(authentication.getName());
+        return ResponseEntity.ok(Map.of(KEY_MESSAGE, "確認コードを送りました"));
+    }
+
+    /**
      * Spec#81 Phase 4h: OAuth のみユーザー向け初回パスワード設定エンドポイント。
      *
      * <p>認証済み OAuth のみユーザー (password_hash == null) が任意でパスワードを設定する。
-     * Spec#163: 本人は通行証で確かめる（SNS ログインのセッションでは通さない）。
+     * Spec#163: 本人は通行証と、メールに届いた確認コードで確かめる（SNS ログインのセッションでは通さない）。
      * 内部的には {@link PasswordService#setInitialPassword} を呼び、成功時は
      * password_recommendation_dismissed_at が NULL リセットされる。
      */
@@ -206,7 +220,7 @@ public class AuthController {
             @Valid @RequestBody SetInitialPasswordRequest request,
             Authentication authentication) {
         String email = authentication.getName();
-        passwordService.setInitialPassword(email, request.getPassword());
+        passwordService.setInitialPassword(email, request);
 
         Map<String, String> response = new HashMap<>();
         response.put(KEY_MESSAGE, "パスワードを設定しました");
