@@ -112,3 +112,10 @@ CLAUDE.md
 
 # Spec#117: build-maintenance-function.sh が生成する CloudFront Function 成果物
 scripts/cloudfront-function/maintenance.js
+
+# Spec#163: Apple の署名の鍵・証明書（公開リポジトリなので、置いてしまってもコミットされないようにする）
+*.p8
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
