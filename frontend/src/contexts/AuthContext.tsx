@@ -23,6 +23,8 @@ interface User {
 interface AuthContextType {
   user: User | null
   isAuthenticated: boolean
+  /** Spec#163: アプリを起動した直後で、ログインしているかをまだ確かめているか（Web では常に false） */
+  isRestoring: boolean
   login: (user: User, token: string, remember: boolean) => void
   logout: () => void
   getAuthToken: () => string | null
@@ -44,6 +46,7 @@ interface AuthProviderProps {
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false)
+  const [isRestoring, setIsRestoring] = useState<boolean>(() => getAuthStorage().restore !== null)
 
   /**
    * ストレージから auth 情報を読み込み、有効ならコンテキスト state に反映する。
@@ -87,6 +90,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // 初回マウント時にストレージを読む
   useEffect(() => {
     loadAuthFromStorage()
+  }, [loadAuthFromStorage])
+
+  // Spec#163: アプリでは、ネイティブ側に保存した前のログインを読み戻してから始める
+  useEffect(() => {
+    // restore は、失敗してもログインしていない状態で終わる（例外を投げない）
+    getAuthStorage().restore?.().then(() => {
+      loadAuthFromStorage()
+      setIsRestoring(false)
+    })
   }, [loadAuthFromStorage])
 
   // 外部からの auth 変更通知（OAuth callback 等）を購読してストレージを再読
@@ -160,12 +172,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const value = useMemo<AuthContextType>(() => ({
     user,
     isAuthenticated,
+    isRestoring,
     login,
     logout,
     getAuthToken,
     updateUser,
     changeLanguage
-  }), [user, isAuthenticated, login, logout, getAuthToken, updateUser, changeLanguage])
+  }), [user, isAuthenticated, isRestoring, login, logout, getAuthToken, updateUser, changeLanguage])
 
   return (
     <AuthContext.Provider value={value}>

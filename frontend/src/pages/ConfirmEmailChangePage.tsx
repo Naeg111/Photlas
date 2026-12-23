@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { API_V1_URL } from '../config/api'
 import { isInAppBrowser } from '../utils/isInAppBrowser'
 import { getErrorCode, translateErrorCode } from '../utils/apiErrorMessage'
+import { apiFetch } from '../utils/apiFetch'
 
 /**
  * Spec#110: メールアドレス変更完了マーカーの localStorage キー。
@@ -48,7 +49,7 @@ export default function ConfirmEmailChangePage() {
 
     const confirmEmailChange = async () => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_V1_URL}/auth/confirm-email-change?token=${encodeURIComponent(token)}`
         )
 

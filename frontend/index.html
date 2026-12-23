@@ -95,7 +95,15 @@
         s.src = 'https://www.googletagmanager.com/gtag/js?id=' + gaId;
         document.head.appendChild(s);
         gtag('js', new Date());
-        gtag('config', gaId);
+        // Spec#163: アプリ（ios / android）と Web を見分ける値。Capacitor は、アプリのときだけ最初からある
+        var isApp = !!(window.Capacitor && window.Capacitor.isNativePlatform());
+        var config = { app_platform: isApp ? window.Capacitor.getPlatform() : 'web' };
+        if (isApp) {
+          // Apple の言う「トラッキング」に当たらないよう、アプリでは広告向けの機能を使わない
+          config.allow_google_signals = false;
+          config.allow_ad_personalization_signals = false;
+        }
+        gtag('config', gaId, config);
       })();
     </script>
   </head>

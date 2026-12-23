@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { authFetch, TokenRenewalUnavailableError } from './authFetch'
+import { buildNativeAuth } from '../test/nativeAuth'
 import { createAppAuthStorage, type RenewalResult } from './appAuthStorage'
 import { setAuthStorage, webAuthStorage, type AuthStorage } from './authStorage'
 
@@ -107,7 +108,7 @@ describe('authFetch', () => {
       vi.useFakeTimers({ toFake: ['Date', 'performance'] })
       requestRenewal.mockReset()
       requestRenewal.mockResolvedValue({ status: 'renewed', accessToken: SECOND_TOKEN })
-      storage = createAppAuthStorage(requestRenewal)
+      storage = createAppAuthStorage(buildNativeAuth({ renew: requestRenewal }))
       storage.save(FIRST_TOKEN, '{"userId":1}', true)
       setAuthStorage(storage)
     })

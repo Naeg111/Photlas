@@ -15,6 +15,7 @@ import { MAPBOX_LANGUAGE_MAP, type SupportedLanguage } from '../i18n'
 import { getGeoCountryCache } from '../utils/geoCountryCache'
 import { getCountryCoordinates } from '../utils/countryCoordinates'
 import { getLastGeolocationCache } from '../utils/lastGeolocationCache'
+import { getCurrentLocation, queryLocationPermission } from '../utils/geolocation'
 
 /**
  * InlineMapPicker コンポーネント
@@ -396,22 +397,12 @@ export function InlineMapPicker({ ref, position, onPositionChange, onUserPositio
     }
   }, [])
 
-  const handleCurrentLocation = useCallback(() => {
-    if (!navigator.geolocation || !mapRef.current) return
+  const handleCurrentLocation = useCallback(async () => {
+    if (!mapRef.current) return
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const newCenter = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        }
-        moveMapTo(newCenter.lng, newCenter.lat, DEFAULT_ZOOM, true)
-      },
-      () => {
-        // 位置情報取得失敗時は現在位置への移動をスキップ
-      },
-      { enableHighAccuracy: true }
-    )
+    const location = await getCurrentLocation({ enableHighAccuracy: true })
+    // 位置情報取得失敗時は現在位置への移動をスキップ
+    if (location) moveMapTo(location.lng, location.lat, DEFAULT_ZOOM, true)
   }, [])
 
   // ドロップダウン外クリック/タップで閉じる（検索エリア内のタップでは閉じない）
@@ -465,26 +456,10 @@ export function InlineMapPicker({ ref, position, onPositionChange, onUserPositio
 
     let cancelled = false
     const tryGeolocation = async () => {
-      try {
-        if (!navigator.permissions || !navigator.permissions.query) return
-        const status = await navigator.permissions.query({ name: 'geolocation' as PermissionName })
-        if (cancelled || status.state !== 'granted') return
-        if (!('geolocation' in navigator)) return
-
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            if (cancelled || !mapRef.current) return
-            mapRef.current.flyTo({
-              center: [pos.coords.longitude, pos.coords.latitude],
-              zoom: GEOLOCATION_ZOOM,
-            })
-          },
-          () => {},
-          { enableHighAccuracy: false, timeout: 10000 },
-        )
-      } catch {
-        // navigator.permissions.query が未サポート（Safari 15 以前）等：何もしない
-      }
+      if (await queryLocationPermission() !== 'granted' || cancelled) return
+      const location = await getCurrentLocation({ enableHighAccuracy: false, timeout: 10000 })
+      if (!location || cancelled) return
+      mapRef.current?.flyTo({ center: [location.lng, location.lat], zoom: GEOLOCATION_ZOOM })
     }
     tryGeolocation()
 

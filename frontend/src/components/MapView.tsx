@@ -7,6 +7,7 @@ import type { MapEvent, ViewStateChangeEvent } from 'react-map-gl'
 import type { Map as MapboxMap, ExpressionSpecification } from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { API_V1_URL } from '../config/api'
+import { apiFetch } from '../utils/apiFetch'
 import { authFetch } from '../utils/authFetch'
 import { getAuthStorage } from '../utils/authStorage'
 import { MAPBOX_ACCESS_TOKEN, MAPBOX_STYLE } from '../config/mapbox'
@@ -19,6 +20,8 @@ import { getGeoCountryCache, setGeoCountryCache } from '../utils/geoCountryCache
 import { fetchMyCountry } from '../utils/fetchMyCountry'
 import { getCountryCoordinates } from '../utils/countryCoordinates'
 import { setLastGeolocationCache } from '../utils/lastGeolocationCache'
+import { getCurrentLocation, watchLocation } from '../utils/geolocation'
+import { isNativeApp } from '../utils/nativeApp'
 
 // MapViewの公開メソッド型定義
 export interface MapViewHandle {
@@ -409,7 +412,8 @@ const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView({ filte
   const onClusterClickRef = useRef(onClusterClick)
   onClusterClickRef.current = onClusterClick
   const initialMountRef = useRef(true)
-  const watchIdRef = useRef<number | null>(null)
+  // 現在地の見守りを止める処理（見守っていなければ null）
+  const stopWatchingRef = useRef<(() => void) | null>(null)
   const layersInitializedRef = useRef(false)
 
   // Spec#111: 地球儀回転の制御用 ref。
@@ -495,14 +499,8 @@ const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView({ filte
       pendingTimeouts.clear()
       pendingFrames.forEach((id) => cancelAnimationFrame(id))
       pendingFrames.clear()
-      // 防御的チェック: テスト環境では unmount 時に navigator.geolocation の clearWatch が
-      // 差し替えにより undefined になっている場合があるため、関数として呼び出せるか確認する。
-      if (watchIdRef.current !== null) {
-        if (typeof navigator.geolocation?.clearWatch === 'function') {
-          navigator.geolocation.clearWatch(watchIdRef.current)
-        }
-        watchIdRef.current = null
-      }
+      stopWatchingRef.current?.()
+      stopWatchingRef.current = null
       if (rotationFrameRef.current !== null) {
         cancelAnimationFrame(rotationFrameRef.current)
         rotationFrameRef.current = null
@@ -809,7 +807,7 @@ const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView({ filte
         params.append('_t', String(Date.now()))
       }
 
-      const response = await fetch(`${API_V1_URL}/spots?${params}`, {
+      const response = await apiFetch(`${API_V1_URL}/spots?${params}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -902,36 +900,24 @@ const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView({ filte
       // Spec#115: 旧 requestOrientationPermission 呼出を削除（結果未使用のデッドコードだった）。
       // 方角センサーの許可は useHeadingIndicator のスイッチ ON 時に取得する。
 
-      if ('geolocation' in navigator) {
-        if (watchIdRef.current !== null) {
-          navigator.geolocation.clearWatch(watchIdRef.current)
-        }
+      stopWatchingRef.current?.()
 
-        let isFirstUpdate = true
-        watchIdRef.current = navigator.geolocation.watchPosition(
-          (position) => {
-            const newLocation = {
-              lat: position.coords.latitude,
-              lng: position.coords.longitude,
-            }
-            setUserLocation(newLocation)
-            // Spec#111: 現在位置ボタンで取得した位置も lastGeolocationCache に保存し、
-            // 写真投稿マップ（InlineMapPicker）が同期的に読み出せるようにする。
-            setLastGeolocationCache(newLocation.lat, newLocation.lng)
-            if (isFirstUpdate) {
-              const distance = calculateMapDistance(map.getCenter(), newLocation.lng, newLocation.lat)
-              // Spec#158: 微小移動（ほぼ同じ表示）は何もしない。それ以外は距離に関係なく常にワープ。
-              // （centerOnUserLocation はズームを変えないため距離のみで判定）
-              if (distance > NEGLIGIBLE_MOVE_DEG) {
-                warpTo(map, { center: [newLocation.lng, newLocation.lat] })
-              }
-              isFirstUpdate = false
-            }
-          },
-          () => {},
-          { enableHighAccuracy: true }
-        )
-      }
+      let isFirstUpdate = true
+      stopWatchingRef.current = watchLocation((newLocation) => {
+        setUserLocation(newLocation)
+        // Spec#111: 現在位置ボタンで取得した位置も lastGeolocationCache に保存し、
+        // 写真投稿マップ（InlineMapPicker）が同期的に読み出せるようにする。
+        setLastGeolocationCache(newLocation.lat, newLocation.lng)
+        if (isFirstUpdate) {
+          const distance = calculateMapDistance(map.getCenter(), newLocation.lng, newLocation.lat)
+          // Spec#158: 微小移動（ほぼ同じ表示）は何もしない。それ以外は距離に関係なく常にワープ。
+          // （centerOnUserLocation はズームを変えないため距離のみで判定）
+          if (distance > NEGLIGIBLE_MOVE_DEG) {
+            warpTo(map, { center: [newLocation.lng, newLocation.lat] })
+          }
+          isFirstUpdate = false
+        }
+      })
     },
     refreshSpots: (opts?: { bypassCache?: boolean }) => {
       if (map) {
@@ -1083,24 +1069,13 @@ const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView({ filte
       }
 
       // 1. ブラウザの位置情報APIを試行
-      const geolocationResult = await new Promise<GeolocationPosition | null>((resolve) => {
-        if (!('geolocation' in navigator)) {
-          resolve(null)
-          return
-        }
-        navigator.geolocation.getCurrentPosition(
-          (pos) => resolve(pos),
-          () => resolve(null),
-          { enableHighAccuracy: false, timeout: GEOLOCATION_TIMEOUT_MS },
-        )
-      })
+      // Spec#163: アプリでは、使う理由が分かる場面（現在地ボタンなど）まで許可を求めないため、2 から始める
+      const userPos = isNativeApp()
+        ? null
+        : await getCurrentLocation({ enableHighAccuracy: false, timeout: GEOLOCATION_TIMEOUT_MS })
 
-      if (geolocationResult) {
+      if (userPos) {
         // バグ修正: 現在地マーカー（青い点）を表示するため userLocation を設定する
-        const userPos = {
-          lat: geolocationResult.coords.latitude,
-          lng: geolocationResult.coords.longitude,
-        }
         setUserLocation(userPos)
         // Spec#111: ユーザーの最後の位置情報を localStorage に保存し、
         // 写真投稿マップ（InlineMapPicker）が同期的に初期表示位置として使えるようにする

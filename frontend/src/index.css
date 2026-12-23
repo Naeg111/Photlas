@@ -161,15 +161,17 @@ input, textarea, [contenteditable="true"] {
 }
 
 /*
- * 横画面時のsafe-area-inset-top抑制
- * 横画面ではノッチが画面上部に来ないため、safe-area-inset-topは
+ * スマホの横画面時のsafe-area-inset-top抑制
+ * スマホの横画面ではノッチが画面上部に来ないため、safe-area-inset-topは
  * ステータスバー分のみとなる。この余白はダイアログ等では不要なため、
  * CSS変数で0pxに抑制する。
+ * Spec#163: タブレットの横画面では、上のステータスバーに重ならないよう余白を残す。
+ * スマホの条件は RotateToPortraitOverlay の COMPACT_LANDSCAPE_QUERY と同じ。
  */
 :root {
   --safe-area-top: env(safe-area-inset-top, 0px);
 }
-@media (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 600px) {
   :root {
     --safe-area-top: 0px;
   }

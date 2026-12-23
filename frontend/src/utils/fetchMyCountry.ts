@@ -9,6 +9,7 @@
  */
 
 import { API_V1_URL } from '../config/api'
+import { apiFetch } from './apiFetch'
 
 interface GeoCountryApiResponse {
   countryCode: string | null
@@ -16,7 +17,7 @@ interface GeoCountryApiResponse {
 
 export async function fetchMyCountry(): Promise<string | null> {
   try {
-    const response = await fetch(`${API_V1_URL}/geo/my-country`, {
+    const response = await apiFetch(`${API_V1_URL}/geo/my-country`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
     })

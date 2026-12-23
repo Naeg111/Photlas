@@ -7,11 +7,14 @@ import { Label } from './ui/label'
 import { Checkbox } from './ui/checkbox'
 import { Eye, EyeOff } from 'lucide-react'
 import { API_V1_URL } from '../config/api'
+import { AppNetworkError } from '../native/appAuth'
 import { useAuth } from '../contexts/AuthContext'
 import { toast } from 'sonner'
 import { ApiError } from '../utils/apiClient'
 import { fetchJson } from '../utils/fetchJson'
+import { isNativeApp } from '../utils/nativeApp'
 import { getRateLimitInlineMessage } from '../utils/notifyIfRateLimited'
+import { requestLogin } from '../utils/requestLogin'
 import { useRateLimitCooldown } from '../hooks/useRateLimitCooldown'
 import OAuthButtons from './OAuthButtons'
 import { trackRegistrationWallEvent } from '../utils/registrationWallAnalytics'
@@ -75,11 +78,6 @@ export function LoginDialog({
     }
   }, [open])
 
-  interface LoginResponse {
-    user: { id: number; email: string; username: string; role?: unknown; language?: string }
-    token: string
-  }
-
   const handleSubmit = async () => {
     setError('')
     setIsEmailNotVerified(false)
@@ -91,10 +89,7 @@ export function LoginDialog({
 
     setIsLoading(true)
     try {
-      const data = await fetchJson<LoginResponse>(`${API_V1_URL}/auth/login`, {
-        method: 'POST',
-        body: { email, password },
-      })
+      const data = await requestLogin({ email, password })
       login(
         {
           userId: data.user.id,
@@ -126,6 +121,9 @@ export function LoginDialog({
           } else if (code === 'ACCOUNT_SUSPENDED') {
             // Spec#54: 永久停止アカウント
             setError(t('auth.accountSuspended'))
+          } else if (code === 'ADMIN_APP_LOGIN_NOT_ALLOWED') {
+            // Spec#163: 管理者の権限を持つ更新用トークンをスマホに残さないため、アプリではログインできない
+            setError(t('app.adminLoginNotAllowed'))
           } else {
             setError(t('auth.loginFailed'))
           }
@@ -137,7 +135,7 @@ export function LoginDialog({
           setError(t('errors.INVALID_CREDENTIALS'))
         }
       } else {
-        setError(t('auth.loginFailed'))
+        setError(t(err instanceof AppNetworkError ? 'app.networkError' : 'auth.loginFailed'))
       }
     } finally {
       setIsLoading(false)
@@ -262,17 +260,19 @@ export function LoginDialog({
             </div>
           </div>
 
-          {/* ログイン状態を保持 */}
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="remember"
-              checked={rememberMe}
-              onCheckedChange={(checked) => setRememberMe(checked as boolean)}
-            />
-            <Label htmlFor="remember" className="cursor-pointer">
-              {t('auth.keepLoggedIn')}
-            </Label>
-          </div>
+          {/* ログイン状態を保持（Spec#163: アプリはいつも保つので出さない） */}
+          {!isNativeApp() && (
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="remember"
+                checked={rememberMe}
+                onCheckedChange={(checked) => setRememberMe(checked as boolean)}
+              />
+              <Label htmlFor="remember" className="cursor-pointer">
+                {t('auth.keepLoggedIn')}
+              </Label>
+            </div>
+          )}
 
           {/* パスワードを忘れた */}
           <div className="text-center">

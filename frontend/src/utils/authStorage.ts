@@ -41,6 +41,8 @@ export interface AuthStorage {
   save: (token: string, userJson: string, shouldPersist: boolean) => void
   saveUserJson: (userJson: string) => void
   clear: () => void
+  /** アプリを起動したときに、前のログインを読み戻す。すぐに読める Web では null */
+  restore: (() => Promise<void>) | null
   /** 今のログイン。取り直しをしない Web と、ログインしていないときは null */
   getRenewableSession: () => RenewableSession | null
 }
@@ -67,6 +69,7 @@ export const webAuthStorage: AuthStorage = {
       storage.removeItem(USER_KEY)
     }
   },
+  restore: null,
   getRenewableSession: () => null,
 }
 

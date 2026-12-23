@@ -5,6 +5,7 @@
 
 import { API_V1_URL } from '../config/api';
 import { getErrorCode } from './apiErrorMessage';
+import { apiFetch } from './apiFetch';
 
 const API_BASE_URL = API_V1_URL;
 
@@ -117,7 +118,7 @@ export interface SpotSearchParams {
  * @returns カテゴリー一覧
  */
 export async function fetchCategories(): Promise<CategoryResponse[]> {
-  const response = await fetch(`${API_BASE_URL}/categories`);
+  const response = await apiFetch(`${API_BASE_URL}/categories`);
 
   if (!response.ok) {
     throw new Error(`Failed to fetch categories: ${response.status} ${response.statusText}`);
@@ -157,7 +158,7 @@ export async function fetchSpots(params: SpotSearchParams): Promise<SpotResponse
     params.weathers.forEach(weather => searchParams.append('weathers', weather));
   }
 
-  const response = await fetch(`${API_BASE_URL}/spots?${searchParams.toString()}`);
+  const response = await apiFetch(`${API_BASE_URL}/spots?${searchParams.toString()}`);
 
   if (!response.ok) {
     throw new Error(`Failed to fetch spots: ${response.status} ${response.statusText}`);

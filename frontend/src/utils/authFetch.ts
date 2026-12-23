@@ -5,6 +5,7 @@
  * 新規登録や SNS 連携の直後など、まだ保存していない通行証を使う通信だけは対象外。
  */
 import { readErrorCode } from './apiErrorMessage'
+import { apiFetch } from './apiFetch'
 import { getAuthStorage, type RenewableSession } from './authStorage'
 
 const ACCESS_TOKEN_INVALID_CODE = 'ACCESS_TOKEN_INVALID'
@@ -63,8 +64,8 @@ async function isAccessTokenInvalid(response: Response): Promise<boolean> {
 }
 
 function fetchWithToken(url: string, init: AuthFetchInit, token: string | null): Promise<Response> {
-  if (!token) return fetch(url, init)
-  return fetch(url, { ...init, headers: withAuthorization(init.headers, token) })
+  if (!token) return apiFetch(url, init)
+  return apiFetch(url, { ...init, headers: withAuthorization(init.headers, token) })
 }
 
 function withAuthorization(headers: AuthFetchInit['headers'], token: string): AuthFetchInit['headers'] {

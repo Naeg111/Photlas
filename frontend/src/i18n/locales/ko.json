@@ -727,6 +727,20 @@
     "loginButton": "로그인",
     "aboutLink": "Photlas란?"
   },
+  "app": {
+    "retry": "다시 시도",
+    "networkError": "연결할 수 없습니다. 통신 상태를 확인한 후 다시 시도해 주세요.",
+    "adminLoginNotAllowed": "관리자는 웹에서 로그인해 주세요",
+    "updateRequired": {
+      "title": "앱을 업데이트해 주세요",
+      "description": "사용 중인 버전의 Photlas는 더 이상 사용할 수 없습니다. App Store에서 최신 버전으로 업데이트해 주세요.",
+      "openStore": "App Store 열기"
+    },
+    "maintenance": {
+      "title": "점검 중입니다",
+      "description": "현재 서버 작업을 진행하고 있습니다. 끝날 때까지 잠시 기다려 주세요."
+    }
+  },
   "orientation": {
     "rotateTitle": "화면을 세로로 돌려 주세요",
     "rotateDescription": "스마트폰에서는 세로 화면만 지원합니다. 기기를 세로 방향으로 되돌리면 그대로 이용하실 수 있습니다."

@@ -3,6 +3,13 @@
  * Spec#25: SplashScreen関連の定数
  */
 
+/**
+ * Spec#163: App Store の Photlas のページ。「アップデートしてください」の画面のボタンで開く。
+ * App Store の ID は、App Store Connect にアプリを登録すると決まる。決まるまではボタンを出さない
+ * （1.0.0 に上げるときに空のままなら、iosProject.test.ts が失敗する）。
+ */
+export const APP_STORE_URL: string | null = null
+
 /** SplashScreen表示時間（ミリ秒）＝最低表示時間 */
 export const SPLASH_SCREEN_DURATION_MS = 2000
 

@@ -1,6 +1,9 @@
 import { render, screen, act } from '@testing-library/react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { RotateToPortraitOverlay, COMPACT_LANDSCAPE_QUERY } from './RotateToPortraitOverlay'
+import { isNativeApp } from '../utils/nativeApp'
+
+vi.mock('../utils/nativeApp', () => ({ isNativeApp: vi.fn(() => false), getAppPlatform: vi.fn(() => 'web') }))
 
 /**
  * スマートフォン横向き時の案内オーバーレイのテスト。
@@ -40,6 +43,15 @@ function mockMatchMedia(initialMatches: boolean) {
 describe('RotateToPortraitOverlay', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('Spec#163 - アプリでは、スマホの画面を縦に固定しているので、案内を出さない', () => {
+    vi.mocked(isNativeApp).mockReturnValueOnce(true)
+    mockMatchMedia(true)
+
+    render(<RotateToPortraitOverlay />)
+
+    expect(screen.queryByTestId('rotate-to-portrait-overlay')).not.toBeInTheDocument()
   })
 
   it('スマートフォン横向き（高さが小さい横長画面）のときオーバーレイを表示する', () => {

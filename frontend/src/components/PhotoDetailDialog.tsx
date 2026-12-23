@@ -16,6 +16,8 @@ import { readErrorCode, translateErrorCode } from '../utils/apiErrorMessage'
 import { fetchPhotoTags, fetchTags, type PhotoTagDisplay } from '../utils/tagsApi'
 import { KeywordSection, type KeywordTag } from './KeywordSection'
 import { formatTagDisplayName } from '../utils/formatTagDisplayName'
+import { getPhotoShareUrl } from '../utils/photoShareUrl'
+import { getWebPageUrl } from '../utils/webPageUrl'
 import { API_V1_URL } from '../config/api'
 import { MAPBOX_ACCESS_TOKEN, MAPBOX_STYLE } from '../config/mapbox'
 import { useAuth } from '../contexts/AuthContext'
@@ -966,7 +968,7 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
   const handleShare = useCallback(async () => {
     if (!currentPhotoId) return
 
-    const shareUrl = `${globalThis.location.origin}/photo-viewer/${currentPhotoId}`
+    const shareUrl = getPhotoShareUrl(currentPhotoId)
 
     try {
       if (navigator.share) {
@@ -1512,7 +1514,7 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
                       {photoTags.map((tag) => (
                         <a
                           key={tag.tagId}
-                          href={`/tags/${tag.slug}?lang=${encodeURIComponent(i18n.language)}`}
+                          href={getWebPageUrl(`/tags/${tag.slug}?lang=${encodeURIComponent(i18n.language)}`)}
                           className="inline-flex items-center px-3 py-1 rounded-full text-xs border border-gray-300 bg-gray-50 text-gray-800 hover:bg-gray-100"
                         >
                           {formatTagDisplayName(tag.displayName)}

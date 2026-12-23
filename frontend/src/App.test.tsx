@@ -7,7 +7,10 @@ import { toast } from 'sonner'
 import i18n from './i18n'
 import { sentAuthorizations } from './test/authToken'
 import { createAppAuthStorage } from './utils/appAuthStorage'
+import { buildNativeAuth } from './test/nativeAuth'
 import { setAuthStorage, webAuthStorage } from './utils/authStorage'
+import { ROLE_ADMIN } from './utils/codeConstants'
+import { isNativeApp } from './utils/nativeApp'
 import App from './App'
 import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './config/app'
 
@@ -17,6 +20,9 @@ import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './co
  *
  * モーダルベースのナビゲーションを使用
  */
+
+// Spec#163: アプリでの振る舞いのテスト用
+vi.mock('./utils/nativeApp', () => ({ isNativeApp: vi.fn(() => false), getAppPlatform: vi.fn(() => 'web') }))
 
 // motion/react のモック（アニメーションを無効化）
 vi.mock('motion/react', () => ({
@@ -639,7 +645,7 @@ describe('App - Spec#28: App.tsx再構築', () => {
 
     it('Spec#163 - アプリで通行証が切れていて今は取り直せないときは、ログアウトせず再試行できるようにする', async () => {
       const expiredToken = `header.${btoa(JSON.stringify({ iat: 1000, exp: 4600 }))}.signature`
-      const storage = createAppAuthStorage(async () => ({ status: 'unavailable' }))
+      const storage = createAppAuthStorage(buildNativeAuth())
       storage.save(expiredToken, JSON.stringify({ userId: 1, username: 'testuser', email: 'a@b.com' }), true)
       setAuthStorage(storage)
       vi.stubGlobal('fetch', vi.fn(async () =>
@@ -1096,6 +1102,66 @@ describe('App - Spec#28: App.tsx再構築', () => {
       // logout() は localStorage の auth_token / auth_user / sessionStorage の同キーを削除する
       expect(localStorageMock.removeItem).toHaveBeenCalledWith('auth_token')
       expect(localStorageMock.removeItem).toHaveBeenCalledWith('auth_user')
+    })
+  })
+
+  describe('Spec#163: アプリでの振る舞い', () => {
+    beforeEach(() => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+    })
+
+    afterEach(() => {
+      vi.mocked(isNativeApp).mockReturnValue(false)
+      setAuthStorage(webAuthStorage)
+    })
+
+    it('Spec#163 - 起動したときに位置情報を使わず（許可の確認を出さず）、IP から国を判断する', async () => {
+      const queryPermission = vi.fn()
+      const getCurrentPosition = vi.fn()
+      vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition }, permissions: { query: queryPermission } })
+
+      try {
+        renderApp()
+
+        await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/geo/my-country'), expect.anything()))
+        expect(queryPermission).not.toHaveBeenCalled()
+        expect(getCurrentPosition).not.toHaveBeenCalled()
+        // 国を判断するのは、スプラッシュの裏で行う
+        expect(screen.getByTestId('splash-screen')).toBeInTheDocument()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('Spec#163 - 前のログインを確かめ終わるまで、起動の画面を出しておく', async () => {
+      let finishRestore: () => void = () => {}
+      const restore = () => new Promise<null>(resolve => { finishRestore = () => resolve(null) })
+      setAuthStorage(createAppAuthStorage(buildNativeAuth({ restore })))
+
+      renderApp()
+      skipSplashScreen()
+      expect(screen.getByTestId('splash-screen')).toBeInTheDocument()
+
+      await act(async () => finishRestore())
+      expect(screen.queryByTestId('splash-screen')).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - 管理者用のメニューと管理画面を出さない', async () => {
+      const storage = createAppAuthStorage(buildNativeAuth())
+      storage.save('fake-token', JSON.stringify({ userId: 1, username: 'admin', email: 'a@b.com', role: ROLE_ADMIN }), true)
+      storage.restore = null
+      setAuthStorage(storage)
+
+      renderApp()
+      skipSplashScreen()
+      const user = switchToRealTimers()
+      await user.click(screen.getByRole('button', { name: /メニュー/i }))
+      expect(await screen.findByText(/アカウント設定/)).toBeInTheDocument()
+      expect(screen.queryByText(/モデレーション/)).not.toBeInTheDocument()
+      cleanup()
+
+      renderApp(['/manage/moderation'])
+      expect(await screen.findByText(/ページが見つかりません/)).toBeInTheDocument()
     })
   })
 
