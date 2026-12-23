@@ -251,7 +251,8 @@ class AppSessionControllerTest {
 
     private void assertRefreshRejected(String refreshToken) throws Exception {
         refresh(refreshToken).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.REFRESH_TOKEN_INVALID));
+                // 公開したアプリがこの文字で見分けていて、あとから変えられないので、定数ではなく文字で確かめる
+                .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_INVALID"));
     }
 
     private ResultActions postJson(String path, Map<String, String> content) throws Exception {
