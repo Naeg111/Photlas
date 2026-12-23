@@ -1,4 +1,6 @@
-/// 端末に保存するログインの情報
+/// 端末に保存するログインの情報。
+///
+/// 項目を足す・変えるときは、前の版が保存した形も読めるようにする。読めないと、アプリを更新した人が全員ログアウトになる。
 public struct StoredSession: Codable, Sendable, Equatable {
     /// 更新用トークン。画面側（JavaScript）には渡さない
     public let refreshToken: String
