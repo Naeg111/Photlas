@@ -401,6 +401,36 @@ describe('LoginDialog', () => {
     })
   })
 
+  describe('Spec#163 - Enter キーでの送信', () => {
+    const submitByEnter = async () => {
+      render(<LoginDialog {...defaultProps} />)
+      await userEvent.type(screen.getByLabelText('メールアドレス'), 'test@example.com')
+      await userEvent.type(screen.getByLabelText('パスワード'), 'Password123{Enter}')
+    }
+
+    it('Spec#163 - 答えを待っている間にもう一度押しても、ログインを重ねて送らない', async () => {
+      mockFetch.mockReturnValueOnce(new Promise(() => {}))
+      await submitByEnter()
+
+      await userEvent.type(screen.getByLabelText('パスワード'), '{Enter}')
+      await userEvent.type(screen.getByLabelText('メールアドレス'), '{Enter}')
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('Spec#163 - 混雑（429）の待ち時間の間は送らない', async () => {
+      mockFetch.mockResolvedValueOnce(new Response('{}', {
+        status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '30' },
+      }))
+      await submitByEnter()
+      expect(await screen.findByRole('button', { name: /送信（あと 30 秒）/ })).toBeDisabled()
+
+      await userEvent.type(screen.getByLabelText('パスワード'), '{Enter}')
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('Dialog Transitions - ダイアログ遷移', () => {
     it('calls onShowSignUp when sign up link is clicked', async () => {
       const user = userEvent.setup()

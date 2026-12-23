@@ -59,6 +59,7 @@ export function LoginDialog({
   const [resendRateLimitError, setResendRateLimitError] = useState<ApiError | null>(null)
   const loginCooldown = useRateLimitCooldown(loginRateLimitError)
   const resendCooldown = useRateLimitCooldown(resendRateLimitError)
+  const isSubmitBlocked = isLoading || loginCooldown.isOnCooldown
 
   // ダイアログを閉じたら入力内容と一時的な UI 状態をリセットする。
   // 「ログイン → ログアウト → 再度ログイン画面を開く」シナリオで前回の入力が残らないようにする。
@@ -79,6 +80,9 @@ export function LoginDialog({
   }, [open])
 
   const handleSubmit = async () => {
+    // Spec#163: 入力欄の Enter キーはボタンを通らないので、ここでも止める。重ねて送ると、最後に届いた答えでログインしてしまう
+    if (isSubmitBlocked) return
+
     setError('')
     setIsEmailNotVerified(false)
 
@@ -290,7 +294,7 @@ export function LoginDialog({
             <Button
               className="w-full"
               onClick={handleSubmit}
-              disabled={isLoading || loginCooldown.isOnCooldown}
+              disabled={isSubmitBlocked}
               aria-live="polite"
             >
               {loginCooldown.isOnCooldown
