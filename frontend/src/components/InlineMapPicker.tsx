@@ -170,6 +170,8 @@ export function InlineMapPicker({ ref, position, onPositionChange, onUserPositio
   // ワープアニメーション
   const [mapTransitioning, setMapTransitioning] = useState(false)
   const [mapTransitionFading, setMapTransitionFading] = useState(false)
+  const transitionFrameRef = useRef(0)
+  const transitionTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
 
   // 検索関連のstate
   const [searchQuery, setSearchQuery] = useState('')
@@ -195,6 +197,13 @@ export function InlineMapPicker({ ref, position, onPositionChange, onUserPositio
 
   // セッショントークン（検索セッション管理用）
   const sessionTokenRef = useRef(new SessionToken())
+
+  // 画面を閉じたあとに動かないよう、待っている演出と検索を止める
+  useEffect(() => () => {
+    cancelAnimationFrame(transitionFrameRef.current)
+    transitionTimersRef.current.forEach(timer => clearTimeout(timer))
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current)
+  }, [])
 
   // 検索入力ハンドラー（デバウンス付き）
   const handleSearchChange = useCallback((value: string) => {
@@ -290,19 +299,22 @@ export function InlineMapPicker({ ref, position, onPositionChange, onUserPositio
     moveTargetRef.current = target
     setMapTransitioning(true)
     let completed = false
+    const schedule = (callback: () => void, delayMs: number) => {
+      transitionTimersRef.current = [...transitionTimersRef.current, setTimeout(callback, delayMs)]
+    }
     const completeTransition = () => {
       if (completed) return
       completed = true
       setMapTransitionFading(true)
-      setTimeout(() => {
+      schedule(() => {
         setMapTransitioning(false)
         setMapTransitionFading(false)
       }, TRANSITION_FADE_MS)
     }
-    requestAnimationFrame(() => {
+    transitionFrameRef.current = requestAnimationFrame(() => {
       mapRef.current?.jumpTo({ center: [lng, lat], zoom })
       mapRef.current?.once('idle', completeTransition)
-      setTimeout(completeTransition, 500)
+      schedule(completeTransition, 500)
     })
   }, [])
 
