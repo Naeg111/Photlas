@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { Routes, Route, useNavigate, useLocation, useParams } from 'react-router-dom'
 import { AnimatePresence } from 'motion/react'
 import { SplashScreen } from './components/SplashScreen'
+import { MapLoadDelayNotice } from './components/MapLoadDelayNotice'
 import PasswordRecommendationBanner from './components/PasswordRecommendationBanner'
 import { RouteFallback } from './components/RouteFallback'
 import NotFoundPage from './pages/NotFoundPage'
@@ -1061,6 +1062,7 @@ function MainApp() {
       <AnimatePresence>
         {isSplashVisible && <SplashScreen />}
       </AnimatePresence>
+      {isLoading && isNativeApp() && <MapLoadDelayNotice />}
       <MainContent
         onMapReady={handleMapReady}
         onInitialSpotsLoaded={handleInitialSpotsLoaded}

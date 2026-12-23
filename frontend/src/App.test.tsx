@@ -12,7 +12,7 @@ import { setAuthStorage, webAuthStorage } from './utils/authStorage'
 import { ROLE_ADMIN } from './utils/codeConstants'
 import { isNativeApp } from './utils/nativeApp'
 import App from './App'
-import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './config/app'
+import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS, MAP_LOAD_NOTICE_DELAY_MS } from './config/app'
 
 /**
  * App コンポーネントのテスト
@@ -33,7 +33,7 @@ vi.mock('motion/react', () => ({
 }))
 
 // Mapbox GL JS (react-map-gl) のモック
-const { mockMap, MapMock } = vi.hoisted(() => {
+const { mockMap, MapMock, mapLoad } = vi.hoisted(() => {
   const mockMap = {
     setZoom: vi.fn(),
     getZoom: vi.fn(() => 11),
@@ -64,18 +64,22 @@ const { mockMap, MapMock } = vi.hoisted(() => {
     touchZoomRotate: { enableRotation: vi.fn(), disableRotation: vi.fn() },
   }
 
+  // isHeld を true にすると、finish を呼ぶまで地図の読み込みが終わらない
+  const mapLoad = { isHeld: false, finish: () => {} }
+
   // 本物の Mapbox と同じく、load はマウント後に1回だけ出す。
   // 描画のたびに呼ぶと「onLoad → ピン取得 → setSpots → 再描画 → onLoad …」と再描画が終わらず、
   // React の更新回数の上限に当たって、たまに Maximum update depth exceeded で失敗する。
   const MapMock = ({ children, onLoad }: any) => {
     useEffect(() => {
-      onLoad?.({ target: mockMap })
+      mapLoad.finish = () => onLoad?.({ target: mockMap })
+      if (!mapLoad.isHeld) mapLoad.finish()
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
     return <div data-testid="mapbox-map">{children}</div>
   }
 
-  return { mockMap, MapMock }
+  return { mockMap, MapMock, mapLoad }
 })
 
 vi.mock('react-map-gl', () => ({
@@ -208,6 +212,49 @@ describe('App - Spec#28: App.tsx再構築', () => {
       renderApp()
       skipSplashScreen()
       expect(screen.getByTestId('mapbox-map')).toBeInTheDocument()
+    })
+  })
+
+  describe('Spec#163: 地図をなかなか読み込めないとき', () => {
+    beforeEach(() => { mapLoad.isHeld = true })
+
+    afterEach(() => {
+      mapLoad.isHeld = false
+      vi.mocked(isNativeApp).mockReturnValue(false)
+    })
+
+    const waitForNoticeDelay = () => act(() => { vi.advanceTimersByTime(MAP_LOAD_NOTICE_DELAY_MS) })
+
+    it('Spec#163 - アプリでは15秒たったら知らせ、裏で読み込みが終わったら自動で閉じて始める', () => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+      renderApp()
+
+      waitForNoticeDelay()
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+
+      act(() => mapLoad.finish())
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('splash-screen')).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - アプリで15秒より前に始まっていれば、あとから知らせを出さない', () => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+      renderApp()
+      act(() => mapLoad.finish())
+      skipSplashScreen()
+
+      waitForNoticeDelay()
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - Web では、今までどおりスプラッシュのまま待つ', () => {
+      renderApp()
+
+      waitForNoticeDelay()
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(screen.getByTestId('splash-screen')).toBeInTheDocument()
     })
   })
 

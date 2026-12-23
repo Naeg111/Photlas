@@ -22,6 +22,12 @@ export const SPLASH_SCREEN_DURATION_MS = 2000
 export const INITIAL_SPOTS_SPLASH_TIMEOUT_MS = 10000
 
 /**
+ * Spec#163: アプリの起動で、地図の読み込みが終わらないときに「通信できませんでした」を出すまでの時間（ミリ秒）。
+ * INITIAL_SPOTS_SPLASH_TIMEOUT_MS より長くする。この時点でスプラッシュが残っていれば、理由は地図だけになる。
+ */
+export const MAP_LOAD_NOTICE_DELAY_MS = 15000
+
+/**
  * Spec#144: OAuth ログイン操作が「今」完了したことを示す sessionStorage フラグのキー。
  *
  * <p>OAuthCallbackPage がログイン完了時にセットし、App.tsx（MainContent）の
