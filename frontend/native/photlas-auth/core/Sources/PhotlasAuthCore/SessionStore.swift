@@ -29,4 +29,6 @@ public protocol SessionStoring: Sendable {
 public protocol InstallMarking: Sendable {
     var hasMark: Bool { get }
     func mark()
+    /// 目印を外す。次に起動したときに「入れ直した」とみなされ、残っているログインが消える
+    func unmark()
 }

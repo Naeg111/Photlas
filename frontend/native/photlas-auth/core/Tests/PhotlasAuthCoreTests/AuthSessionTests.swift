@@ -431,6 +431,73 @@ final class AuthSessionTests: XCTestCase {
         XCTAssertNil(store.current)
     }
 
+    func test_logout_storeUndeletable_doesNotComeBackInThisLaunch() async throws {
+        // Given
+        let store = FakeSessionStore(session: saved)
+        let session = try makeSession(store: store)
+        store.breakDown([.clear])
+
+        // When
+        await session.logout()
+        await session.saveUser(json: #"{"userId":1}"#)
+        let renewal = await session.renew()
+
+        // Then: 消し損ねた中身を読み直して、取り直しを送らない
+        let requests = await server.requests
+        XCTAssertEqual(renewal, .invalid)
+        XCTAssertEqual(requests.map(\.url.lastPathComponent), ["logout"])
+    }
+
+    func test_logout_storeUndeletable_isClearedOnNextLaunch() async throws {
+        // Given
+        let store = FakeSessionStore(session: saved)
+        store.breakDown([.clear])
+        await (try makeSession(store: store)).logout()
+
+        // When: まだ消せないまま起動し、そのあと消せるようになってから起動する
+        let restoredWhileBroken = await (try makeSession(store: store)).restore()
+        store.repair()
+        let restored = await (try makeSession(store: store)).restore()
+
+        // Then
+        XCTAssertNil(restoredWhileBroken)
+        XCTAssertNil(restored)
+        XCTAssertNil(store.current)
+    }
+
+    func test_login_afterUndeletableLogout_isKeptOnNextLaunch() async throws {
+        // Given
+        let store = FakeSessionStore(session: saved)
+        store.breakDown([.clear])
+        let session = try makeSession(store: store)
+        await server.prepare(
+            .networkFailure,
+            .response(.json(200, #"{"user":{"id":8},"token":"access-9","refreshToken":"refresh-9"}"#))
+        )
+        await session.logout()
+
+        // When
+        _ = await session.login(email: "jiro@example.com", password: "Password1")
+        let restored = await (try makeSession(store: store)).restore()
+
+        // Then
+        XCTAssertEqual(restored?.userJSON, #"{"id":8}"#)
+    }
+
+    func test_login_storeUnchangeable_doesNotBringPreviousLoginBackOnNextLaunch() async throws {
+        // Given: 前の人のログインが残ったまま、消すことも上書きもできない
+        let store = FakeSessionStore(session: saved)
+        store.breakDown([.save, .clear])
+        await server.prepare(.response(.json(200, #"{"user":{"id":8},"token":"access-9","refreshToken":"refresh-9"}"#)))
+        _ = await (try makeSession(store: store)).login(email: "jiro@example.com", password: "Password1")
+
+        // When
+        let restored = await (try makeSession(store: store)).restore()
+
+        // Then
+        XCTAssertNil(restored)
+    }
+
     func test_logout_notLoggedIn_sendsNothing() async throws {
         let session = try makeSession(store: FakeSessionStore())
 

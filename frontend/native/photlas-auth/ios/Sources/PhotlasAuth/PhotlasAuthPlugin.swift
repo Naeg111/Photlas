@@ -24,7 +24,10 @@ public final class PhotlasAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         // 呼び先は、画面側から受け取らず、アプリに入れた設定だけから読む
         guard let apiURL = getConfig().getString("apiUrl"),
               let endpoint = APIEndpoint(apiURL, allowsLocalHTTP: Self.isDebugBuild)
-        else { return }
+        else {
+            // 開発用のビルドでは、設定の間違いにすぐ気づけるように止める。配布するアプリでは止まらない
+            return assertionFailure("capacitor.config.ts の PhotlasAuth.apiUrl が、使えない値になっている")
+        }
 
         session = AuthSession(
             api: AuthAPI(endpoint: endpoint, http: URLSessionHTTPClient()),

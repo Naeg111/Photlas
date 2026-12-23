@@ -50,9 +50,11 @@ actor FakeServer: HTTPSending {
 
 /// キーチェーンの代わり
 final class FakeSessionStore: SessionStoring, @unchecked Sendable {
+    enum Operation { case load, save, clear }
+
     private let lock = NSLock()
     private var session: StoredSession?
-    private var isBroken = false
+    private var brokenOperations: Set<Operation> = []
 
     init(session: StoredSession? = nil) {
         self.session = session
@@ -60,30 +62,36 @@ final class FakeSessionStore: SessionStoring, @unchecked Sendable {
 
     var current: StoredSession? { lock.withLock { session } }
 
-    func breakDown() {
-        lock.withLock { isBroken = true }
+    /// 指定した操作だけを失敗させる
+    func breakDown(_ operations: Set<Operation> = [.load, .save]) {
+        lock.withLock { brokenOperations = operations }
+    }
+
+    func repair() {
+        breakDown([])
     }
 
     func load() throws -> StoredSession? {
-        try lock.withLock {
-            if isBroken { throw FakeStoreError.unreadable }
-            return session
-        }
+        try perform(.load) { session }
     }
 
     func save(_ session: StoredSession) throws {
-        try lock.withLock {
-            if isBroken { throw FakeStoreError.unreadable }
-            self.session = session
-        }
+        try perform(.save) { self.session = session }
     }
 
     func clear() throws {
-        lock.withLock { session = nil }
+        try perform(.clear) { session = nil }
+    }
+
+    private func perform<Value>(_ operation: Operation, _ work: () -> Value) throws -> Value {
+        try lock.withLock {
+            if brokenOperations.contains(operation) { throw FakeStoreError.unavailable }
+            return work()
+        }
     }
 }
 
-enum FakeStoreError: Error { case unreadable }
+enum FakeStoreError: Error { case unavailable }
 
 final class FakeInstallMarker: InstallMarking, @unchecked Sendable {
     private let lock = NSLock()
@@ -97,6 +105,10 @@ final class FakeInstallMarker: InstallMarking, @unchecked Sendable {
 
     func mark() {
         lock.withLock { isMarked = true }
+    }
+
+    func unmark() {
+        lock.withLock { isMarked = false }
     }
 }
 

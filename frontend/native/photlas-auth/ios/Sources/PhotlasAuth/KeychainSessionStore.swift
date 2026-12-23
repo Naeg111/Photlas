@@ -60,4 +60,8 @@ struct UserDefaultsInstallMarker: InstallMarking {
     func mark() {
         UserDefaults.standard.set(true, forKey: Self.key)
     }
+
+    func unmark() {
+        UserDefaults.standard.removeObject(forKey: Self.key)
+    }
 }

@@ -38,6 +38,8 @@ public actor AuthSession {
 
     /// 保管場所から読んだ、または最後に書いた内容
     private var current: StoredSession?
+    /// ログインを消したか。消し損ねた中身が保管場所に残っていても、読み直さないための目印
+    private var hasForgottenLogin = false
     private var ongoingRenewal: Task<RenewalOutcome, Never>?
     /// ログイン・ログアウトのたびに増やす。待っている間に変わっていたら、届いた答えは前のログインのもの
     private var generation = 0
@@ -53,12 +55,13 @@ public actor AuthSession {
         let result = await api.login(email: email, password: password)
         return result.map { issued in
             forget()
-            keep(StoredSession(
+            let isSaved = keep(StoredSession(
                 refreshToken: issued.refreshToken,
                 accessToken: issued.accessToken,
                 userJSON: issued.userJSON
             ))
-            installMarker.mark()
+            // 保存できていないのに目印を付けると、消し損ねた前の人のログインを、次の起動で読み戻してしまう
+            if isSaved { installMarker.mark() }
             return LoginResult(accessToken: issued.accessToken, userJSON: issued.userJSON)
         }
     }
@@ -154,21 +157,29 @@ private extension AuthSession {
     }
 
     func loadCurrent() throws -> StoredSession? {
-        if current == nil { current = try store.load() }
+        if current == nil && !hasForgottenLogin { current = try store.load() }
         return current
     }
 
-    func keep(_ session: StoredSession) {
+    /// 保存できたかを返す。保存できなくても、アプリを閉じるまでは使える。次に起動したときは、ログインし直しになる
+    @discardableResult
+    func keep(_ session: StoredSession) -> Bool {
         current = session
-        // 保存できなくても、アプリを閉じるまでは使える。次に起動したときは、ログインし直しになる
-        try? store.save(session)
+        return (try? store.save(session)) != nil
     }
 
-    func forget() {
+    /// 保管場所からも消せたかを返す。
+    ///
+    /// 消せなければ目印を外し、次に起動したときに「入れ直した」とみなして、もう一度消す。
+    @discardableResult
+    func forget() -> Bool {
         generation += 1
         ongoingRenewal = nil
         current = nil
-        try? store.clear()
+        hasForgottenLogin = true
+        let isCleared = (try? store.clear()) != nil
+        if !isCleared { installMarker.unmark() }
+        return isCleared
     }
 
     /// 保存されているログインを読む。アプリを入れ直した最初の起動なら、前のログインを消して nil を返す。
@@ -178,8 +189,7 @@ private extension AuthSession {
         do { saved = try loadCurrent() } catch { return nil }
 
         if installMarker.hasMark { return saved }
-        forget()
-        installMarker.mark()
+        if forget() { installMarker.mark() }
         return nil
     }
 
