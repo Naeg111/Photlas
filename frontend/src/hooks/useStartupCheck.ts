@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { checkAppStartup, type AppStartupResult } from '../utils/checkAppStartup'
 import { MAINTENANCE_DETECTED_EVENT } from '../utils/maintenance'
 
@@ -33,16 +33,21 @@ export function useStartupCheck(): UseStartupCheckReturn {
   const [isChecking, setIsChecking] = useState(true)
   const [hasRetryFailed, setHasRetryFailed] = useState(false)
 
-  const applyResult = useCallback((result: AppStartupResult) => {
-    setNotice(current => decideNotice(result, current))
+  // 確かめ始めたあとに、ほかの通信でメンテナンス中と分かったか
+  const hasDetectedMaintenanceRef = useRef(false)
+
+  const runCheck = useCallback(async () => {
+    hasDetectedMaintenanceRef.current = false
+    // checkAppStartup は、失敗しても例外を投げずに 'failed' を返す
+    const result = await checkAppStartup()
+    // メンテナンスが始まる前の「使ってよい」かもしれないので、出した画面を消さない
+    const isOutdated = result === 'ok' && hasDetectedMaintenanceRef.current
+    if (!isOutdated) setNotice(current => decideNotice(result, current))
     setHasRetryFailed(result === 'failed')
     setIsChecking(false)
   }, [])
 
-  // checkAppStartup は、失敗しても例外を投げずに 'failed' を返す
-  useEffect(() => {
-    checkAppStartup().then(applyResult)
-  }, [applyResult])
+  useEffect(() => { runCheck() }, [runCheck])
 
   useEffect(() => {
     if (!isChecking && !notice) setHasStarted(true)
@@ -50,6 +55,7 @@ export function useStartupCheck(): UseStartupCheckReturn {
 
   useEffect(() => {
     const handleMaintenance = () => {
+      hasDetectedMaintenanceRef.current = true
       setNotice(current => current === 'updateRequired' ? current : 'maintenance')
       setHasRetryFailed(false)
     }
@@ -59,8 +65,8 @@ export function useStartupCheck(): UseStartupCheckReturn {
 
   const handleRetry = useCallback(() => {
     setIsChecking(true)
-    checkAppStartup().then(applyResult)
-  }, [applyResult])
+    runCheck()
+  }, [runCheck])
 
   return { notice, hasStarted, isChecking, hasRetryFailed, handleRetry }
 }
