@@ -110,6 +110,26 @@ final class AuthSessionTests: XCTestCase {
         XCTAssertNil(store.current)
     }
 
+    func test_login_storeUnwritable_isUsableUntilAppCloses() async throws {
+        // Given
+        let store = FakeSessionStore()
+        let session = try makeSession(store: store)
+        store.breakDown()
+        await server.prepare(
+            .response(.json(200, #"{"user":{"id":7},"token":"access-1","refreshToken":"refresh-1"}"#)),
+            .response(.json(200, #"{"token":"access-2","refreshToken":"refresh-2"}"#))
+        )
+
+        // When: 保存できなくてもログインは成功させ、1時間後の取り直しもできる
+        let login = await session.login(email: "taro@example.com", password: "Password1")
+        let renewal = await session.renew()
+
+        // Then
+        XCTAssertEqual(login, .success(LoginResult(accessToken: "access-1", userJSON: #"{"id":7}"#)))
+        XCTAssertEqual(renewal, .renewed(accessToken: "access-2"))
+        XCTAssertNil(store.current)
+    }
+
     // MARK: - 取り直し
 
     func test_renew_validToken_replacesBothTokensAndKeepsUser() async throws {

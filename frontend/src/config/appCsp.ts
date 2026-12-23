@@ -30,7 +30,8 @@ function buildAppCsp(html: string, { apiUrl }: AppBuild): string {
 /** ページに直接書かれたスクリプトのハッシュ。外部ファイルのものと、動かないデータ（JSON-LD）は除く */
 function hashInlineScripts(html: string): string[] {
   return [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)]
-    .filter(([, attributes]) => !/\bsrc=|application\/ld\+json/.test(attributes))
+    // \b だと data-src= にも当たるので、属性の前の空白で見分ける
+    .filter(([, attributes]) => !/\ssrc=|application\/ld\+json/.test(attributes))
     .map(([, , script]) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`)
 }
 

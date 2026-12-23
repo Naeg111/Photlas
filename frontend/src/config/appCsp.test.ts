@@ -23,8 +23,8 @@ function parseCsp(csp: string): Record<string, string[]> {
   return Object.fromEntries(directives.map(([name, ...sources]) => [name, sources]))
 }
 
-function cspOf(mode: string): Record<string, string[]> {
-  const document = new DOMParser().parseFromString(injectAppCsp(HTML, appBuildOf(mode)), 'text/html')
+function cspOf(mode: string, html = HTML): Record<string, string[]> {
+  const document = new DOMParser().parseFromString(injectAppCsp(html, appBuildOf(mode)), 'text/html')
   const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]')
   return parseCsp(meta?.getAttribute('content') ?? '')
 }
@@ -53,6 +53,13 @@ describe('injectAppCsp', () => {
     expect(scriptSources).not.toContain("'unsafe-inline'")
     // 外部ファイルのスクリプトと、動かないデータ（JSON-LD）のハッシュは要らない
     expect(scriptSources.filter(source => source.startsWith("'sha256-"))).toHaveLength(1)
+  })
+
+  it('Spec#163 - data-src のように、名前の一部に src が付く属性があっても、ページに書かれたスクリプトとして扱う', () => {
+    const html = HTML.replace(`<script>${INLINE_SCRIPT}`, `<script data-src="x">${INLINE_SCRIPT}`)
+    const hash = createHash('sha256').update(INLINE_SCRIPT).digest('base64')
+
+    expect(cspOf('app', html)['script-src']).toContain(`'sha256-${hash}'`)
   })
 
   it('Spec#163 - API の呼び先を許し、本番用では暗号化していない通信を許さない', () => {
