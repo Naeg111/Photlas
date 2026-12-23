@@ -63,6 +63,11 @@ describe('Spec#163 - iOS のプロジェクトの設定', () => {
     expect(readIosFile('App/Info.plist')).not.toContain('UIRequiresFullScreen')
   })
 
+  it('端末がダークモードでも、いつも明るい表示にする', () => {
+    // 画面は明るい色しかないので、端末に合わせると、時計などの文字だけが白くなって読みにくい
+    expect(readIosFile('App/Info.plist')).toMatch(/<key>UIUserInterfaceStyle<\/key>\s*<string>Light<\/string>/)
+  })
+
   it('暗号化していない通信（http）を許す設定が入っていない', () => {
     expect(readIosFile('App/Info.plist')).not.toContain('NSAppTransportSecurity')
   })
