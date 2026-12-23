@@ -17,6 +17,11 @@ function appBuildOf(mode: string): AppBuild {
   return appBuild
 }
 
+/** CSP に書く、スクリプトの中身のハッシュ */
+function hashSourceOf(script: string): string {
+  return `'sha256-${createHash('sha256').update(script).digest('base64')}'`
+}
+
 /** 「決まりの名前 → 許す相手の一覧」にする */
 function parseCsp(csp: string): Record<string, string[]> {
   const directives = csp.split(';').map(directive => directive.trim().split(/\s+/)).filter(([name]) => name)
@@ -47,9 +52,8 @@ describe('injectAppCsp', () => {
 
   it('Spec#163 - ページに書かれたスクリプトは、同梱したもの（ハッシュが合うもの）だけ動かす', () => {
     const { 'script-src': scriptSources } = cspOf('app')
-    const hash = createHash('sha256').update(INLINE_SCRIPT).digest('base64')
 
-    expect(scriptSources).toContain(`'sha256-${hash}'`)
+    expect(scriptSources).toContain(hashSourceOf(INLINE_SCRIPT))
     expect(scriptSources).not.toContain("'unsafe-inline'")
     // 外部ファイルのスクリプトと、動かないデータ（JSON-LD）のハッシュは要らない
     expect(scriptSources.filter(source => source.startsWith("'sha256-"))).toHaveLength(1)
@@ -57,9 +61,19 @@ describe('injectAppCsp', () => {
 
   it('Spec#163 - data-src のように、名前の一部に src が付く属性があっても、ページに書かれたスクリプトとして扱う', () => {
     const html = HTML.replace(`<script>${INLINE_SCRIPT}`, `<script data-src="x">${INLINE_SCRIPT}`)
-    const hash = createHash('sha256').update(INLINE_SCRIPT).digest('base64')
 
-    expect(cspOf('app', html)['script-src']).toContain(`'sha256-${hash}'`)
+    expect(cspOf('app', html)['script-src']).toContain(hashSourceOf(INLINE_SCRIPT))
+  })
+
+  it('Spec#163 - 実際の index.html に直接書かれたスクリプトを、1つも漏らさず許す', () => {
+    const html = readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8')
+    // ブラウザと同じ読み方で取り出し、文字の並びから探す本体の処理と見比べる
+    const inlineScripts = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('script')]
+      .filter(script => !script.hasAttribute('src') && script.type !== 'application/ld+json')
+    const hashSources = cspOf('app', html)['script-src'].filter(source => source.startsWith("'sha256-"))
+
+    expect(inlineScripts.length).toBeGreaterThan(0)
+    expect(hashSources).toEqual(inlineScripts.map(script => hashSourceOf(script.textContent ?? '')))
   })
 
   it('Spec#163 - API の呼び先を許し、本番用では暗号化していない通信を許さない', () => {
