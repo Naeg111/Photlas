@@ -1,0 +1,187 @@
+import Foundation
+
+/// ログインできたときに、画面側へ渡すもの
+public struct LoginResult: Sendable, Equatable {
+    public let accessToken: String
+    public let userJSON: String
+}
+
+/// 取り直しの結果
+public enum RenewalOutcome: Sendable, Equatable {
+    case renewed(accessToken: String)
+    /// ログインが切れた。ログインし直しが必要
+    case invalid
+    /// 今は取り直せない（電波なし・混雑・故障・メンテナンス）。ログインは保つ
+    case unavailable(code: String?)
+}
+
+/// 起動したときに、画面側へ渡すもの
+public struct RestoredLogin: Sendable, Equatable {
+    public let accessToken: String
+    public let userJSON: String
+    /// 通行証が新しいか。false なら、前回の通行証（切れているかもしれない）
+    public let isRenewed: Bool
+    /// 取り直せなかった理由のエラーコード（メンテナンス中かを見分けるのに使う）
+    public let code: String?
+}
+
+/// アプリのログインを受け持つ。更新用トークンは、この中と保管場所だけで扱い、外に出さない。
+///
+/// 同時に呼ばれても順番が乱れないよう、actor にしている。
+public actor AuthSession {
+    static let maxUserJSONLength = 10_000
+    private static let refreshTokenInvalidCode = "REFRESH_TOKEN_INVALID"
+
+    private let api: AuthAPI
+    private let store: any SessionStoring
+    private let installMarker: any InstallMarking
+
+    /// 保管場所から読んだ、または最後に書いた内容
+    private var current: StoredSession?
+    private var ongoingRenewal: Task<RenewalOutcome, Never>?
+    /// ログイン・ログアウトのたびに増やす。待っている間に変わっていたら、届いた答えは前のログインのもの
+    private var generation = 0
+
+    public init(api: AuthAPI, store: any SessionStoring, installMarker: any InstallMarking) {
+        self.api = api
+        self.store = store
+        self.installMarker = installMarker
+    }
+
+    /// メールアドレスとパスワードでログインする。
+    public func login(email: String, password: String) async -> Result<LoginResult, AuthFailure> {
+        let result = await api.login(email: email, password: password)
+        return result.map { issued in
+            forget()
+            keep(StoredSession(
+                refreshToken: issued.refreshToken,
+                accessToken: issued.accessToken,
+                userJSON: issued.userJSON
+            ))
+            installMarker.mark()
+            return LoginResult(accessToken: issued.accessToken, userJSON: issued.userJSON)
+        }
+    }
+
+    /// 通行証を取り直す。同時に何度呼ばれても、通信は1回にまとめる。
+    ///
+    /// 更新用トークンは使うたびに替わるので、2回送ると、2回目が「盗まれた」とみなされるおそれがある。
+    public func renew() async -> RenewalOutcome {
+        if let ongoingRenewal { return await ongoingRenewal.value }
+
+        let renewal = Task { await renewOnce() }
+        ongoingRenewal = renewal
+        let outcome = await renewal.value
+        if ongoingRenewal == renewal { ongoingRenewal = nil }
+        return outcome
+    }
+
+    /// アプリを起動したときに、前のログインの続きから始める。ログインしていなければ nil を返す。
+    public func restore() async -> RestoredLogin? {
+        guard let saved = loadForThisInstallation() else { return nil }
+
+        switch await renew() {
+        case .renewed(let accessToken):
+            return RestoredLogin(accessToken: accessToken, userJSON: saved.userJSON, isRenewed: true, code: nil)
+        case .unavailable(let code):
+            return RestoredLogin(accessToken: saved.accessToken, userJSON: saved.userJSON, isRenewed: false, code: code)
+        case .invalid:
+            return nil
+        }
+    }
+
+    /// 次に起動したときに出すユーザー情報を保存する。
+    public func saveUser(json: String) {
+        guard json.count <= Self.maxUserJSONLength, let session = try? loadCurrent() else { return }
+        keep(StoredSession(
+            refreshToken: session.refreshToken, accessToken: session.accessToken, userJSON: json
+        ))
+    }
+
+    /// ログアウトする。電波がなくても、端末の中のログインは必ず消す。
+    public func logout() async {
+        let refreshToken = (try? loadCurrent())?.refreshToken
+        forget()
+        guard let refreshToken else { return }
+        await api.logout(refreshToken)
+    }
+}
+
+private extension AuthSession {
+    func renewOnce() async -> RenewalOutcome {
+        let startedGeneration = generation
+        let session: StoredSession
+        do {
+            guard let loaded = try loadCurrent() else { return .invalid }
+            session = loaded
+        } catch {
+            return .unavailable(code: nil)
+        }
+
+        let result = await api.refresh(session.refreshToken)
+        // 待っている間にログアウトしていたら、届いたトークンでログインを復活させない
+        guard generation == startedGeneration else { return .invalid }
+
+        switch result {
+        case .success(let tokens): return finishRenewal(with: tokens, userJSON: session.userJSON)
+        case .failure(let failure): return handleRenewalFailure(failure)
+        }
+    }
+
+    func finishRenewal(with tokens: RenewedTokens, userJSON: String) -> RenewalOutcome {
+        keep(StoredSession(
+            refreshToken: tokens.refreshToken,
+            accessToken: tokens.token,
+            // 待っている間に saveUser で変わっていれば、新しいほうを残す
+            userJSON: current?.userJSON ?? userJSON
+        ))
+        return .renewed(accessToken: tokens.token)
+    }
+
+    func handleRenewalFailure(_ failure: AuthFailure) -> RenewalOutcome {
+        guard case .rejected(let rejection) = failure else { return .unavailable(code: nil) }
+
+        let code = Self.errorCode(in: rejection.body)
+        // 専用のコードがない 401 は、途中の機器などが返したものかもしれないので、ログインを保つ
+        guard rejection.status == 401, code == Self.refreshTokenInvalidCode else {
+            return .unavailable(code: code)
+        }
+        forget()
+        return .invalid
+    }
+
+    func loadCurrent() throws -> StoredSession? {
+        if current == nil { current = try store.load() }
+        return current
+    }
+
+    func keep(_ session: StoredSession) {
+        current = session
+        // 保存できなくても、アプリを閉じるまでは使える。次に起動したときは、ログインし直しになる
+        try? store.save(session)
+    }
+
+    func forget() {
+        generation += 1
+        ongoingRenewal = nil
+        current = nil
+        try? store.clear()
+    }
+
+    /// 保存されているログインを読む。アプリを入れ直した最初の起動なら、前のログインを消して nil を返す。
+    func loadForThisInstallation() -> StoredSession? {
+        // 先に保管場所を読む。読めない状態で目印だけを見ると、読めないだけなのに「入れ直した」とみなして消してしまう
+        let saved: StoredSession?
+        do { saved = try loadCurrent() } catch { return nil }
+
+        if installMarker.hasMark { return saved }
+        forget()
+        installMarker.mark()
+        return nil
+    }
+
+    static func errorCode(in body: String) -> String? {
+        struct ErrorBody: Decodable { let code: String? }
+        return try? JSONDecoder().decode(ErrorBody.self, from: Data(body.utf8)).code
+    }
+}

@@ -1,0 +1,113 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { CapacitorConfig } from '@capacitor/cli'
+import { version } from '../../package.json'
+import { APP_STORE_URL } from '../config/app'
+import { isOlderVersion } from '../utils/isOlderVersion'
+
+/**
+ * Spec#163: iOS アプリの設定のテスト。
+ * Xcode の画面で変えられる設定が、知らないうちに変わっていないかを確かめる。
+ */
+const APP_DIR = join(__dirname, '../../ios/App')
+
+function readIosFile(path: string): string {
+  return readFileSync(join(APP_DIR, path), 'utf-8')
+}
+
+/** Xcode のプロジェクトから、ある設定に入っている値をすべて（Debug・Release など）取り出す */
+function readBuildSettings(name: string): Set<string> {
+  const project = readIosFile('App.xcodeproj/project.pbxproj')
+  return new Set([...project.matchAll(new RegExp(`\\b${name} = "?([^";]+)"?;`, 'g'))].map((match) => match[1]))
+}
+
+/** Info.plist から、あるキーの配列の中身を取り出す */
+function readPlistArray(key: string): string[] {
+  const plist = readIosFile('App/Info.plist')
+  const array = new RegExp(`<key>${key}</key>\\s*<array>([\\s\\S]*?)</array>`).exec(plist)?.[1] ?? ''
+  return [...array.matchAll(/<string>(.*?)<\/string>/g)].map((match) => match[1])
+}
+
+async function loadCapacitorConfig(mode?: string): Promise<CapacitorConfig> {
+  vi.resetModules()
+  vi.stubEnv('PHOTLAS_APP_BUILD', mode)
+  return (await import('../../capacitor.config')).default
+}
+
+describe('Spec#163 - iOS のプロジェクトの設定', () => {
+  it('アプリのバージョンが package.json の version と同じ', () => {
+    expect(readBuildSettings('MARKETING_VERSION')).toEqual(new Set([version]))
+  })
+
+  it('公開する版（1.0.0 以上）には、更新のお願いで開く App Store の URL が入っている', () => {
+    // 公開した版に入っていないと、あとから「App Store を開く」ボタンを出せない
+    const isReleaseVersion = !isOlderVersion(version, '1.0.0')
+
+    expect(isReleaseVersion && APP_STORE_URL === null).toBe(false)
+  })
+
+  it('iOS 17.4 以上を対象にし、アプリの ID が jp.photlas.app になっている', () => {
+    expect(readBuildSettings('IPHONEOS_DEPLOYMENT_TARGET')).toEqual(new Set(['17.4']))
+    expect(readBuildSettings('PRODUCT_BUNDLE_IDENTIFIER')).toEqual(new Set(['jp.photlas.app']))
+  })
+
+  it('iPhone は縦だけ、iPad は縦と横のどちらでも使える', () => {
+    expect(readPlistArray('UISupportedInterfaceOrientations')).toEqual(['UIInterfaceOrientationPortrait'])
+    expect(readPlistArray('UISupportedInterfaceOrientations~ipad')).toEqual([
+      'UIInterfaceOrientationPortrait',
+      'UIInterfaceOrientationPortraitUpsideDown',
+      'UIInterfaceOrientationLandscapeLeft',
+      'UIInterfaceOrientationLandscapeRight',
+    ])
+    expect(readIosFile('App/Info.plist')).not.toContain('UIRequiresFullScreen')
+  })
+
+  it('暗号化していない通信（http）を許す設定が入っていない', () => {
+    expect(readIosFile('App/Info.plist')).not.toContain('NSAppTransportSecurity')
+  })
+
+  it.each([
+    ['NSLocationWhenInUseUsageDescription', '現在地を地図に表示するために使います。'],
+    ['NSCameraUsageDescription', '投稿する写真やプロフィール画像を撮るために使います。'],
+  ])('許可を求めるときの説明 %s が5言語である', (key, japanese) => {
+    const { strings } = JSON.parse(readIosFile('App/InfoPlist.xcstrings'))
+    const localizations = strings[key].localizations as Record<string, { stringUnit: { value: string } }>
+
+    expect(Object.keys(localizations).sort()).toEqual(['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant'])
+    expect(localizations.ja.stringUnit.value).toBe(japanese)
+    // 翻訳のファイルにだけあって Info.plist にないと、許可を求めたときにアプリが落ちる
+    expect(readIosFile('App/Info.plist')).toContain(`<key>${key}</key>`)
+  })
+})
+
+describe('Spec#163 - Capacitor の設定', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('何も指定しなければ本番用で、WebView を調べる機能とログを切る', async () => {
+    const config = await loadCapacitorConfig()
+
+    expect(config.plugins?.PhotlasAuth).toEqual({ apiUrl: 'https://photlas.jp' })
+    expect(config.ios?.webContentsDebuggingEnabled).toBe(false)
+    expect(config.loggingBehavior).toBe('none')
+  })
+
+  it('開発用では、手元のサーバーにつなぎ、WebView を調べられる', async () => {
+    const config = await loadCapacitorConfig('app-dev')
+
+    expect(config.plugins?.PhotlasAuth).toEqual({ apiUrl: 'http://localhost:8080' })
+    expect(config.ios?.webContentsDebuggingEnabled).toBe(true)
+  })
+
+  it.each([undefined, 'app-dev'])('外部のページをアプリの中で開く設定がない（%s）', async (mode) => {
+    const config = await loadCapacitorConfig(mode)
+
+    expect(config.server).toBeUndefined()
+  })
+
+  it('知らない名前なら、本番用として進めずに止める', async () => {
+    await expect(loadCapacitorConfig('constructor')).rejects.toThrow('アプリ用のビルドの名前')
+  })
+})
