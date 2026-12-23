@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
+import { API_V1_URL } from '../config/api'
 import { validateUsername as validateUsernameLite } from '../utils/validation/username'
 import { localizeFieldError } from '../utils/validation/localizeFieldError'
 import { getErrorCode, translateErrorCode } from '../utils/apiErrorMessage'
@@ -10,9 +11,9 @@ import { notifyProfileImageError } from '../utils/notifyProfileImageError'
 
 // APIエンドポイント定数
 const API_ENDPOINTS = {
-  PROFILE_IMAGE_PRESIGNED_URL: '/api/v1/users/me/profile-image/presigned-url',
-  PROFILE_IMAGE: '/api/v1/users/me/profile-image',
-  USERNAME: '/api/v1/users/me/username',
+  PROFILE_IMAGE_PRESIGNED_URL: `${API_V1_URL}/users/me/profile-image/presigned-url`,
+  PROFILE_IMAGE: `${API_V1_URL}/users/me/profile-image`,
+  USERNAME: `${API_V1_URL}/users/me/username`,
 } as const
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const

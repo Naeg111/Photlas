@@ -27,6 +27,8 @@ import { toast } from 'sonner'
 import { useProfileEdit } from '../hooks/useProfileEdit'
 import { useAuth } from '../contexts/AuthContext'
 import { ApiError } from '../utils/apiClient'
+import { API_V1_URL } from '../config/api'
+import { apiFetch } from '../utils/apiFetch'
 import { authFetch } from '../utils/authFetch'
 import { fetchJson } from '../utils/fetchJson'
 import { notifyIfRateLimited } from '../utils/notifyIfRateLimited'
@@ -41,11 +43,11 @@ import { ImageWithFallback } from './figma/ImageWithFallback'
 import { LqipPlaceholder } from './LqipPlaceholder'
 
 // API Endpoints
-const API_MY_PROFILE = '/api/v1/users/me'
-const API_USER_PROFILE_PREFIX = '/api/v1/users/'
-const API_FAVORITES = '/api/v1/users/me/favorites'
-const API_MY_PHOTOS = '/api/v1/users/me/photos'
-const API_USER_PHOTOS_PREFIX = '/api/v1/users/'
+const API_MY_PROFILE = `${API_V1_URL}/users/me`
+const API_USER_PROFILE_PREFIX = `${API_V1_URL}/users/`
+const API_FAVORITES = `${API_V1_URL}/users/me/favorites`
+const API_MY_PHOTOS = `${API_V1_URL}/users/me/photos`
+const API_USER_PHOTOS_PREFIX = `${API_V1_URL}/users/`
 
 // Test IDs
 const TEST_ID_FAVORITES_LOADING = 'favorites-loading'
@@ -207,7 +209,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
         const url = isOwnProfile
           ? API_MY_PROFILE
           : `${API_USER_PROFILE_PREFIX}${userProfile.userId}`
-        const response = await (isOwnProfile ? authFetch(url) : fetch(url))
+        const response = await (isOwnProfile ? authFetch(url) : apiFetch(url))
         if (response.ok) {
           const data = await response.json()
           if (data.profileImageUrl) {
@@ -239,7 +241,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
       const url = isOwnProfile
         ? `${API_MY_PHOTOS}?page=${page}&size=${PHOTOS_PER_PAGE}`
         : `${API_USER_PHOTOS_PREFIX}${userProfile.userId}/photos?page=${page}&size=${PHOTOS_PER_PAGE}`
-      const response = await (isOwnProfile ? authFetch(url) : fetch(url))
+      const response = await (isOwnProfile ? authFetch(url) : apiFetch(url))
       if (response.ok) {
         const data: UserPhotosResponse = await response.json()
         setUserPhotos(data.content)
@@ -334,7 +336,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
   const handleProfileReport = useCallback(async (data: { reason: number; details?: string }) => {
     setIsReportLoading(true)
     try {
-      await fetchJson(`/api/v1/users/${userProfile.userId}/report`, {
+      await fetchJson(`${API_V1_URL}/users/${userProfile.userId}/report`, {
         method: 'POST',
         requireAuth: true,
         body: { reason: data.reason, details: data.details },
@@ -361,7 +363,7 @@ const ProfileDialog: React.FC<ProfileDialogProps> = ({
   // SNSリンク保存ハンドラー（ダイアログから呼び出される）
   const handleSaveSnsLinksFromDialog = useCallback(async (newLinks: Array<{ platform: number; url: string }>) => {
     try {
-      await fetchJson('/api/v1/users/me/sns-links', {
+      await fetchJson(`${API_V1_URL}/users/me/sns-links`, {
         method: 'PUT',
         requireAuth: true,
         body: { snsLinks: newLinks },
