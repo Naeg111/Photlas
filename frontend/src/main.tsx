@@ -6,6 +6,7 @@ import { AppStartupGate } from './components/AppStartupGate'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { initI18n } from './i18n'
 import { nativeAuth } from './native/appAuth'
+import { watchLoginSaveFailure } from './native/loginSaveFailure'
 import { hideNativeSplashAfterPaint } from './native/nativeSplash'
 import { createAppAuthStorage } from './utils/appAuthStorage'
 import { setAuthStorage } from './utils/authStorage'
@@ -14,7 +15,10 @@ import './index.css'
 import App from './App.tsx'
 
 // エラーの記録を始められなくても、画面は出す
-initSentry().catch(() => {})
+initSentry()
+  // Spec#163: 記録の準備ができてから受け取る。先に受け取ると、起動した直後の失敗を記録できない
+  .then(() => isNativeApp() ? watchLoginSaveFailure() : undefined)
+  .catch(() => {})
 
 // Spec#163: アプリでは、更新用トークンをネイティブ側に持つ
 if (isNativeApp()) setAuthStorage(createAppAuthStorage(nativeAuth))

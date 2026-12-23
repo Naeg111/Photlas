@@ -1,4 +1,4 @@
-import { registerPlugin } from '@capacitor/core'
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 
 /**
  * Spec#163: ネイティブ側のログインの処理（`native/photlas-auth`）。
@@ -29,6 +29,8 @@ interface PhotlasAuthPlugin {
   restore: () => Promise<NativeRestoreAnswer>
   saveUser: (options: { userJson: string }) => Promise<void>
   logout: () => Promise<void>
+  /** ログインを端末に保存できなかったときに知らせる。起動してから1回だけ */
+  addListener: (eventName: 'saveFailed', listener: () => void) => Promise<PluginListenerHandle>
 }
 
 export const PhotlasAuth = registerPlugin<PhotlasAuthPlugin>('PhotlasAuth')

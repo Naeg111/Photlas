@@ -32,8 +32,18 @@ public final class PhotlasAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         session = AuthSession(
             api: AuthAPI(endpoint: endpoint, http: URLSessionHTTPClient()),
             store: KeychainSessionStore(),
-            installMarker: UserDefaultsInstallMarker()
+            installMarker: UserDefaultsInstallMarker(),
+            onSaveFailure: { [weak self] in
+                Task { @MainActor in self?.notifySaveFailure() }
+            }
         )
+    }
+
+    /// 保存できなかったことを画面側に知らせる。トークンやユーザー情報は渡さない。
+    ///
+    /// 起動した直後は、画面側の準備が済んでいないことがある。受け取る相手ができるまで取っておく。
+    private func notifySaveFailure() {
+        notifyListeners("saveFailed", data: [:], retainUntilConsumed: true)
     }
 
     @objc func login(_ call: CAPPluginCall) {

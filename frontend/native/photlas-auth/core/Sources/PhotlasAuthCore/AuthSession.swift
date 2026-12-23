@@ -35,19 +35,28 @@ public actor AuthSession {
     private let api: AuthAPI
     private let store: any SessionStoring
     private let installMarker: any InstallMarking
+    private let onSaveFailure: @Sendable () -> Void
 
     /// 保管場所から読んだ、または最後に書いた内容
     private var current: StoredSession?
     /// ログインを消したか。消し損ねた中身が保管場所に残っていても、読み直さないための目印
     private var hasForgottenLogin = false
+    private var hasReportedSaveFailure = false
     private var ongoingRenewal: Task<RenewalOutcome, Never>?
     /// ログイン・ログアウトのたびに増やす。待っている間に変わっていたら、届いた答えは前のログインのもの
     private var generation = 0
 
-    public init(api: AuthAPI, store: any SessionStoring, installMarker: any InstallMarking) {
+    /// - Parameter onSaveFailure: 保管場所に保存できなかったときに呼ぶ。起動してから1回だけ
+    public init(
+        api: AuthAPI,
+        store: any SessionStoring,
+        installMarker: any InstallMarking,
+        onSaveFailure: @escaping @Sendable () -> Void
+    ) {
         self.api = api
         self.store = store
         self.installMarker = installMarker
+        self.onSaveFailure = onSaveFailure
     }
 
     /// メールアドレスとパスワードでログインする。
@@ -169,7 +178,16 @@ private extension AuthSession {
     @discardableResult
     func keep(_ session: StoredSession) -> Bool {
         current = session
-        return (try? store.save(session)) != nil
+        let isSaved = (try? store.save(session)) != nil
+        if !isSaved { reportSaveFailure() }
+        return isSaved
+    }
+
+    /// 保管場所が壊れていると続けて失敗するので、知らせるのは起動してから1回だけにする
+    func reportSaveFailure() {
+        guard !hasReportedSaveFailure else { return }
+        hasReportedSaveFailure = true
+        onSaveFailure()
     }
 
     /// 保管場所からも消せたかを返す。

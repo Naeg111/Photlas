@@ -117,3 +117,15 @@ extension HTTPResponse {
         HTTPResponse(status: status, body: Data(body.utf8), retryAfter: retryAfter)
     }
 }
+
+/// 呼ばれた回数を数える
+final class CallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls = 0
+
+    var count: Int { lock.withLock { calls } }
+
+    func increment() {
+        lock.withLock { calls += 1 }
+    }
+}

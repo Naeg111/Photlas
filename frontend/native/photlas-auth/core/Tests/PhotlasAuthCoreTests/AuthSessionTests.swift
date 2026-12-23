@@ -5,6 +5,7 @@ import XCTest
 final class AuthSessionTests: XCTestCase {
     private let server = FakeServer()
     private let marker = FakeInstallMarker(isMarked: true)
+    private let saveFailures = CallCounter()
 
     private let saved = StoredSession(
         refreshToken: "refresh-1",
@@ -17,7 +18,8 @@ final class AuthSessionTests: XCTestCase {
         return AuthSession(
             api: AuthAPI(endpoint: endpoint, http: server),
             store: store,
-            installMarker: marker ?? self.marker
+            installMarker: marker ?? self.marker,
+            onSaveFailure: { [saveFailures] in saveFailures.increment() }
         )
     }
 
@@ -128,6 +130,8 @@ final class AuthSessionTests: XCTestCase {
         XCTAssertEqual(login, .success(LoginResult(accessToken: "access-1", userJSON: #"{"id":7}"#)))
         XCTAssertEqual(renewal, .renewed(accessToken: "access-2"))
         XCTAssertNil(store.current)
+        // 続けて2回失敗しても、知らせるのは1回だけ
+        XCTAssertEqual(saveFailures.count, 1)
     }
 
     // MARK: - 取り直し
@@ -148,6 +152,7 @@ final class AuthSessionTests: XCTestCase {
         XCTAssertEqual(store.current, StoredSession(
             refreshToken: "refresh-2", accessToken: "access-2", userJSON: saved.userJSON
         ))
+        XCTAssertEqual(saveFailures.count, 0)
     }
 
     func test_renew_calledTwiceAtOnce_sendsOneRequest() async throws {
