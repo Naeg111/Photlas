@@ -134,7 +134,7 @@ final class AuthSessionTests: XCTestCase {
         // Given: 2回送ると、2回目は取り替え済みのトークンになる
         let session = try makeSession(store: FakeSessionStore(session: saved))
         await server.prepare(.response(.json(200, #"{"token":"access-2","refreshToken":"refresh-2"}"#)))
-        await server.hold()
+        await server.holdNext()
 
         // When
         async let first = session.renew()
@@ -218,7 +218,7 @@ final class AuthSessionTests: XCTestCase {
         let store = FakeSessionStore(session: saved)
         let session = try makeSession(store: store)
         await server.prepare(.response(.json(200, #"{"token":"access-2","refreshToken":"refresh-2"}"#)))
-        await server.hold()
+        await server.holdNext()
 
         // When: 取り直しの答えが届く前にログアウトする
         async let renewal = session.renew()
@@ -242,16 +242,17 @@ final class AuthSessionTests: XCTestCase {
             .response(.json(401, #"{"code":"REFRESH_TOKEN_INVALID"}"#)),
             .response(.json(200, #"{"user":{"id":8},"token":"access-9","refreshToken":"refresh-9"}"#))
         )
-        await server.hold()
+        await server.holdNext()
 
         // When: 前のログインの取り直しを待つ間に、別の人がログインする
         async let renewal = session.renew()
         await server.waitUntilRequested(count: 1)
+        _ = await session.login(email: "jiro@example.com", password: "Password1")
         await server.release()
-        async let login = session.login(email: "jiro@example.com", password: "Password1")
-        _ = await (renewal, login)
+        let result = await renewal
 
-        // Then
+        // Then: 新しい人の通行証を、前の人の取り直しの答えとして渡さない
+        XCTAssertEqual(result, .invalid)
         XCTAssertEqual(store.current?.refreshToken, "refresh-9")
     }
 
@@ -363,8 +364,21 @@ final class AuthSessionTests: XCTestCase {
         let store = FakeSessionStore(session: saved)
         let session = try makeSession(store: store)
 
-        await session.saveUser(json: String(repeating: "a", count: AuthSession.maxUserJSONLength + 1))
+        await session.saveUser(json: String(repeating: "a", count: AuthSession.maxUserJSONBytes + 1))
 
+        XCTAssertEqual(store.current, saved)
+    }
+
+    func test_saveUser_tooManyBytes_isIgnored() async throws {
+        // Given: 文字数は上限の半分でも、日本語は1文字が3バイトなので上限を超える
+        let store = FakeSessionStore(session: saved)
+        let session = try makeSession(store: store)
+        let json = String(repeating: "あ", count: AuthSession.maxUserJSONBytes / 2)
+
+        // When
+        await session.saveUser(json: json)
+
+        // Then
         XCTAssertEqual(store.current, saved)
     }
 

@@ -10,34 +10,36 @@ actor FakeServer: HTTPSending {
 
     private(set) var requests: [HTTPRequest] = []
     private var answers: [Answer] = []
-    private var gates: [CheckedContinuation<Void, Never>] = []
-    private var shouldHold = false
+    private var gate: CheckedContinuation<Void, Never>?
+    private var shouldHoldNext = false
 
     func prepare(_ answers: Answer...) {
         self.answers = answers
     }
 
-    /// 通信の答えを、`release` を呼ぶまで返さない
-    func hold() {
-        shouldHold = true
+    /// 次の1回の通信だけ、`release` を呼ぶまで答えを返さない。そのあとの通信には、すぐ答える
+    func holdNext() {
+        shouldHoldNext = true
     }
 
     func release() {
-        shouldHold = false
-        gates.forEach { $0.resume() }
-        gates = []
+        gate?.resume()
+        gate = nil
     }
 
     func waitUntilRequested(count: Int) async {
         while requests.count < count { await Task.yield() }
-        while shouldHold && gates.isEmpty { await Task.yield() }
+        while shouldHoldNext { await Task.yield() }
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         requests.append(request)
         let answer = answers.isEmpty ? .networkFailure : answers.removeFirst()
-        if shouldHold {
-            await withCheckedContinuation { gates.append($0) }
+        if shouldHoldNext {
+            await withCheckedContinuation {
+                gate = $0
+                shouldHoldNext = false
+            }
         }
         switch answer {
         case .response(let response): return response

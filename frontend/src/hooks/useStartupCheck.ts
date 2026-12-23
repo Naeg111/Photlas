@@ -19,8 +19,8 @@ interface UseStartupCheckReturn {
 function decideNotice(result: AppStartupResult, current: StartupNotice | null): StartupNotice | null {
   if (result === 'ok') return null
   if (result !== 'failed') return result
-  // 確かめられなかっただけなので、メンテナンスが終わったとは限らない
-  if (current === 'maintenance') return current
+  // 確かめられなかっただけなので、メンテナンスが終わったとも、古い版でなくなったとも限らない
+  if (current === 'maintenance' || current === 'updateRequired') return current
   // 電波がないと地図を読み込めず、起動の画面のまま止まってしまうので、理由を出す。
   // 電波はあるのに確かめられないときは、そのまま使えるようにする
   return navigator.onLine ? null : 'offline'

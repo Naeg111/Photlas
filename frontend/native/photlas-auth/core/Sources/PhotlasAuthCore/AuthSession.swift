@@ -29,7 +29,7 @@ public struct RestoredLogin: Sendable, Equatable {
 ///
 /// 同時に呼ばれても順番が乱れないよう、actor にしている。
 public actor AuthSession {
-    static let maxUserJSONLength = 10_000
+    static let maxUserJSONBytes = 10_000
     private static let refreshTokenInvalidCode = "REFRESH_TOKEN_INVALID"
 
     private let api: AuthAPI
@@ -91,8 +91,10 @@ public actor AuthSession {
     }
 
     /// 次に起動したときに出すユーザー情報を保存する。
+    ///
+    /// ログインしていなければ何もしない。ログアウトと入れ違いに届いた情報で、消したログインを作り直さないため。
     public func saveUser(json: String) {
-        guard json.count <= Self.maxUserJSONLength, let session = try? loadCurrent() else { return }
+        guard json.utf8.count <= Self.maxUserJSONBytes, let session = try? loadCurrent() else { return }
         keep(StoredSession(
             refreshToken: session.refreshToken, accessToken: session.accessToken, userJSON: json
         ))
@@ -119,7 +121,8 @@ private extension AuthSession {
         }
 
         let result = await api.refresh(session.refreshToken)
-        // 待っている間にログアウトしていたら、届いたトークンでログインを復活させない
+        // 待っている間にログアウトしていたら、届いたトークンでログインを復活させない。
+        // 別の人がログインしていても、その人の通行証は渡さない（前の人のユーザー情報と組み合わさるのを防ぐ）
         guard generation == startedGeneration else { return .invalid }
 
         switch result {
