@@ -160,4 +160,21 @@ describe('AppStartupGate', () => {
       await waitFor(() => expect(content()).toBeInTheDocument())
     })
   })
+
+  it.each([
+    ['メンテナンス中', () => { respond(503, { code: 'MAINTENANCE' }) }],
+    ['電波がない', () => { setOnline(false); mockFetch.mockRejectedValue(new TypeError('Load failed')) }],
+  ])('Spec#163 - 続けて押しても、確認は1つずつしか行わない（%s）', async (_name, makeUnavailable) => {
+    makeUnavailable()
+    await renderGate()
+    const retryButton = await screen.findByRole('button', { name: 'もう一度試す' })
+
+    // 確認が重なると、先に始めた確認の古い結果が、あとから画面を書き換えるおそれがある
+    mockFetch.mockClear()
+    mockFetch.mockReturnValue(new Promise(() => {}))
+    await userEvent.dblClick(retryButton)
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(retryButton).toBeDisabled()
+  })
 })

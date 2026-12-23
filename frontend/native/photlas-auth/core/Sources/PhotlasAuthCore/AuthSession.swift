@@ -104,6 +104,9 @@ public actor AuthSession {
     }
 
     /// ログアウトする。電波がなくても、端末の中のログインは必ず消す。
+    ///
+    /// 保管場所を読めないときは、サーバーには知らせられず、更新用トークンは期限が来るまで残る。
+    /// ログイン中は `current` に入っているので、これが起きるのは、起動したときに読めなかった場合だけ。
     public func logout() async {
         let refreshToken = (try? loadCurrent())?.refreshToken
         forget()
