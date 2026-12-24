@@ -29,7 +29,7 @@ export function parseAppLink(url: string): AppLink | null {
   const { origin, username, pathname, search } = new URL(url)
   if (origin !== WEB_ORIGIN || username) return null
 
-  // 戻り先は、ネイティブ側と同じく、サーバーが返す形とぴったり同じときだけ受け付ける
+  // ここで見るのは場所だけ。付いてくる値（コードなど）は、受け取ったネイティブ側（LoginCallback.swift）が確かめる
   if (pathname === LOGIN_CALLBACK_PATH) return { kind: 'loginCallback', url }
 
   const path = pathname.replace(/\/$/, '')
