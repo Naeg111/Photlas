@@ -252,7 +252,79 @@ final class SocialLoginTests: XCTestCase {
         XCTAssertNotEqual(first, try openedQuery()["code_challenge"])
     }
 
+    func test_logIn_calledWhilePageIsOpen_doesNotBreakFirstLogin() async throws {
+        // Given: ログインの画面を出している間に、もう一度始めようとする
+        let login = try makeLogin()
+        page.prepare(.returned(returnedURL), beforeReturning: {
+            let second = await login.logIn(with: .line, language: "ja")
+            XCTAssertEqual(second, .incomplete)
+        })
+        await server.prepare(.response(loggedInAnswer))
+
+        // When
+        let first = await login.logIn(with: .google, language: "ja")
+
+        // Then
+        XCTAssertEqual(first, .loggedIn(accessToken: "access-1"))
+        XCTAssertEqual(page.openedURLs.count, 1)
+        let body = try await sentJSON()
+        XCTAssertEqual(PKCE(verifier: body["codeVerifier"] ?? "").challenge, try openedQuery()["code_challenge"])
+    }
+
     // MARK: - 戻り先の URL を、あとから受け取ったとき
+
+    func test_finish_whileLoginPageIsOpen_isIgnoredAndLoginContinues() async throws {
+        // Given: ログインの画面を出している間に、ほかの人が作ったリンクを開かされる
+        let login = try makeLogin()
+        let strangeURL = try XCTUnwrap(URL(string: "https://photlas.jp/app/auth/callback?code=strange"))
+        page.prepare(.returned(returnedURL), beforeReturning: {
+            let byLink = await login.finish(returnedURL: strangeURL)
+            XCTAssertEqual(byLink, .ignored)
+        })
+        await server.prepare(.response(loggedInAnswer))
+
+        // When
+        let outcome = await login.logIn(with: .google, language: "ja")
+
+        // Then
+        XCTAssertEqual(outcome, .loggedIn(accessToken: "access-1"))
+        let requests = await server.requests
+        XCTAssertEqual(requests.count, 1)
+        let body = try await sentJSON()
+        XCTAssertEqual(body["code"], "code-1")
+    }
+
+    func test_finish_sameURLAsLoginPageReturned_isIgnored() async throws {
+        // Given: OS が、ログインの画面で受け取った URL を、リンクとしても渡してくる
+        let login = try makeLogin()
+        page.prepare(.returned(returnedURL))
+        await server.prepare(.response(loggedInAnswer))
+        _ = await login.logIn(with: .google, language: "ja")
+
+        // When
+        let byLink = await login.finish(returnedURL: returnedURL)
+
+        // Then: ログインできているのに「完了できませんでした」と出さない
+        XCTAssertEqual(byLink, .ignored)
+        XCTAssertEqual(store.current?.refreshToken, "refresh-1")
+        let requests = await server.requests
+        XCTAssertEqual(requests.count, 1)
+    }
+
+    func test_finish_brokenURL_keepsLoginInProgress() async throws {
+        // Given
+        pendingStore.put(PendingLogin(codeVerifier: "saved-verifier", startedAt: clock.now))
+        await server.prepare(.response(loggedInAnswer))
+        let login = try makeLogin()
+
+        // When: 形の崩れたリンクのあとに、本物の戻り先が届く
+        let broken = await login.finish(returnedURL: try XCTUnwrap(URL(string: "https://photlas.jp/app/auth/callback")))
+        let genuine = await login.finish(returnedURL: returnedURL)
+
+        // Then
+        XCTAssertEqual(broken, .incomplete)
+        XCTAssertEqual(genuine, .loggedIn(accessToken: "access-1"))
+    }
 
     func test_finish_afterRestart_usesSavedVerifier() async throws {
         // Given: ログインの画面を出している間に、アプリが閉じられた

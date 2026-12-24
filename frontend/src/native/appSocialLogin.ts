@@ -21,9 +21,14 @@ export async function loginWithProviderInApp(
     : PhotlasAuth.loginWithProvider({ provider, language })))
 }
 
-/** Spec#163: ログインの戻り先の URL から、アプリが開かれたとき。このアプリで始めたログインでなければ失敗する */
-export async function finishLoginInApp(url: string): Promise<SocialLoginResult> {
-  return toResult(await PhotlasAuth.finishLogin({ url }))
+/**
+ * Spec#163: ログインの戻り先の URL から、アプリが開かれたとき。このアプリで始めたログインでなければ失敗する。
+ *
+ * OS のログイン画面のほうで受け取る URL なら、null を返す（結果は loginWithProviderInApp が返す）。
+ */
+export async function finishLoginInApp(url: string): Promise<SocialLoginResult | null> {
+  const answer = await PhotlasAuth.finishLogin({ url })
+  return answer.status === 'ignored' ? null : toResult(answer)
 }
 
 /** Spec#163: すでにあるアカウントと連携してログインし、通行証を返す */

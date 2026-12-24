@@ -170,13 +170,13 @@ final class FakePendingLoginStore: PendingLoginStoring, @unchecked Sendable {
 final class FakeLoginPage: LoginPagePresenting, @unchecked Sendable {
     private let lock = NSLock()
     private var result = LoginPageResult.cancelled
-    private var beforeReturning: () -> Void = {}
+    private var beforeReturning: () async -> Void = {}
     private var opened: [(url: URL, callback: LoginCallback)] = []
 
     var openedURLs: [URL] { lock.withLock { opened.map(\.url) } }
     var callbacks: [LoginCallback] { lock.withLock { opened.map(\.callback) } }
 
-    func prepare(_ result: LoginPageResult, beforeReturning: @escaping () -> Void = {}) {
+    func prepare(_ result: LoginPageResult, beforeReturning: @escaping () async -> Void = {}) {
         lock.withLock {
             self.result = result
             self.beforeReturning = beforeReturning
@@ -184,11 +184,14 @@ final class FakeLoginPage: LoginPagePresenting, @unchecked Sendable {
     }
 
     func present(_ url: URL, callback: LoginCallback) async -> LoginPageResult {
-        lock.withLock {
+        let (result, beforeReturning) = lock.withLock {
             opened.append((url, callback))
-            beforeReturning()
-            return result
+            // 中からもう一度ログインを始めるテストで、くり返しが止まらなくなるのを防ぐ
+            defer { self.beforeReturning = {} }
+            return (self.result, self.beforeReturning)
         }
+        await beforeReturning()
+        return result
     }
 }
 

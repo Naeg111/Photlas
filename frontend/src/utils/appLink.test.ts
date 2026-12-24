@@ -25,6 +25,7 @@ describe('parseAppLink', () => {
     'https://photlas.jp/tags/sakura',
     'https://photlas.jp/manage/moderation',
     'https://photlas.jp/oauth/callback#access_token=abc',
+    'https://photlas.jp/app/auth/callback/?code=abc',
     'https://photlas.jp/photo-viewer/',
     'https://photlas.jp/photo-viewer/abc',
     'https://photlas.jp/photo-viewer/12/edit',

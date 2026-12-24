@@ -45,8 +45,8 @@ interface PhotlasAuthPlugin {
   /** Google・LINE でログインする。OS のログイン画面を開き、終わるまで待つ */
   loginWithProvider: (options: { provider: 'google' | 'line'; language: string }) => Promise<NativeSocialLoginAnswer>
   loginWithApple: (options: { language: string }) => Promise<NativeSocialLoginAnswer>
-  /** ログインの戻り先の URL から、ログインを終える */
-  finishLogin: (options: { url: string }) => Promise<NativeSocialLoginAnswer>
+  /** ログインの戻り先の URL から、ログインを終える。OS のログイン画面のほうで受け取る URL なら、何もせず ignored を返す */
+  finishLogin: (options: { url: string }) => Promise<NativeSocialLoginAnswer | { status: 'ignored' }>
   confirmLink: (options: { token: string }) => Promise<NativeSocialLoginAnswer>
   renew: () => Promise<NativeRenewalAnswer>
   restore: () => Promise<NativeRestoreAnswer>

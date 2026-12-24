@@ -27,8 +27,8 @@ export function useAppLinks(): void {
   const finishLogin = async (url: string) => {
     try {
       const result = await finishLoginInApp(url)
-      if (result.status === 'loggedIn') await completeLogin(result.accessToken, { showsLoginToast: true })
-      if (result.status === 'linkRequired') {
+      if (result?.status === 'loggedIn') await completeLogin(result.accessToken, { showsLoginToast: true })
+      if (result?.status === 'linkRequired') {
         const { linkConfirmationToken, provider } = result
         navigate('/', { replace: true, state: { linkConfirmationToken, provider } })
       }

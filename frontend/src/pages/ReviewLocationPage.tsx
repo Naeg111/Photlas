@@ -177,7 +177,7 @@ export default function ReviewLocationPage() {
     const fetchReviewData = async () => {
       setIsLoading(true)
       try {
-        const response = await authFetch(`${API_V1_URL}/location-suggestions/review?token=${token}`)
+        const response = await authFetch(`${API_V1_URL}/location-suggestions/review?token=${encodeURIComponent(token)}`)
         if (!response.ok) {
           const data = await response.json().catch(() => null)
           throw new Error(translateErrorCode(getErrorCode(data), t, 'reviewLocation.fetchFailed'))
@@ -200,7 +200,7 @@ export default function ReviewLocationPage() {
     setIsLoading(true)
     try {
       await fetchJson(
-        `${API_V1_URL}/location-suggestions/review/${action}?token=${token}`,
+        `${API_V1_URL}/location-suggestions/review/${action}?token=${encodeURIComponent(token)}`,
         { method: 'POST', requireAuth: true }
       )
       setIsResolved(true)

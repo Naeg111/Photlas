@@ -22,6 +22,8 @@ public enum SocialLoginOutcome: Sendable, Equatable {
     case refused(code: String)
     /// 最後まで終えられなかった（時間切れ・自分が始めていないログイン・画面を開けなかったなど）
     case incomplete
+    /// OS のログイン画面のほうで受け取る戻り先なので、何もしなかった
+    case ignored
     case failed(AuthFailure)
 }
 
@@ -52,8 +54,9 @@ public actor SocialLogin {
     private let api: AuthAPI
     private let endpoint: APIEndpoint
     private let dependencies: Dependencies
-    /// 保管場所に書けなかったときも、アプリが動いている間は続けられるように持つ
-    private var pending: PendingLogin?
+    private var isPageOpen = false
+    /// OS のログイン画面で受け取った戻り先。OS が同じ URL をリンクとしても渡してきたときに、見分けるため
+    private var urlFromPage: URL?
 
     public init(session: AuthSession, api: AuthAPI, endpoint: APIEndpoint, dependencies: Dependencies) {
         self.session = session
@@ -66,37 +69,33 @@ public actor SocialLogin {
     ///
     /// - Parameter language: 画面の表示言語。新しく登録する人の言語の設定に使う
     public func logIn(with provider: SocialLoginProvider, language: String) async -> SocialLoginOutcome {
+        // 続けて始められても、先に始めたログインの合言葉を消さない
+        guard !isPageOpen else { return .incomplete }
         let pkce = PKCE()
-        start(PendingLogin(codeVerifier: pkce.verifier, startedAt: dependencies.now()))
+        let pending = PendingLogin(codeVerifier: pkce.verifier, startedAt: dependencies.now())
         let url = endpoint.authorizationURL(for: provider, codeChallenge: pkce.challenge, language: language)
 
-        switch await dependencies.loginPage.present(url, callback: endpoint.loginCallback) {
+        switch await openPage(url, for: pending) {
         case .returned(let returnedURL):
-            return await finish(returnedURL: returnedURL)
+            guard let answer = endpoint.loginCallback.readAnswer(in: returnedURL) else { return .incomplete }
+            return await complete(pending, with: answer)
         case .cancelled:
-            takePending()
             return .cancelled
         case .failed:
-            takePending()
             return .incomplete
         }
     }
 
-    /// 戻り先の URL を受け取って、ログインを終える。
+    /// リンクとして届いた戻り先の URL から、ログインを終える。ログインの画面を出している間にアプリが閉じられたときに使う。
     ///
     /// このアプリで始めたログインでなければ受け付けない。ほかの人が作ったリンクを開かされて、
     /// その人のアカウントにログインしてしまうのを防ぐため。
     public func finish(returnedURL: URL) async -> SocialLoginOutcome {
-        guard let pending = takePending(), !pending.isExpired(at: dependencies.now()) else { return .incomplete }
-
-        switch endpoint.loginCallback.readAnswer(in: returnedURL) {
-        case .code(let code):
-            return await begin(with: api.exchange(code: code, codeVerifier: pending.codeVerifier))
-        case .error(let code):
-            return .refused(code: code)
-        case nil:
-            return .incomplete
-        }
+        guard !isPageOpen, returnedURL != urlFromPage else { return .ignored }
+        // 先に URL を読む。形の崩れたリンクを開かされただけで、途中のログインを消さないため
+        guard let answer = endpoint.loginCallback.readAnswer(in: returnedURL), let pending = takeSavedPending()
+        else { return .incomplete }
+        return await complete(pending, with: answer)
     }
 
     /// Apple でログインする。
@@ -138,17 +137,35 @@ private extension SocialLogin {
         }
     }
 
-    func start(_ newPending: PendingLogin) {
-        pending = newPending
-        try? dependencies.pendingStore.save(newPending)
+    /// OS のログイン画面を開き、閉じるまで待つ。
+    ///
+    /// 合言葉を保管場所に書けなくても、アプリが動いている間は続けられるので、そのまま開く。
+    func openPage(_ url: URL, for pending: PendingLogin) async -> LoginPageResult {
+        try? dependencies.pendingStore.save(pending)
+        isPageOpen = true
+        let result = await dependencies.loginPage.present(url, callback: endpoint.loginCallback)
+        isPageOpen = false
+        try? dependencies.pendingStore.clear()
+
+        if case .returned(let returnedURL) = result { urlFromPage = returnedURL }
+        return result
     }
 
-    /// 途中のログインを取り出す。1回のログインに1回だけ使えるよう、取り出したら消す。
-    @discardableResult
-    func takePending() -> PendingLogin? {
-        let taken = pending ?? (try? dependencies.pendingStore.load())
-        pending = nil
+    func complete(_ pending: PendingLogin, with answer: LoginCallback.Answer) async -> SocialLoginOutcome {
+        guard !pending.isExpired(at: dependencies.now()) else { return .incomplete }
+
+        switch answer {
+        case .code(let code):
+            return await begin(with: api.exchange(code: code, codeVerifier: pending.codeVerifier))
+        case .error(let code):
+            return .refused(code: code)
+        }
+    }
+
+    /// 保存しておいた途中のログインを取り出す。1回のログインに1回だけ使えるよう、取り出したら消す。
+    func takeSavedPending() -> PendingLogin? {
+        let saved = try? dependencies.pendingStore.load()
         try? dependencies.pendingStore.clear()
-        return taken
+        return saved
     }
 }

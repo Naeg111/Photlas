@@ -246,6 +246,21 @@ describe('ReviewLocationPage', () => {
     expect(screen.getByRole('button', { name: '閉じる' })).toBeInTheDocument()
   })
 
+  it('Spec#163 - リンクに付いた値に記号が混ざっていても、API の URL の形を変えない', async () => {
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, json: async () => mockReviewData })
+      .mockResolvedValueOnce(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    renderWithToken(encodeURIComponent('a&token=b#c'))
+
+    await userEvent.click(await screen.findByRole('button', { name: '受け入れる' }))
+
+    const review = 'http://localhost:3000/api/v1/location-suggestions/review'
+    expect(mockFetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `${review}?token=a%26token%3Db%23c`,
+      `${review}/accept?token=a%26token%3Db%23c`,
+    ])
+  })
+
   // #11+#12: 受け入れ/拒否完了ダイアログのスタイル統一
   describe('受け入れ/拒否完了ダイアログのスタイル統一 (shadcn DialogContent + Button)', () => {
     it('受け入れダイアログは shadcn Dialog (role="dialog") で実装され、既定幅 sm:max-w-[552px] を持つ', async () => {

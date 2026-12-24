@@ -115,6 +115,17 @@ describe('useAppLinks', () => {
     expect(toast.error).toHaveBeenCalledWith('ログインを完了できませんでした。もう一度お試しください。')
   })
 
+  it('Spec#163 - OS のログイン画面でも受け取っている戻り先なら、何も出さない', async () => {
+    vi.mocked(finishLoginInApp).mockResolvedValue(null)
+    const { result } = renderAppLinks()
+
+    await openUrl(CALLBACK_URL)
+
+    expect(completeLogin).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(result.current.pathname).toBe('/about')
+  })
+
   it('Spec#163 - 画面を閉じたら、受け取りをやめる', async () => {
     const { unmount } = renderAppLinks()
 

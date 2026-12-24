@@ -48,6 +48,8 @@ extension SocialLoginOutcome {
             return ["status": "refused", "code": code]
         case .incomplete:
             return ["status": "incomplete"]
+        case .ignored:
+            return ["status": "ignored"]
         case .failed(let failure):
             return failure.asJSObject
         }

@@ -47,6 +47,12 @@ describe('appSocialLogin', () => {
     expect(PhotlasAuth.finishLogin).toHaveBeenCalledWith({ url: 'https://photlas.jp/app/auth/callback?code=abc' })
   })
 
+  it('Spec#163 - OS のログイン画面のほうで受け取っている戻り先なら、何も返さない', async () => {
+    vi.mocked(PhotlasAuth.finishLogin).mockResolvedValue({ status: 'ignored' })
+
+    await expect(finishLoginInApp('https://photlas.jp/app/auth/callback?code=abc')).resolves.toBeNull()
+  })
+
   it('Spec#163 - 戻り先の URL で断られたときも、API に断られたときと同じ形のエラーにする', async () => {
     const byURL = await loginError({ status: 'refused', code: 'USER_SUSPENDED' })
     const byAPI = await loginError({ status: 'rejected', httpStatus: 403, body: '{"code":"USER_SUSPENDED"}' })
