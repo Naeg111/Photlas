@@ -4,6 +4,7 @@ import { useLatest } from './useLatest'
 /** 今の画面を離れる前の確認を受け持つ処理。離れてよくなったら proceed を呼ぶ */
 type LeaveGuard = (proceed: () => void) => void
 
+/** 確認を受け持てる画面は1つだけ。同時に2つ以上の画面が使うようになったら、順に確かめる形に変える */
 let activeGuard: LeaveGuard | null = null
 
 /** Spec#163: 途中の入力がある画面が、リンクから別の画面へ移る前の確認を受け持つ。画面を閉じたら終わる */
