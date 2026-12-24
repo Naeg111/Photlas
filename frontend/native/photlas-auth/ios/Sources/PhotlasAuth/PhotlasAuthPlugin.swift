@@ -12,13 +12,23 @@ public final class PhotlasAuthPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "PhotlasAuth"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "login", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "loginWithProvider", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "loginWithApple", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "finishLogin", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "confirmLink", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "renew", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveUser", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "logout", returnType: CAPPluginReturnPromise)
     ]
 
-    private var session: AuthSession?
+    /// ログインの処理。どちらも、呼び先の設定が正しいときだけ作る
+    private struct Services {
+        let session: AuthSession
+        let socialLogin: SocialLogin
+    }
+
+    private var services: Services?
 
     override public func load() {
         // 呼び先は、画面側から受け取らず、アプリに入れた設定だけから読む
@@ -29,14 +39,28 @@ public final class PhotlasAuthPlugin: CAPPlugin, CAPBridgedPlugin {
             return assertionFailure("capacitor.config.ts の PhotlasAuth.apiUrl が、使えない値になっている")
         }
 
-        session = AuthSession(
-            api: AuthAPI(endpoint: endpoint, http: URLSessionHTTPClient()),
+        // Capacitor は、画面を作る途中（メインスレッド）でここを呼ぶ
+        services = MainActor.assumeIsolated { makeServices(endpoint: endpoint) }
+    }
+
+    @MainActor
+    private func makeServices(endpoint: APIEndpoint) -> Services {
+        let api = AuthAPI(endpoint: endpoint, http: URLSessionHTTPClient())
+        let session = AuthSession(
+            api: api,
             store: KeychainSessionStore(),
             installMarker: UserDefaultsInstallMarker(),
             onSaveFailure: { [weak self] in
                 Task { @MainActor in self?.notifySaveFailure() }
             }
         )
+        let findWindow: @MainActor () -> UIWindow? = { [weak self] in self?.bridge?.viewController?.view.window }
+        let socialLogin = SocialLogin(session: session, api: api, endpoint: endpoint, dependencies: .init(
+            pendingStore: KeychainPendingLoginStore(),
+            loginPage: WebLoginPage(findWindow: findWindow),
+            appleID: AppleIDPrompt(findWindow: findWindow)
+        ))
+        return Services(session: session, socialLogin: socialLogin)
     }
 
     /// 保存できなかったことを画面側に知らせる。トークンやユーザー情報は渡さない。
@@ -50,42 +74,65 @@ public final class PhotlasAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let email = call.getString("email"), let password = call.getString("password") else {
             return call.reject("email and password are required")
         }
-        run(call) { await $0.login(email: email, password: password).asJSObject }
+        run(call) { await $0.session.login(email: email, password: password).asJSObject }
+    }
+
+    @objc func loginWithProvider(_ call: CAPPluginCall) {
+        guard let provider = SocialLoginProvider(rawValue: call.getString("provider") ?? ""),
+              let language = call.getString("language")
+        else { return call.reject("provider and language are required") }
+        run(call) { await $0.socialLogin.logIn(with: provider, language: language).asJSObject }
+    }
+
+    @objc func loginWithApple(_ call: CAPPluginCall) {
+        guard let language = call.getString("language") else { return call.reject("language is required") }
+        run(call) { await $0.socialLogin.logInWithApple(language: language).asJSObject }
+    }
+
+    /// ログインの戻り先の URL から、アプリが開かれたとき
+    @objc func finishLogin(_ call: CAPPluginCall) {
+        guard let url = call.getString("url").flatMap(URL.init(string:)) else { return call.reject("url is required") }
+        run(call) { await $0.socialLogin.finish(returnedURL: url).asJSObject }
+    }
+
+    @objc func confirmLink(_ call: CAPPluginCall) {
+        guard let token = call.getString("token") else { return call.reject("token is required") }
+        run(call) { await $0.socialLogin.confirmLink(token: token).asJSObject }
     }
 
     @objc func renew(_ call: CAPPluginCall) {
-        run(call) { await $0.renew().asJSObject }
+        run(call) { await $0.session.renew().asJSObject }
     }
 
     @objc func restore(_ call: CAPPluginCall) {
-        run(call) { session in
-            guard let login = await session.restore() else { return ["status": "loggedOut"] }
+        run(call) { services in
+            guard let login = await services.session.restore() else { return ["status": "loggedOut"] }
             return login.asJSObject
         }
     }
 
     @objc func saveUser(_ call: CAPPluginCall) {
         guard let userJSON = call.getString("userJson") else { return call.reject("userJson is required") }
-        run(call) { session in
-            await session.saveUser(json: userJSON)
+        run(call) { services in
+            await services.session.saveUser(json: userJSON)
             return [:]
         }
     }
 
     @objc func logout(_ call: CAPPluginCall) {
-        run(call) { session in
-            await session.logout()
+        run(call) { services in
+            await services.session.logout()
             return [:]
         }
     }
 
-    private func run(_ call: CAPPluginCall, _ work: @escaping (AuthSession) async -> JSObject) {
-        guard let session else { return call.reject("apiUrl is not configured") }
+    private func run(_ call: CAPPluginCall, _ work: @escaping (Services) async -> JSObject) {
+        guard let services else { return call.reject("apiUrl is not configured") }
         Task { @MainActor in
             // 答えを待つ間に利用者がアプリを閉じても、受け取って保存するまで動けるようにする。
             // 取り替えた更新用トークンを受け取り損ねると、次に使うときに「盗まれた」とみなされ、ログアウトになるため
             let backgroundTask = BackgroundTask()
-            call.resolve(await work(session))
+            call.resolve(await work(services))
             backgroundTask.end()
         }
     }
@@ -114,49 +161,5 @@ private final class BackgroundTask {
         guard identifier != .invalid else { return }
         UIApplication.shared.endBackgroundTask(identifier)
         identifier = .invalid
-    }
-}
-
-private extension Result where Success == LoginResult, Failure == AuthFailure {
-    var asJSObject: JSObject {
-        switch self {
-        case .success(let login):
-            return ["status": "loggedIn", "accessToken": login.accessToken, "userJson": login.userJSON]
-        case .failure(.rejected(let rejection)):
-            var object: JSObject = [
-                "status": "rejected", "httpStatus": rejection.status, "body": rejection.body
-            ]
-            object["retryAfter"] = rejection.retryAfter
-            return object
-        case .failure(.unreachable):
-            return ["status": "unreachable"]
-        case .failure(.unexpectedAnswer):
-            return ["status": "unexpectedAnswer"]
-        }
-    }
-}
-
-private extension RenewalOutcome {
-    var asJSObject: JSObject {
-        switch self {
-        case .renewed(let accessToken):
-            return ["status": "renewed", "accessToken": accessToken]
-        case .invalid:
-            return ["status": "invalid"]
-        case .unavailable(let code):
-            var object: JSObject = ["status": "unavailable"]
-            object["code"] = code
-            return object
-        }
-    }
-}
-
-private extension RestoredLogin {
-    var asJSObject: JSObject {
-        var object: JSObject = [
-            "status": "loggedIn", "accessToken": accessToken, "userJson": userJSON, "isRenewed": isRenewed
-        ]
-        object["code"] = code
-        return object
     }
 }

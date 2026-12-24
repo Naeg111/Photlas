@@ -22,9 +22,9 @@ function readBuildSettings(name: string): Set<string> {
   return new Set([...project.matchAll(new RegExp(`\\b${name} = "?([^";]+)"?;`, 'g'))].map((match) => match[1]))
 }
 
-/** Info.plist から、あるキーの配列の中身を取り出す */
-function readPlistArray(key: string): string[] {
-  const plist = readIosFile('App/Info.plist')
+/** Info.plist と同じ形式のファイルから、あるキーの配列の中身を取り出す */
+function readPlistArray(key: string, path = 'App/Info.plist'): string[] {
+  const plist = readIosFile(path)
   const array = new RegExp(`<key>${key}</key>\\s*<array>([\\s\\S]*?)</array>`).exec(plist)?.[1] ?? ''
   return [...array.matchAll(/<string>(.*?)<\/string>/g)].map((match) => match[1])
 }
@@ -66,6 +66,22 @@ describe('Spec#163 - iOS のプロジェクトの設定', () => {
   it('端末がダークモードでも、いつも明るい表示にする', () => {
     // 画面は明るい色しかないので、端末に合わせると、時計などの文字だけが白くなって読みにくい
     expect(readIosFile('App/Info.plist')).toMatch(/<key>UIUserInterfaceStyle<\/key>\s*<string>Light<\/string>/)
+  })
+
+  it('Apple のログインと、photlas.jp のリンクを受け取る権限がある', () => {
+    const path = 'App/App.entitlements'
+
+    expect(readBuildSettings('CODE_SIGN_ENTITLEMENTS')).toEqual(new Set([path]))
+    expect(readPlistArray('com.apple.developer.applesignin', path)).toEqual(['Default'])
+    expect(readPlistArray('com.apple.developer.associated-domains', path)).toEqual([
+      'applinks:photlas.jp',
+      'webcredentials:photlas.jp',
+    ])
+  })
+
+  it('独自スキーム（photlas://）でアプリを開けるようにしていない', () => {
+    // ほかのアプリも名乗れるので、配布するアプリでは使わない。開発中のログインには、登録しなくても使える
+    expect(readIosFile('App/Info.plist')).not.toContain('CFBundleURLTypes')
   })
 
   it('暗号化していない通信（http）を許す設定が入っていない', () => {

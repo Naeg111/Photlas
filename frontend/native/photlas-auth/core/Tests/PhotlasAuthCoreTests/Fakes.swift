@@ -129,3 +129,96 @@ final class CallCounter: @unchecked Sendable {
         lock.withLock { calls += 1 }
     }
 }
+
+/// 途中のログインの保管場所の代わり
+final class FakePendingLoginStore: PendingLoginStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: PendingLogin?
+    private var isBroken = false
+
+    var current: PendingLogin? { lock.withLock { pending } }
+
+    func put(_ pending: PendingLogin) {
+        lock.withLock { self.pending = pending }
+    }
+
+    func breakDown() {
+        lock.withLock { isBroken = true }
+    }
+
+    func load() throws -> PendingLogin? {
+        try perform { pending }
+    }
+
+    func save(_ pending: PendingLogin) throws {
+        try perform { self.pending = pending }
+    }
+
+    func clear() throws {
+        try perform { pending = nil }
+    }
+
+    private func perform<Value>(_ work: () -> Value) throws -> Value {
+        try lock.withLock {
+            if isBroken { throw FakeStoreError.unavailable }
+            return work()
+        }
+    }
+}
+
+/// OS のログイン画面の代わり。用意した結果を返し、開いた URL を覚えておく
+final class FakeLoginPage: LoginPagePresenting, @unchecked Sendable {
+    private let lock = NSLock()
+    private var result = LoginPageResult.cancelled
+    private var beforeReturning: () -> Void = {}
+    private var opened: [(url: URL, callback: LoginCallback)] = []
+
+    var openedURLs: [URL] { lock.withLock { opened.map(\.url) } }
+    var callbacks: [LoginCallback] { lock.withLock { opened.map(\.callback) } }
+
+    func prepare(_ result: LoginPageResult, beforeReturning: @escaping () -> Void = {}) {
+        lock.withLock {
+            self.result = result
+            self.beforeReturning = beforeReturning
+        }
+    }
+
+    func present(_ url: URL, callback: LoginCallback) async -> LoginPageResult {
+        lock.withLock {
+            opened.append((url, callback))
+            beforeReturning()
+            return result
+        }
+    }
+}
+
+/// Apple のログイン画面の代わり
+final class FakeAppleID: AppleIDRequesting, @unchecked Sendable {
+    private let lock = NSLock()
+    private var result = AppleIDResult.cancelled
+    private var received: [String] = []
+
+    var hashedNonces: [String] { lock.withLock { received } }
+
+    func prepare(_ result: AppleIDResult) {
+        lock.withLock { self.result = result }
+    }
+
+    func requestCredential(hashedNonce: String) async -> AppleIDResult {
+        lock.withLock {
+            received.append(hashedNonce)
+            return result
+        }
+    }
+}
+
+final class FakeClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var time = Date(timeIntervalSince1970: 1_800_000_000)
+
+    var now: Date { lock.withLock { time } }
+
+    func advance(by seconds: TimeInterval) {
+        lock.withLock { time += seconds }
+    }
+}
