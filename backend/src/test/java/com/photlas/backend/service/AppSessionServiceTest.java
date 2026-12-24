@@ -218,6 +218,17 @@ class AppSessionServiceTest {
     }
 
     @Test
+    @DisplayName("Spec#163 - 取り直しと入れ違いに、取り替える前のトークンでログアウトしても、新しいトークンを残さない")
+    void testEnd_WithReplacedToken_RevokesNewToken() {
+        AppSessionTokens replaced = appSessionService.start(user);
+        AppSessionTokens latest = appSessionService.refresh(replaced.refreshToken());
+
+        appSessionService.end(replaced.refreshToken());
+
+        assertRefreshRejected(latest.refreshToken());
+    }
+
+    @Test
     @DisplayName("Spec#163 - すべての端末を無効にすると、猶予の控えも消える")
     void testRevokeAll_RevokesEveryDeviceAndClearsGraceCopy() {
         AppSessionTokens phone = appSessionService.start(user);

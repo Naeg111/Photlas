@@ -1,5 +1,6 @@
 /**
  * Spec#70: PWAアセット（アイコン・スプラッシュ画像）生成スクリプト
+ * Spec#163: iOS アプリのアイコンと起動画面のピンも、同じ絵から作る
  *
  * Playwrightのブラウザを使い、HTMLをレンダリングしてPNGにキャプチャする。
  * 使用方法: npx playwright test --config=scripts/generate-pwa-assets.mjs (ではなく直接実行)
@@ -14,6 +15,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
 const ICONS_DIR = join(ROOT, 'public', 'icons')
 const SPLASH_DIR = join(ROOT, 'public', 'splash')
+const IOS_ASSETS_DIR = join(ROOT, 'ios', 'App', 'App', 'Assets.xcassets')
 
 mkdirSync(ICONS_DIR, { recursive: true })
 mkdirSync(SPLASH_DIR, { recursive: true })
@@ -105,8 +107,33 @@ const SPLASH_SCREENS = [
   { name: 'ipad-pro13-landscape.png', w: 1376, h: 1032, dpr: 2 },
 ]
 
+/** App Store に出すアイコンの大きさ。ほかの大きさは Xcode が作る */
+const IOS_APP_ICON_SIZE = 1024
+/** 起動画面のピンの画像の大きさ。いちばん大きい iPad（短い辺 1032pt）の 21% を、3倍の解像度で足りる大きさにする */
+const IOS_SPLASH_PIN_SIZE = 660
+
+async function generateIosAssets(browser) {
+  const icon = await browser.newPage({ viewport: { width: IOS_APP_ICON_SIZE, height: IOS_APP_ICON_SIZE } })
+  await icon.setContent(iconHtml(ICON_SVG, IOS_APP_ICON_SIZE), { waitUntil: 'load' })
+  await icon.screenshot({ path: join(IOS_ASSETS_DIR, 'AppIcon.appiconset', 'AppIcon-512@2x.png'), type: 'png' })
+  await icon.close()
+  console.log(`✓ iOS のアイコン (${IOS_APP_ICON_SIZE}x${IOS_APP_ICON_SIZE})`)
+
+  const pin = await browser.newPage({ viewport: { width: IOS_SPLASH_PIN_SIZE, height: IOS_SPLASH_PIN_SIZE } })
+  await pin.setContent(`<body style="margin:0">${ICON_SVG}</body>`, { waitUntil: 'load' })
+  await pin.screenshot({
+    path: join(IOS_ASSETS_DIR, 'Splash.imageset', 'splash-pin.png'),
+    type: 'png',
+    omitBackground: true,
+  })
+  await pin.close()
+  console.log(`✓ iOS の起動画面のピン (${IOS_SPLASH_PIN_SIZE}x${IOS_SPLASH_PIN_SIZE})`)
+}
+
 async function main() {
   const browser = await chromium.launch()
+
+  await generateIosAssets(browser)
 
   // アイコン生成
   for (const icon of ICON_SIZES) {
@@ -133,7 +160,7 @@ async function main() {
   }
 
   await browser.close()
-  console.log('\nDone! All PWA assets generated.')
+  console.log('\nDone! All PWA and iOS assets generated.')
 }
 
 main().catch(console.error)

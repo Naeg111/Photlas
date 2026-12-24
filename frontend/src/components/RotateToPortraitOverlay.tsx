@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Smartphone } from 'lucide-react'
+import { isNativeApp } from '../utils/nativeApp'
 
 /**
  * スマートフォンを横向きにしたときに、縦向きへ戻すよう促すオーバーレイ。
@@ -11,6 +12,7 @@ import { Smartphone } from 'lucide-react'
  * 横向きになったら画面全体を覆って操作を止める方式で実現している。
  *
  * タブレット以上は対象外で、従来どおり横向きでも利用できる。
+ * Spec#163: アプリでは、スマホの画面をアプリの設定で縦に固定しているので出さない。
  */
 
 /**
@@ -34,7 +36,7 @@ export function RotateToPortraitOverlay() {
     return () => mediaQuery.removeEventListener('change', handleOrientationChange)
   }, [])
 
-  if (!isCompactLandscape) return null
+  if (!isCompactLandscape || isNativeApp()) return null
 
   // #root は position: fixed で、中の重なり順がその中に閉じ込められる。#root の中に置くと、body の直下に出る
   // ダイアログの裏に案内が隠れるため、body の直下に描画する

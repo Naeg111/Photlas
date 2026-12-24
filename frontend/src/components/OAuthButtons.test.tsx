@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import OAuthButtons from './OAuthButtons'
+import { isNativeApp } from '../utils/nativeApp'
+
+vi.mock('../utils/nativeApp', () => ({ isNativeApp: vi.fn(() => false), getAppPlatform: vi.fn(() => 'web') }))
 
 describe('OAuthButtons', () => {
   let originalLocation: Location
@@ -23,6 +26,19 @@ describe('OAuthButtons', () => {
       configurable: true,
       value: originalLocation,
     })
+  })
+
+  it('Spec#163 - アプリでは、アプリ用の SNS ログインができるまで押せない', () => {
+    vi.stubEnv('VITE_OAUTH_ENABLED', 'true')
+    vi.mocked(isNativeApp).mockReturnValue(true)
+    try {
+      render(<OAuthButtons />)
+
+      screen.getAllByRole('button').forEach(button => expect(button).toBeDisabled())
+    } finally {
+      vi.mocked(isNativeApp).mockReturnValue(false)
+      vi.unstubAllEnvs()
+    }
   })
 
   // ---------- 基本レンダリング（Spec#104 でラベル「〇〇で続ける」に統一） ----------

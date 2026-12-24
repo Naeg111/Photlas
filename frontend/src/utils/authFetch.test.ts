@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { authFetch, TokenRenewalUnavailableError } from './authFetch'
+import { authFetch, LoginReplacedError, TokenRenewalUnavailableError } from './authFetch'
+import { buildNativeAuth } from '../test/nativeAuth'
 import { createAppAuthStorage, type RenewalResult } from './appAuthStorage'
 import { setAuthStorage, webAuthStorage, type AuthStorage } from './authStorage'
 
@@ -107,7 +108,7 @@ describe('authFetch', () => {
       vi.useFakeTimers({ toFake: ['Date', 'performance'] })
       requestRenewal.mockReset()
       requestRenewal.mockResolvedValue({ status: 'renewed', accessToken: SECOND_TOKEN })
-      storage = createAppAuthStorage(requestRenewal)
+      storage = createAppAuthStorage(buildNativeAuth({ renew: requestRenewal }))
       storage.save(FIRST_TOKEN, '{"userId":1}', true)
       setAuthStorage(storage)
     })
@@ -230,10 +231,24 @@ describe('authFetch', () => {
         return expiredResponse()
       })
 
-      const response = await authFetch(URL, { method: 'DELETE' })
+      await expect(authFetch(URL, { method: 'DELETE' })).rejects.toBeInstanceOf(LoginReplacedError)
 
-      expect(response.status).toBe(401)
       expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(storage.getToken()).toBe(buildToken('other'))
+    })
+
+    it('Spec#163 - 取り直しを待つ間に別の人がログインしたら、画面がその人をログアウトさせないよう、401 を返さない', async () => {
+      mockFetch.mockResolvedValue(expiredResponse())
+      requestRenewal.mockImplementation(async () => {
+        storage.clear()
+        storage.save(buildToken('other'), '{"userId":2}', true)
+        return { status: 'invalid' }
+      })
+
+      await expect(authFetch(URL)).rejects.toBeInstanceOf(LoginReplacedError)
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(storage.getToken()).toBe(buildToken('other'))
     })
 
     it('Spec#163 - ログインしていなければ、通行証を付けずに送る', async () => {

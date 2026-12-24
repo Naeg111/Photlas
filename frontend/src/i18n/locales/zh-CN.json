@@ -727,6 +727,20 @@
     "loginButton": "登录",
     "aboutLink": "什么是 Photlas?"
   },
+  "app": {
+    "retry": "重试",
+    "networkError": "无法连接。请检查网络状态后重试。",
+    "adminLoginNotAllowed": "管理员请通过网页版登录",
+    "updateRequired": {
+      "title": "请更新应用",
+      "description": "您使用的 Photlas 版本已无法继续使用。请在 App Store 更新到最新版本。",
+      "openStore": "打开 App Store"
+    },
+    "maintenance": {
+      "title": "正在维护",
+      "description": "我们正在进行服务器维护。请稍候，直到维护结束。"
+    }
+  },
   "orientation": {
     "rotateTitle": "请将屏幕切换为竖屏",
     "rotateDescription": "手机端仅支持竖屏显示。将设备转回竖屏后即可继续使用。"

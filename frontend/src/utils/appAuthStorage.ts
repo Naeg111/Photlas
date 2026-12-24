@@ -3,6 +3,7 @@
  *
  * 通行証（1時間）はメモリにだけ持つ。更新用トークンはネイティブ側だけで扱い、ここには渡さない。
  * 画面に悪いスクリプトを埋め込まれても、盗まれるのが1時間の通行証だけで済むようにするため。
+ * 端末への保存と、起動したときの読み戻しも、ネイティブ側に頼む。
  */
 import {
   AUTH_CHANGED_EVENT,
@@ -18,6 +19,26 @@ export type RenewalResult =
   | { status: 'invalid' }
   | { status: 'unavailable' }
 
+/** ネイティブ側から読み戻したログイン */
+export interface RestoredLogin {
+  accessToken: string
+  userJson: string
+  /** 通行証を取り直せたか。false なら、前回の通行証（切れているかもしれない） */
+  isRenewed: boolean
+}
+
+/** ネイティブ側が受け持つログインの処理 */
+export interface NativeAuth {
+  /** 更新用トークンで、通行証を取り直す */
+  renew: () => Promise<RenewalResult>
+  /** 前のログインを読み戻す。ログインしていなければ null */
+  restore: () => Promise<RestoredLogin | null>
+  /** 次に起動したときに出すユーザー情報を保存する */
+  saveUser: (userJson: string) => Promise<void>
+  /** 更新用トークンを、端末からもサーバーからも消す */
+  logout: () => Promise<void>
+}
+
 /** 有効期間のうち、この割合が過ぎたら先回りで取り直す（1時間なら、残り6分） */
 const RENEW_AT_LIFETIME_RATIO = 0.9
 
@@ -26,45 +47,66 @@ interface AppSession extends RenewableSession {
   close: () => void
 }
 
-/** @param requestRenewal ネイティブ側に、更新用トークンでの取り直しを頼む処理 */
-export function createAppAuthStorage(requestRenewal: () => Promise<RenewalResult>): AuthStorage {
+export function createAppAuthStorage(nativeAuth: NativeAuth): AuthStorage {
   let session: AppSession | null = null
   let savedUserJson: string | null = null
 
-  const clear = () => {
+  const closeSession = () => {
     session?.close()
     session = null
     savedUserJson = null
   }
 
   const handleInvalid = () => {
-    clear()
+    closeSession()
     window.dispatchEvent(new Event(AUTH_CHANGED_EVENT))
+  }
+
+  const openSession = (token: string, userJson: string, isFresh: boolean) => {
+    closeSession()
+    session = createSession({ token, isFresh, requestRenewal: nativeAuth.renew, onInvalid: handleInvalid })
+    savedUserJson = userJson
+  }
+
+  const saveUserJson = (userJson: string) => {
+    savedUserJson = userJson
+    // 失敗しても、次に起動したときに古い表示名などが少しの間出るだけなので、画面には出さない
+    nativeAuth.saveUser(userJson).catch(() => {})
   }
 
   return {
     getToken: () => session?.getToken() ?? null,
     getUserJson: () => savedUserJson,
     save: (token, userJson) => {
-      clear()
-      session = createSession(token, requestRenewal, handleInvalid)
-      savedUserJson = userJson
+      openSession(token, userJson, true)
+      saveUserJson(userJson)
     },
-    saveUserJson: (userJson) => {
-      savedUserJson = userJson
+    saveUserJson,
+    clear: () => {
+      closeSession()
+      // 端末からの削除はネイティブ側が必ず行う。サーバーに届かなくても、画面のログアウトは止めない
+      nativeAuth.logout().catch(() => {})
     },
-    clear,
+    restore: async () => {
+      const login = await nativeAuth.restore().catch(() => null)
+      // 読み戻す間にログインしていたら、そちらを使う
+      if (login && !session) openSession(login.accessToken, login.userJson, login.isRenewed)
+    },
     getRenewableSession: () => session,
   }
 }
 
-function createSession(
-  initialToken: string,
-  requestRenewal: () => Promise<RenewalResult>,
+interface SessionOptions {
+  token: string
+  /** 受け取ったばかりの通行証か。false なら、次の通信の前に取り直す */
+  isFresh: boolean
+  requestRenewal: () => Promise<RenewalResult>
   onInvalid: () => void
-): AppSession {
+}
+
+function createSession({ token: initialToken, isFresh, requestRenewal, onInvalid }: SessionOptions): AppSession {
   let token: string | null = initialToken
-  let isPastRenewalTime = startRenewalTimer(initialToken)
+  let isPastRenewalTime = isFresh ? startRenewalTimer(initialToken) : () => true
   let ongoingRenewal: Promise<RenewalStatus> | null = null
 
   const renewOnce = async (): Promise<RenewalStatus> => {

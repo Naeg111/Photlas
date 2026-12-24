@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { Routes, Route, useNavigate, useLocation, useParams } from 'react-router-dom'
 import { AnimatePresence } from 'motion/react'
 import { SplashScreen } from './components/SplashScreen'
+import { MapLoadDelayNotice } from './components/MapLoadDelayNotice'
 import PasswordRecommendationBanner from './components/PasswordRecommendationBanner'
 import { RouteFallback } from './components/RouteFallback'
 import NotFoundPage from './pages/NotFoundPage'
@@ -75,6 +76,9 @@ import { useDialogState } from './hooks/useDialogState'
 import { useHeadingIndicator, isHeadingIndicatorAvailable } from './hooks/useHeadingIndicator'
 import { transformMonths, transformTimesOfDay, transformWeathers, transformDeviceTypes, transformCategories, categoryNamesToIds } from './utils/filterTransform'
 import { fetchCategories } from './utils/apiClient'
+import { apiFetch } from './utils/apiFetch'
+import { queryLocationPermission, type LocationPermission } from './utils/geolocation'
+import { isNativeApp } from './utils/nativeApp'
 import { authFetch } from './utils/authFetch'
 import { EMAIL_JUST_VERIFIED_KEY } from './pages/EmailVerificationPage'
 import { EMAIL_JUST_CHANGED_KEY } from './pages/ConfirmEmailChangePage'
@@ -136,7 +140,7 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
   // Spec#111: マップ読み込み完了の追跡（granted/denied 時にスプラッシュ解除前に autoCenter を呼ぶため）
   const [isMapReady, setIsMapReady] = useState(false)
   // Spec#111: 位置情報の許可状態。Permissions API 非対応ブラウザは 'unknown'。
-  const [permissionState, setPermissionState] = useState<'granted' | 'denied' | 'prompt' | 'unknown' | null>(null)
+  const [permissionState, setPermissionState] = useState<LocationPermission | null>(null)
 
   // Spec#118: 登録壁の表示判定 + 写真閲覧カウントを集約フックで管理
   const registrationWall = useRegistrationWall(isAuthenticated)
@@ -156,20 +160,15 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
 
   // Spec#111: マウント時に Permissions API で位置情報の許可状態を事前判定
   useEffect(() => {
-    let cancelled = false
-    const queryPermission = async () => {
-      try {
-        if (!navigator.permissions || !navigator.permissions.query) {
-          if (!cancelled) setPermissionState('unknown')
-          return
-        }
-        const status = await navigator.permissions.query({ name: 'geolocation' as PermissionName })
-        if (!cancelled) setPermissionState(status.state as 'granted' | 'denied' | 'prompt')
-      } catch {
-        if (!cancelled) setPermissionState('unknown')
-      }
+    if (isNativeApp()) {
+      // Spec#163: アプリは起動時に位置情報を使わないので、許可されていないときと同じ流れ（IP から国を判断）にする
+      setPermissionState('denied')
+      return
     }
-    queryPermission()
+    let cancelled = false
+    queryLocationPermission().then((permission) => {
+      if (!cancelled) setPermissionState(permission)
+    })
     return () => { cancelled = true }
   }, [])
 
@@ -391,7 +390,7 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
   // ダイアログから受け取った token + email で /users/me を取得し、auth.login で認証状態を反映する。
   const handleLinked = useCallback(async (token: string, email: string) => {
     try {
-      const response = await fetch(`${API_V1_URL}/users/me`, {
+      const response = await apiFetch(`${API_V1_URL}/users/me`, {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (!response.ok) {
@@ -737,7 +736,8 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
       <TopMenuPanel
         {...dialog.getProps('topMenu')}
         isLoggedIn={!!user}
-        isAdmin={user?.role === ROLE_ADMIN}
+        // Spec#163: 管理の作業は Web だけで行うので、アプリでは出さない
+        isAdmin={user?.role === ROLE_ADMIN && !isNativeApp()}
         onMyPageClick={handleShowProfile}
         // onFavoritesClick={handleShowWantToGoList} // 行きたい場所リスト（一時非表示）
         onAccountSettingsClick={() => dialog.open('accountSettings')}
@@ -1011,7 +1011,10 @@ function MainApp() {
   // SEO: トップページの canonical URL を https://photlas.jp/ として明示する
   useCanonicalUrl('/')
 
+  // Spec#163: アプリでは、前のログインを確かめ終わるまでスプラッシュを出しておく（ログインしていない画面を一瞬出さないため）
+  const { isRestoring } = useAuth()
   const [isLoading, setIsLoading] = useState(true)
+  const isSplashVisible = isLoading || isRestoring
   const isMapReadyRef = useRef(false)
   const isMinDurationPassedRef = useRef(false)
   // Spec#156: 初回ピン取得の試行完了フラグ。スプラッシュ解除の第3条件。
@@ -1057,12 +1060,13 @@ function MainApp() {
   return (
     <>
       <AnimatePresence>
-        {isLoading && <SplashScreen />}
+        {isSplashVisible && <SplashScreen />}
       </AnimatePresence>
+      {isLoading && isNativeApp() && <MapLoadDelayNotice />}
       <MainContent
         onMapReady={handleMapReady}
         onInitialSpotsLoaded={handleInitialSpotsLoaded}
-        isSplashClosed={!isLoading}
+        isSplashClosed={!isSplashVisible}
       />
     </>
   )
@@ -1090,9 +1094,14 @@ function App() {
           <Route path="/privacy-policy" element={<PrivacyPolicyStandalonePage />} />
           <Route path="/terms-of-service" element={<TermsOfServiceStandalonePage />} />
           <Route path="/photo-viewer/:photoId" element={<MainApp />} />
-          <Route path="/manage/moderation" element={<AdminModerationPage />} />
-          <Route path="/manage/deleted-users" element={<AdminDeletedUsersPage />} />
-          <Route path="/manage/deleted-users/:userId" element={<AdminDeletedUserDetailPage />} />
+          {/* Spec#163: 管理画面は Web だけ */}
+          {!isNativeApp() && (
+            <>
+              <Route path="/manage/moderation" element={<AdminModerationPage />} />
+              <Route path="/manage/deleted-users" element={<AdminDeletedUsersPage />} />
+              <Route path="/manage/deleted-users/:userId" element={<AdminDeletedUserDetailPage />} />
+            </>
+          )}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>

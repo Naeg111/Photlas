@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion } from "motion/react";
+import { isNativeApp } from "../utils/nativeApp";
 
 /**
  * Spec#85: スプラッシュ画面
@@ -15,8 +16,15 @@ import { motion } from "motion/react";
 /** PWA standalone時のビューポート安定化待機時間（ms） */
 const PWA_VIEWPORT_SETTLE_MS = 300;
 
+/**
+ * Spec#163: アプリでは、OS が起動直後に出す静止画（中央で止まったピン）からつながるよう、
+ * アニメーションを、跳ね終わって止まっているところ（全体 2.83 秒の 47%）から始める。
+ */
+const RESTING_ANIMATION_DELAY = "-1.33s";
+
 export function SplashScreen() {
-  const [isAnimating, setIsAnimating] = useState(false);
+  const isApp = isNativeApp();
+  const [isAnimating, setIsAnimating] = useState(isApp);
 
   useEffect(() => {
     const isStandalone =
@@ -47,7 +55,11 @@ export function SplashScreen() {
     >
       <div
         className={isAnimating ? "animate-drop-bounce" : ""}
-        style={{ opacity: 0, transform: 'translateY(-100px)' }}
+        style={{
+          opacity: 0,
+          transform: 'translateY(-100px)',
+          animationDelay: isApp ? RESTING_ANIMATION_DELAY : undefined,
+        }}
       >
         <svg
           viewBox="56 60 400 400"

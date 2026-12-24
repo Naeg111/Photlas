@@ -739,6 +739,20 @@
     "loginButton": "Log in",
     "aboutLink": "What is Photlas?"
   },
+  "app": {
+    "retry": "Try again",
+    "networkError": "Couldn't connect. Check your connection and try again.",
+    "adminLoginNotAllowed": "Administrators must log in from the web.",
+    "updateRequired": {
+      "title": "Please update the app",
+      "description": "This version of Photlas is no longer supported. Please update to the latest version from the App Store.",
+      "openStore": "Open App Store"
+    },
+    "maintenance": {
+      "title": "Under maintenance",
+      "description": "We're currently working on our servers. Please wait a while until we're done."
+    }
+  },
   "orientation": {
     "rotateTitle": "Please rotate your device to portrait",
     "rotateDescription": "Photlas supports portrait mode only on phones. Rotate your device back to portrait to continue."

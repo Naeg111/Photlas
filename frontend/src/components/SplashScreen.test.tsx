@@ -1,6 +1,9 @@
 import { render, screen, act } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { SplashScreen } from './SplashScreen'
+import { isNativeApp } from '../utils/nativeApp'
+
+vi.mock('../utils/nativeApp', () => ({ isNativeApp: vi.fn(() => false), getAppPlatform: vi.fn(() => 'web') }))
 
 /**
  * Spec#85: スプラッシュ画面のデザインリニューアル（ドロップバウンスアニメーション）
@@ -65,6 +68,17 @@ describe('SplashScreen', () => {
       act(() => { vi.advanceTimersByTime(500) })
       expect(container.querySelector('.animate-drop-bounce')).toBeInTheDocument()
       vi.useRealTimers()
+    })
+
+    it('Spec#163 - アプリでは、OS の起動画面（中央で止まったピン）につながるよう、止まっているところから始める', () => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+      try {
+        const { container } = render(<SplashScreen />)
+
+        expect(container.querySelector('.animate-drop-bounce')).toHaveStyle({ animationDelay: '-1.33s' })
+      } finally {
+        vi.mocked(isNativeApp).mockReturnValue(false)
+      }
     })
 
     it('uses vmin for orientation-independent icon sizing', () => {

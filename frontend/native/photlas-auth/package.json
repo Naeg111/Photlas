@@ -1,0 +1,11 @@
+{
+  "name": "photlas-auth",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spec#163: アプリのログインと更新用トークンの保管（Capacitor の自作プラグイン）",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  }
+}

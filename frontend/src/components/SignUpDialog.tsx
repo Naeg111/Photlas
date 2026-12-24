@@ -29,6 +29,7 @@ import {
 import { validateUsername } from '../utils/validation/username'
 import { localizeFieldError } from '../utils/validation/localizeFieldError'
 import { translateErrorCode } from '../utils/apiErrorMessage'
+import { apiFetch } from '../utils/apiFetch'
 
 /**
  * SignUpDialog コンポーネント
@@ -144,7 +145,7 @@ export function SignUpDialog({
       const extension = file.name.split('.').pop()?.toLowerCase() || 'png'
       const contentType = file.type || 'image/png'
 
-      const presignedResponse = await fetch(
+      const presignedResponse = await apiFetch(
         `${API_V1_URL}/users/me/profile-image/presigned-url`,
         {
           method: 'POST',
@@ -169,7 +170,7 @@ export function SignUpDialog({
         headers: S3_UPLOAD_HEADERS,
       })
 
-      const registerResponse = await fetch(`${API_V1_URL}/users/me/profile-image`, {
+      const registerResponse = await apiFetch(`${API_V1_URL}/users/me/profile-image`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -298,7 +299,7 @@ export function SignUpDialog({
    */
   const uploadSnsLinks = async (token: string, links: Array<{ platform: number; url: string }>) => {
     try {
-      await fetch(`${API_V1_URL}/users/me/sns-links`, {
+      await apiFetch(`${API_V1_URL}/users/me/sns-links`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

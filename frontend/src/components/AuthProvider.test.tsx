@@ -2,7 +2,8 @@ import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-libra
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider, useAuth } from '../contexts/AuthContext'
-import { createAppAuthStorage, type RenewalResult } from '../utils/appAuthStorage'
+import { createAppAuthStorage, type RenewalResult, type RestoredLogin } from '../utils/appAuthStorage'
+import { buildNativeAuth } from '../test/nativeAuth'
 import { setAuthStorage, webAuthStorage } from '../utils/authStorage'
 
 // Spec#118: 登録壁ユーティリティをモックし、login() からのクリア呼び出しを観測する
@@ -28,10 +29,11 @@ vi.mock('../utils/registrationWall', () => ({
 
 // テスト用のコンポーネント
 const TestComponent = () => {
-  const { user, isAuthenticated, login, logout, updateUser } = useAuth()
+  const { user, isAuthenticated, isRestoring, login, logout, updateUser } = useAuth()
 
   return (
     <div>
+      <div data-testid="restoring">{isRestoring ? 'Restoring' : 'Restored'}</div>
       <div data-testid="auth-status">
         {isAuthenticated ? 'Authenticated' : 'Not Authenticated'}
       </div>
@@ -545,7 +547,7 @@ describe('AuthProvider', () => {
 
       const renderWithExpiredToken = () => {
         const expiredToken = `header.${btoa(JSON.stringify({ iat: 1000, exp: 4600 }))}.signature`
-        const storage = createAppAuthStorage(requestRenewal)
+        const storage = createAppAuthStorage(buildNativeAuth({ renew: requestRenewal }))
         storage.save(expiredToken, '{"userId":1,"username":"testuser"}', true)
         setAuthStorage(storage)
         render(<MockedAuthProvider><TestComponent /></MockedAuthProvider>)
@@ -573,6 +575,28 @@ describe('AuthProvider', () => {
 
         expect(screen.getByTestId('auth-status')).toHaveTextContent('Not Authenticated')
       })
+
+      it('Spec#163 - 起動したときは、読み戻しが終わるまで「確認中」とし、終わったらログインした状態にする', async () => {
+        let resolveRestore: (login: RestoredLogin) => void = () => {}
+        const restore = () => new Promise<RestoredLogin>(resolve => { resolveRestore = resolve })
+        setAuthStorage(createAppAuthStorage(buildNativeAuth({ restore })))
+
+        render(<MockedAuthProvider><TestComponent /></MockedAuthProvider>)
+        expect(screen.getByTestId('restoring')).toHaveTextContent('Restoring')
+
+        await act(async () => {
+          resolveRestore({ accessToken: 'token', userJson: '{"userId":1,"username":"testuser"}', isRenewed: true })
+        })
+
+        expect(screen.getByTestId('restoring')).toHaveTextContent('Restored')
+        expect(screen.getByTestId('username')).toHaveTextContent('testuser')
+      })
+    })
+
+    it('Spec#163 - Web では「確認中」にならない', () => {
+      render(<MockedAuthProvider><TestComponent /></MockedAuthProvider>)
+
+      expect(screen.getByTestId('restoring')).toHaveTextContent('Restored')
     })
 
     it('有効なトークンがストレージにある場合はログイン状態になる', () => {

@@ -18,7 +18,13 @@ describe('isFrontLayerTarget', () => {
     expect(isFrontLayerTarget(document.getElementById('guide'))).toBe(true)
   })
 
-  it('どちらでもない要素なら false を返す', () => {
+  it('Spec#163 - アプリのお知らせ（メンテナンス中など）の中の要素なら true を返す', () => {
+    document.body.innerHTML = '<div data-app-notice><p id="notice">メンテナンス中です</p></div>'
+
+    expect(isFrontLayerTarget(document.getElementById('notice'))).toBe(true)
+  })
+
+  it('どれでもない要素なら false を返す', () => {
     document.body.innerHTML =
       '<ol data-sonner-toaster></ol><div data-rotate-to-portrait-overlay></div><div id="overlay"></div>'
 

@@ -7,9 +7,12 @@ import { toast } from 'sonner'
 import i18n from './i18n'
 import { sentAuthorizations } from './test/authToken'
 import { createAppAuthStorage } from './utils/appAuthStorage'
+import { buildNativeAuth } from './test/nativeAuth'
 import { setAuthStorage, webAuthStorage } from './utils/authStorage'
+import { ROLE_ADMIN } from './utils/codeConstants'
+import { isNativeApp } from './utils/nativeApp'
 import App from './App'
-import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './config/app'
+import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS, MAP_LOAD_NOTICE_DELAY_MS } from './config/app'
 
 /**
  * App コンポーネントのテスト
@@ -17,6 +20,9 @@ import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './co
  *
  * モーダルベースのナビゲーションを使用
  */
+
+// Spec#163: アプリでの振る舞いのテスト用
+vi.mock('./utils/nativeApp', () => ({ isNativeApp: vi.fn(() => false), getAppPlatform: vi.fn(() => 'web') }))
 
 // motion/react のモック（アニメーションを無効化）
 vi.mock('motion/react', () => ({
@@ -27,7 +33,7 @@ vi.mock('motion/react', () => ({
 }))
 
 // Mapbox GL JS (react-map-gl) のモック
-const { mockMap, MapMock } = vi.hoisted(() => {
+const { mockMap, MapMock, mapLoad } = vi.hoisted(() => {
   const mockMap = {
     setZoom: vi.fn(),
     getZoom: vi.fn(() => 11),
@@ -58,18 +64,22 @@ const { mockMap, MapMock } = vi.hoisted(() => {
     touchZoomRotate: { enableRotation: vi.fn(), disableRotation: vi.fn() },
   }
 
+  // isHeld を true にすると、finish を呼ぶまで地図の読み込みが終わらない
+  const mapLoad = { isHeld: false, finish: () => {} }
+
   // 本物の Mapbox と同じく、load はマウント後に1回だけ出す。
   // 描画のたびに呼ぶと「onLoad → ピン取得 → setSpots → 再描画 → onLoad …」と再描画が終わらず、
   // React の更新回数の上限に当たって、たまに Maximum update depth exceeded で失敗する。
   const MapMock = ({ children, onLoad }: any) => {
     useEffect(() => {
-      onLoad?.({ target: mockMap })
+      mapLoad.finish = () => onLoad?.({ target: mockMap })
+      if (!mapLoad.isHeld) mapLoad.finish()
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
     return <div data-testid="mapbox-map">{children}</div>
   }
 
-  return { mockMap, MapMock }
+  return { mockMap, MapMock, mapLoad }
 })
 
 vi.mock('react-map-gl', () => ({
@@ -202,6 +212,49 @@ describe('App - Spec#28: App.tsx再構築', () => {
       renderApp()
       skipSplashScreen()
       expect(screen.getByTestId('mapbox-map')).toBeInTheDocument()
+    })
+  })
+
+  describe('Spec#163: 地図をなかなか読み込めないとき', () => {
+    beforeEach(() => { mapLoad.isHeld = true })
+
+    afterEach(() => {
+      mapLoad.isHeld = false
+      vi.mocked(isNativeApp).mockReturnValue(false)
+    })
+
+    const waitForNoticeDelay = () => act(() => { vi.advanceTimersByTime(MAP_LOAD_NOTICE_DELAY_MS) })
+
+    it('Spec#163 - アプリでは15秒たったら知らせ、裏で読み込みが終わったら自動で閉じて始める', () => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+      renderApp()
+
+      waitForNoticeDelay()
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+
+      act(() => mapLoad.finish())
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('splash-screen')).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - アプリで15秒より前に始まっていれば、あとから知らせを出さない', () => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+      renderApp()
+      act(() => mapLoad.finish())
+      skipSplashScreen()
+
+      waitForNoticeDelay()
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - Web では、今までどおりスプラッシュのまま待つ', () => {
+      renderApp()
+
+      waitForNoticeDelay()
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(screen.getByTestId('splash-screen')).toBeInTheDocument()
     })
   })
 
@@ -639,7 +692,7 @@ describe('App - Spec#28: App.tsx再構築', () => {
 
     it('Spec#163 - アプリで通行証が切れていて今は取り直せないときは、ログアウトせず再試行できるようにする', async () => {
       const expiredToken = `header.${btoa(JSON.stringify({ iat: 1000, exp: 4600 }))}.signature`
-      const storage = createAppAuthStorage(async () => ({ status: 'unavailable' }))
+      const storage = createAppAuthStorage(buildNativeAuth())
       storage.save(expiredToken, JSON.stringify({ userId: 1, username: 'testuser', email: 'a@b.com' }), true)
       setAuthStorage(storage)
       vi.stubGlobal('fetch', vi.fn(async () =>
@@ -1096,6 +1149,66 @@ describe('App - Spec#28: App.tsx再構築', () => {
       // logout() は localStorage の auth_token / auth_user / sessionStorage の同キーを削除する
       expect(localStorageMock.removeItem).toHaveBeenCalledWith('auth_token')
       expect(localStorageMock.removeItem).toHaveBeenCalledWith('auth_user')
+    })
+  })
+
+  describe('Spec#163: アプリでの振る舞い', () => {
+    beforeEach(() => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+    })
+
+    afterEach(() => {
+      vi.mocked(isNativeApp).mockReturnValue(false)
+      setAuthStorage(webAuthStorage)
+    })
+
+    it('Spec#163 - 起動したときに位置情報を使わず（許可の確認を出さず）、IP から国を判断する', async () => {
+      const queryPermission = vi.fn()
+      const getCurrentPosition = vi.fn()
+      vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition }, permissions: { query: queryPermission } })
+
+      try {
+        renderApp()
+
+        await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/geo/my-country'), expect.anything()))
+        expect(queryPermission).not.toHaveBeenCalled()
+        expect(getCurrentPosition).not.toHaveBeenCalled()
+        // 国を判断するのは、スプラッシュの裏で行う
+        expect(screen.getByTestId('splash-screen')).toBeInTheDocument()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('Spec#163 - 前のログインを確かめ終わるまで、起動の画面を出しておく', async () => {
+      let finishRestore: () => void = () => {}
+      const restore = () => new Promise<null>(resolve => { finishRestore = () => resolve(null) })
+      setAuthStorage(createAppAuthStorage(buildNativeAuth({ restore })))
+
+      renderApp()
+      skipSplashScreen()
+      expect(screen.getByTestId('splash-screen')).toBeInTheDocument()
+
+      await act(async () => finishRestore())
+      expect(screen.queryByTestId('splash-screen')).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - 管理者用のメニューと管理画面を出さない', async () => {
+      const storage = createAppAuthStorage(buildNativeAuth())
+      storage.save('fake-token', JSON.stringify({ userId: 1, username: 'admin', email: 'a@b.com', role: ROLE_ADMIN }), true)
+      storage.restore = null
+      setAuthStorage(storage)
+
+      renderApp()
+      skipSplashScreen()
+      const user = switchToRealTimers()
+      await user.click(screen.getByRole('button', { name: /メニュー/i }))
+      expect(await screen.findByText(/アカウント設定/)).toBeInTheDocument()
+      expect(screen.queryByText(/モデレーション/)).not.toBeInTheDocument()
+      cleanup()
+
+      renderApp(['/manage/moderation'])
+      expect(await screen.findByText(/ページが見つかりません/)).toBeInTheDocument()
     })
   })
 

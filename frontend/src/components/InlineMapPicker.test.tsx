@@ -154,6 +154,33 @@ describe('InlineMapPicker - Spec#53: Mapbox移行', () => {
     })
   })
 
+  describe('画面を閉じたとき', () => {
+    it.each([
+      ['移動を始める前', 0],
+      ['暗くしている間', 100],
+      ['明るく戻している間', 600],
+    ])('待っている移動の演出を止める（%s）', async (_name, elapsedMs) => {
+      const { rerender, unmount } = render(<InlineMapPicker {...defaultProps} />)
+      rerender(<InlineMapPicker {...defaultProps} position={{ lat: 43.0618, lng: 141.3545 }} />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(elapsedMs) })
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+
+      unmount()
+
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('入力が止まるのを待っている検索を止める', async () => {
+      const { unmount } = render(<InlineMapPicker {...defaultProps} />)
+      fireEvent.change(screen.getByPlaceholderText(/場所を検索/), { target: { value: '東京タワー' } })
+
+      unmount()
+      await vi.advanceTimersByTimeAsync(300)
+
+      expect(mockSuggest).not.toHaveBeenCalled()
+    })
+  })
+
   describe('場所検索（Mapbox Search Box API）', () => {
     it('検索入力でMapbox Search Box APIのsuggestが呼ばれる', async () => {
       mockSuggest.mockResolvedValue({

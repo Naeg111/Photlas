@@ -727,6 +727,20 @@
     "loginButton": "ログイン",
     "aboutLink": "Photlasとは？"
   },
+  "app": {
+    "retry": "もう一度試す",
+    "networkError": "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
+    "adminLoginNotAllowed": "管理者は Web からログインしてください",
+    "updateRequired": {
+      "title": "アップデートしてください",
+      "description": "お使いのバージョンの Photlas は、使えなくなりました。App Store で最新版に更新してください。",
+      "openStore": "App Store を開く"
+    },
+    "maintenance": {
+      "title": "メンテナンス中です",
+      "description": "ただいまサーバーの作業をしています。終わるまで、しばらくお待ちください。"
+    }
+  },
   "orientation": {
     "rotateTitle": "画面を縦向きにしてください",
     "rotateDescription": "スマートフォンでは縦向きの表示のみに対応しています。端末を縦に戻すと、そのままご利用いただけます。"

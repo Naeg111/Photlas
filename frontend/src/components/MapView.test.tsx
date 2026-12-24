@@ -4,6 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import MapView from './MapView'
 import { _resetRateLimitBurstTracker } from '../utils/notifyIfRateLimited'
 import i18n from '../i18n'
+import { isNativeApp } from '../utils/nativeApp'
 
 /**
  * Spec#53: Google Maps API から Mapbox API への移行
@@ -14,6 +15,9 @@ import i18n from '../i18n'
 vi.mock('../config/api', () => ({
   API_V1_URL: 'http://localhost:3000/api/v1',
 }))
+
+// Spec#163: アプリでの振る舞いのテスト用
+vi.mock('../utils/nativeApp', () => ({ isNativeApp: vi.fn(() => false), getAppPlatform: vi.fn(() => 'web') }))
 
 // Spec#106: IP国判定キャッシュ・APIのモック（autoCenter テスト用）
 const { mockGetGeoCountryCache, mockSetGeoCountryCache, mockFetchMyCountry } = vi.hoisted(() => ({
@@ -1195,6 +1199,26 @@ describe('MapView Component - Spec#53, Spec#55', () => {
       await waitFor(() => {
         expect(mockMap.jumpTo).toHaveBeenCalled()
       })
+    })
+
+    it('Spec#163 - アプリでは位置情報を使わず（許可の確認を出さず）、IP から判断した国の中心へ移動する', async () => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+      setupFetchMock()
+      mockMap.getCenter.mockReturnValue({ lng: 0, lat: 0 })
+      mockGetGeoCountryCache.mockReturnValue('JP')
+
+      try {
+        const ref = { current: null as any }
+        render(<MapView ref={ref} />)
+        await waitFor(() => expect(ref.current).not.toBeNull())
+
+        await ref.current.autoCenter()
+
+        await waitFor(() => expect(mockMap.jumpTo.mock.calls.at(-1)?.[0]?.zoom).toBe(5))
+        expect(mockGetCurrentPosition).not.toHaveBeenCalled()
+      } finally {
+        vi.mocked(isNativeApp).mockReturnValue(false)
+      }
     })
 
     it('Spec#106 - 位置情報取得失敗 + キャッシュからの国コード取得成功時、国の中心座標にワープ', async () => {

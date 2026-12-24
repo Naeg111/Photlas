@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# Spec#163: アプリに同梱する画面のファイル（pnpm app:sync が作る）
+dist-app
 *.local
 
 # Editor directories and files

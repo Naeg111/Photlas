@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { createAppAuthStorage, type RenewalResult } from './appAuthStorage'
+import { buildNativeAuth } from '../test/nativeAuth'
+import { createAppAuthStorage, type RenewalResult, type RestoredLogin } from './appAuthStorage'
 import { AUTH_CHANGED_EVENT, type AuthStorage, type RenewableSession } from './authStorage'
 
 /**
@@ -21,15 +22,26 @@ function sessionOf(storage: AuthStorage): RenewableSession {
 
 describe('createAppAuthStorage', () => {
   const requestRenewal = vi.fn<() => Promise<RenewalResult>>()
+  const requestRestore = vi.fn<() => Promise<RestoredLogin | null>>()
+  const requestSaveUser = vi.fn<(userJson: string) => Promise<void>>()
+  const requestLogout = vi.fn<() => Promise<void>>()
   const handleAuthChanged = vi.fn()
   let storage: AuthStorage
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'performance'], now: NOW })
     requestRenewal.mockReset()
+    requestRestore.mockReset()
+    requestSaveUser.mockReset().mockResolvedValue()
+    requestLogout.mockReset().mockResolvedValue()
     handleAuthChanged.mockReset()
     window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged)
-    storage = createAppAuthStorage(requestRenewal)
+    storage = createAppAuthStorage(buildNativeAuth({
+      renew: requestRenewal,
+      restore: requestRestore,
+      saveUser: requestSaveUser,
+      logout: requestLogout,
+    }))
   })
 
   afterEach(() => {
@@ -59,6 +71,84 @@ describe('createAppAuthStorage', () => {
     expect(storage.getToken()).toBeNull()
     expect(storage.getUserJson()).toBeNull()
     expect(storage.getRenewableSession()).toBeNull()
+  })
+
+  describe('ネイティブ側への引き継ぎ', () => {
+    it('Spec#163 - ユーザー情報が変わるたびに、次の起動のためにネイティブ側にも保存する', () => {
+      storage.save(buildToken('first'), '{"userId":1}', true)
+      storage.saveUserJson('{"userId":1,"username":"new"}')
+
+      expect(requestSaveUser.mock.calls).toEqual([['{"userId":1}'], ['{"userId":1,"username":"new"}']])
+    })
+
+    it('Spec#163 - ログアウトすると、ネイティブ側の更新用トークンも消すよう頼む', () => {
+      storage.save(buildToken('first'), '{"userId":1}', true)
+      storage.clear()
+
+      expect(requestLogout).toHaveBeenCalledTimes(1)
+    })
+
+    it('Spec#163 - ログインし直しただけでは、新しいログインを消すよう頼まない', () => {
+      storage.save(buildToken('first'), '{"userId":1}', true)
+      storage.save(buildToken('second'), '{"userId":2}', true)
+
+      expect(requestLogout).not.toHaveBeenCalled()
+    })
+
+    it('Spec#163 - ネイティブ側の処理に失敗しても、画面側のログイン・ログアウトは続ける', async () => {
+      requestSaveUser.mockRejectedValue(new Error('bridge error'))
+      requestLogout.mockRejectedValue(new Error('bridge error'))
+
+      storage.save(buildToken('first'), '{"userId":1}', true)
+      storage.clear()
+      await Promise.resolve()
+
+      expect(storage.getToken()).toBeNull()
+    })
+  })
+
+  describe('起動したときの読み戻し', () => {
+    it('Spec#163 - 前のログインの続きから始める', async () => {
+      requestRestore.mockResolvedValue({ accessToken: buildToken('new'), userJson: '{"userId":1}', isRenewed: true })
+
+      await storage.restore?.()
+
+      expect(storage.getToken()).toBe(buildToken('new'))
+      expect(storage.getUserJson()).toBe('{"userId":1}')
+      expect(sessionOf(storage).isExpiringSoon()).toBe(false)
+    })
+
+    it('Spec#163 - 今は取り直せなかったときは、前の通行証で始め、次の通信の前に取り直す', async () => {
+      requestRestore.mockResolvedValue({ accessToken: buildToken('old'), userJson: '{"userId":1}', isRenewed: false })
+
+      await storage.restore?.()
+
+      expect(storage.getToken()).toBe(buildToken('old'))
+      expect(sessionOf(storage).isExpiringSoon()).toBe(true)
+    })
+
+    it.each([
+      ['ログインしていなかった', () => Promise.resolve(null)],
+      ['読み戻しの処理が例外を投げた', () => Promise.reject(new Error('bridge error'))],
+    ])('Spec#163 - ログインしていない状態で始める（%s）', async (_name, respond) => {
+      requestRestore.mockImplementation(respond)
+
+      await expect(storage.restore?.()).resolves.toBeUndefined()
+
+      expect(storage.getToken()).toBeNull()
+    })
+
+    it('Spec#163 - 読み戻す間に別の人がログインしたら、読み戻した内容を使わない', async () => {
+      let resolveRestore: (login: RestoredLogin) => void = () => {}
+      requestRestore.mockReturnValue(new Promise(resolve => { resolveRestore = resolve }))
+
+      const restoring = storage.restore?.()
+      storage.save(buildToken('other'), '{"userId":2}', true)
+      resolveRestore({ accessToken: buildToken('old'), userJson: '{"userId":1}', isRenewed: true })
+      await restoring
+
+      expect(storage.getToken()).toBe(buildToken('other'))
+    })
   })
 
   describe('期限が近いかどうかの判定', () => {
@@ -137,6 +227,8 @@ describe('createAppAuthStorage', () => {
 
       expect(storage.getToken()).toBeNull()
       expect(handleAuthChanged).toHaveBeenCalledTimes(1)
+      // ネイティブ側は、無効と分かった時点で自分で消している
+      expect(requestLogout).not.toHaveBeenCalled()
     })
 
     it.each([

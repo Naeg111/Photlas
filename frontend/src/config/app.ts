@@ -3,6 +3,13 @@
  * Spec#25: SplashScreen関連の定数
  */
 
+/**
+ * Spec#163: App Store の Photlas のページ。「アップデートしてください」の画面のボタンで開く。
+ * App Store の ID は、App Store Connect にアプリを登録すると決まる。決まるまではボタンを出さない
+ * （1.0.0 に上げるときに空のままなら、iosProject.test.ts が失敗する）。
+ */
+export const APP_STORE_URL: string | null = null
+
 /** SplashScreen表示時間（ミリ秒）＝最低表示時間 */
 export const SPLASH_SCREEN_DURATION_MS = 2000
 
@@ -13,6 +20,12 @@ export const SPLASH_SCREEN_DURATION_MS = 2000
  * 結果としてスプラッシュ表示は最短 SPLASH_SCREEN_DURATION_MS 〜最長この値になる。
  */
 export const INITIAL_SPOTS_SPLASH_TIMEOUT_MS = 10000
+
+/**
+ * Spec#163: アプリの起動で、地図の読み込みが終わらないときに「通信できませんでした」を出すまでの時間（ミリ秒）。
+ * INITIAL_SPOTS_SPLASH_TIMEOUT_MS より長くする。この時点でスプラッシュが残っていれば、理由は地図だけになる。
+ */
+export const MAP_LOAD_NOTICE_DELAY_MS = 15000
 
 /**
  * Spec#144: OAuth ログイン操作が「今」完了したことを示す sessionStorage フラグのキー。

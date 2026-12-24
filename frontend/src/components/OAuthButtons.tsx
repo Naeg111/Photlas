@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from './ui/button'
 import { API_BASE_URL } from '../config/api'
 import i18n from '../i18n'
+import { isNativeApp } from '../utils/nativeApp'
 import { GoogleIcon } from './icons/GoogleIcon'
 import { LineIcon } from './icons/LineIcon'
 
@@ -84,6 +85,8 @@ export default function OAuthButtons({
 }
 
 function isOAuthEnabled(): boolean {
+  // Spec#163: アプリ用の SNS ログイン（OS のログイン画面）は PR 5 で作る。それまでは押せないようにする
+  if (isNativeApp()) return false
   // Vite の型定義に合わせて import.meta.env を any 扱いにはしないが、
   // テストでは enabled prop で上書きすることを想定
   const value = (import.meta.env as Record<string, unknown>).VITE_OAUTH_ENABLED

@@ -13,6 +13,7 @@
  */
 
 import { ApiError } from './apiClient'
+import { apiFetch } from './apiFetch'
 import { authFetch } from './authFetch'
 
 /** Retry-After ヘッダ欠落時の既定秒数（サーバ実装と揃える） */
@@ -33,7 +34,7 @@ export async function fetchJson<T = unknown>(
   const { method = 'GET', body, headers = {}, requireAuth = false, signal } = options
 
   const init = { method, headers: buildHeaders(headers, body), body: buildBody(body), signal }
-  const response = await (requireAuth ? authFetch(url, init) : fetch(url, init))
+  const response = await (requireAuth ? authFetch(url, init) : apiFetch(url, init))
 
   if (!response.ok) {
     throw await buildApiError(response)

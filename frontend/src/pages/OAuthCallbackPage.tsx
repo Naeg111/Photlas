@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { OAUTH_LOGIN_TOAST_FLAG_KEY } from '../config/app'
 import { applyAccountLanguage } from '../i18n'
+import { apiFetch } from '../utils/apiFetch'
 import { AUTH_CHANGED_EVENT, getAuthStorage } from '../utils/authStorage'
 
 /**
@@ -133,7 +134,7 @@ async function completeLogin(
 ): Promise<void> {
   const { API_V1_URL } = await import('../config/api')
 
-  const response = await fetch(`${API_V1_URL}/users/me`, {
+  const response = await apiFetch(`${API_V1_URL}/users/me`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {

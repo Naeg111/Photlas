@@ -1,3 +1,5 @@
+import { isNativeApp } from './nativeApp'
+
 /**
  * Spec#110: アプリ内ブラウザ（Gmail / LINE / Instagram 等）かどうかを判定する。
  * これらのブラウザはメインブラウザと localStorage を共有しないため、
@@ -8,6 +10,8 @@
  * リンクをタップしてもアプリ内ブラウザ版の Photlas が開くだけなので大きな問題にはならない。
  */
 export function isInAppBrowser(): boolean {
+  // Spec#163: Photlas のアプリも同じ特徴（Android の wv）を持つが、ここで続けられるので当てはめない
+  if (isNativeApp()) return false
   const ua = navigator.userAgent || ''
   return /Line\//i.test(ua)      // LINE
     || /FBAN|FBAV/i.test(ua)     // Facebook

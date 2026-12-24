@@ -1,0 +1,26 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSCameraUsageDescription" : {
+      "comment" : "写真を選ぶ画面の「写真を撮る」を選んだとき",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to take photos for your posts and profile picture." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "投稿する写真やプロフィール画像を撮るために使います。" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "게시할 사진이나 프로필 이미지를 촬영하는 데 사용합니다." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用于拍摄要发布的照片和头像。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "用於拍攝要發布的照片和個人頭像。" } }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "現在地ボタンを初めて押したとき",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to show your current location on the map." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "現在地を地図に表示するために使います。" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "현재 위치를 지도에 표시하는 데 사용합니다." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用于在地图上显示您当前的位置。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "用於在地圖上顯示您目前的位置。" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

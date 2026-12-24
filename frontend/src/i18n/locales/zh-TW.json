@@ -727,6 +727,20 @@
     "loginButton": "登入",
     "aboutLink": "什麼是 Photlas?"
   },
+  "app": {
+    "retry": "重試",
+    "networkError": "無法連線。請確認網路狀態後再試一次。",
+    "adminLoginNotAllowed": "管理員請透過網頁版登入",
+    "updateRequired": {
+      "title": "請更新應用程式",
+      "description": "您使用的 Photlas 版本已無法繼續使用。請在 App Store 更新至最新版本。",
+      "openStore": "開啟 App Store"
+    },
+    "maintenance": {
+      "title": "維護中",
+      "description": "我們正在進行伺服器維護。請稍候，直到維護結束。"
+    }
+  },
   "orientation": {
     "rotateTitle": "請將螢幕切換為直向",
     "rotateDescription": "手機端僅支援直向顯示。將裝置轉回直向後即可繼續使用。"
