@@ -74,6 +74,8 @@ function defineAppValues(mode: string, appBuild: AppBuild): Record<string, strin
   const appMapboxToken = loadEnv(mode, process.cwd(), APP_MAPBOX_TOKEN_NAME)[APP_MAPBOX_TOKEN_NAME]
   return {
     'import.meta.env.VITE_API_URL': JSON.stringify(appBuild.apiUrl),
+    // Google・LINE・Apple のログインは、アプリではいつも使えるようにする
+    'import.meta.env.VITE_OAUTH_ENABLED': JSON.stringify('true'),
     'import.meta.env.VITE_MAPBOX_ACCESS_TOKEN': JSON.stringify(resolveAppMapboxToken(appMapboxToken, appBuild)),
   }
 }

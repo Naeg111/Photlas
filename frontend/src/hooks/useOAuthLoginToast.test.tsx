@@ -44,6 +44,18 @@ describe('useOAuthLoginToast', () => {
     expect(sessionStorage.removeItem).toHaveBeenCalledWith(OAUTH_LOGIN_TOAST_FLAG_KEY)
   })
 
+  it('Spec#163 - ログアウトして、もう一度ログインしたときも発火する（アプリはページを読み直さないため）', () => {
+    setOAuthFlag(true)
+    const { result } = renderHook(() =>
+      useOAuthLoginToast({ showTermsDialog: false, showUsernameDialog: false, isSplashClosed: true })
+    )
+
+    act(() => result.current.beginIfOauthLogin())
+    act(() => result.current.beginIfOauthLogin())
+
+    expect(toast).toHaveBeenCalledTimes(2)
+  })
+
   it('スプラッシュ表示中は発火せず、解除後に発火する', () => {
     setOAuthFlag(true)
     const { result, rerender } = renderHook(

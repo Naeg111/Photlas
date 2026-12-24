@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import OAuthButtons from './OAuthButtons'
-import { isNativeApp } from '../utils/nativeApp'
+import { getAppPlatform, isNativeApp } from '../utils/nativeApp'
 
 vi.mock('../utils/nativeApp', () => ({ isNativeApp: vi.fn(() => false), getAppPlatform: vi.fn(() => 'web') }))
 
@@ -28,17 +28,58 @@ describe('OAuthButtons', () => {
     })
   })
 
-  it('Spec#163 - アプリでは、アプリ用の SNS ログインができるまで押せない', () => {
-    vi.stubEnv('VITE_OAUTH_ENABLED', 'true')
-    vi.mocked(isNativeApp).mockReturnValue(true)
-    try {
-      render(<OAuthButtons />)
+  describe('アプリ', () => {
+    beforeEach(() => {
+      vi.mocked(isNativeApp).mockReturnValue(true)
+      vi.mocked(getAppPlatform).mockReturnValue('ios')
+    })
+
+    afterEach(() => {
+      vi.mocked(isNativeApp).mockReturnValue(false)
+      vi.mocked(getAppPlatform).mockReturnValue('web')
+    })
+
+    const buttonNames = () => screen.getAllByRole('button').map(button => button.textContent)
+
+    it('Spec#163 - iOS では、「Apple で続ける」をいちばん上に出す', () => {
+      render(<OAuthButtons enabled />)
+
+      expect(buttonNames()).toEqual(['Apple で続ける', 'Google で続ける', 'LINE で続ける'])
+    })
+
+    it('Spec#163 - Android では、「Apple で続ける」を出さない', () => {
+      vi.mocked(getAppPlatform).mockReturnValue('android')
+
+      render(<OAuthButtons enabled />)
+
+      expect(buttonNames()).toEqual(['Google で続ける', 'LINE で続ける'])
+    })
+
+    it.each([
+      ['Apple で続ける', 'apple'],
+      ['Google で続ける', 'google'],
+      ['LINE で続ける', 'line'],
+    ])('Spec#163 - 「%s」を押したら、ページを移らずに、選んだ相手を知らせる', async (name, provider) => {
+      const onSelectInApp = vi.fn()
+      render(<OAuthButtons enabled onSelectInApp={onSelectInApp} />)
+
+      await userEvent.click(screen.getByRole('button', { name }))
+
+      expect(onSelectInApp).toHaveBeenCalledWith(provider)
+      expect(window.location.href).toBe('')
+    })
+
+    it('Spec#163 - ログインの処理中は、どのボタンも押せない', () => {
+      render(<OAuthButtons enabled disabled />)
 
       screen.getAllByRole('button').forEach(button => expect(button).toBeDisabled())
-    } finally {
-      vi.mocked(isNativeApp).mockReturnValue(false)
-      vi.unstubAllEnvs()
-    }
+    })
+  })
+
+  it('Spec#163 - Web では、「Apple で続ける」を出さない', () => {
+    render(<OAuthButtons enabled />)
+
+    expect(screen.queryByRole('button', { name: 'Apple で続ける' })).not.toBeInTheDocument()
   })
 
   // ---------- 基本レンダリング（Spec#104 でラベル「〇〇で続ける」に統一） ----------

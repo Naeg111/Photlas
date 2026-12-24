@@ -10,6 +10,7 @@ import EmailVerificationPage from './pages/EmailVerificationPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage'
 import OAuthCallbackPage from './pages/OAuthCallbackPage'
+import AppLoginReturnPage from './pages/AppLoginReturnPage'
 import AboutPage from './pages/AboutPage'
 import PrivacyPolicyStandalonePage from './pages/PrivacyPolicyStandalonePage'
 import TermsOfServiceStandalonePage from './pages/TermsOfServiceStandalonePage'
@@ -76,7 +77,6 @@ import { useDialogState } from './hooks/useDialogState'
 import { useHeadingIndicator, isHeadingIndicatorAvailable } from './hooks/useHeadingIndicator'
 import { transformMonths, transformTimesOfDay, transformWeathers, transformDeviceTypes, transformCategories, categoryNamesToIds } from './utils/filterTransform'
 import { fetchCategories } from './utils/apiClient'
-import { apiFetch } from './utils/apiFetch'
 import { queryLocationPermission, type LocationPermission } from './utils/geolocation'
 import { isNativeApp } from './utils/nativeApp'
 import { authFetch } from './utils/authFetch'
@@ -86,7 +86,9 @@ import { ROLE_ADMIN } from './utils/codeConstants'
 import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './config/app'
 import { useModerationNotice } from './hooks/useModerationNotice'
 import { useOAuthLoginToast } from './hooks/useOAuthLoginToast'
+import { useAppLinks } from './hooks/useAppLinks'
 import { useCanonicalUrl } from './hooks/useCanonicalUrl'
+import { useCompleteLogin } from './hooks/useCompleteLogin'
 import { SlidersHorizontal, Menu, Plus, Minus, LocateFixed, Search } from 'lucide-react'
 import { CompassIcon } from './components/CompassIcon'
 import { Button } from './components/ui/button'
@@ -125,7 +127,8 @@ interface MainContentProps {
  * useAuthを使用するためAuthProvider内で使用
  */
 function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Readonly<MainContentProps>) {
-  const { user, login, logout, isAuthenticated, getAuthToken } = useAuth()
+  const { user, logout, isAuthenticated, getAuthToken } = useAuth()
+  const completeLogin = useCompleteLogin()
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
@@ -251,9 +254,7 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
 
   // Spec#58: ディープリンク用の写真ID
   const { photoId: deepLinkPhotoIdParam } = useParams<{ photoId?: string }>()
-  const [deepLinkPhotoId, setDeepLinkPhotoId] = useState<number | undefined>(
-    deepLinkPhotoIdParam ? Number(deepLinkPhotoIdParam) : undefined
-  )
+  const [deepLinkPhotoId, setDeepLinkPhotoId] = useState<number | undefined>(undefined)
 
   // プロフィールダイアログのスライドダウン状態
   const [profileSlideDown, setProfileSlideDown] = useState(false)
@@ -331,9 +332,13 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
   // - usernameTemporary=true → 仮表示名設定ダイアログを表示（§4.18）
   // 失敗時の挙動は §4.17 を参照（401: 自動ログアウト、5xx/ネットワーク: エラートースト+再試行）
   // 重複実行防止のため、useRef で 1 度だけ実行する。
+  // Spec#163: ログアウトしたら、次にログインした人をもう一度確かめる（アプリはページを読み直さないため）。
   const usersMeCheckedRef = useRef(false)
   useEffect(() => {
-    if (!isAuthenticated) return
+    if (!isAuthenticated) {
+      usersMeCheckedRef.current = false
+      return
+    }
     if (usersMeCheckedRef.current) return
     usersMeCheckedRef.current = true
     if (!getAuthToken()) return
@@ -387,23 +392,10 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
   }, [isAuthenticated])  // 認証状態が確定したら 1 度だけ実行（usersMeCheckedRef で多重実行防止）
 
   // Spec#99: リンク確認成功時のハンドラ。
-  // ダイアログから受け取った token + email で /users/me を取得し、auth.login で認証状態を反映する。
-  const handleLinked = useCallback(async (token: string, email: string) => {
+  // ダイアログから受け取った token で /users/me を取得し、認証状態を反映する。
+  const handleLinked = useCallback(async (token: string) => {
     try {
-      const response = await apiFetch(`${API_V1_URL}/users/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!response.ok) {
-        throw new Error(`failed to fetch user profile: ${response.status}`)
-      }
-      const userData = await response.json()
-      login({
-        userId: userData.userId,
-        username: userData.username,
-        email: userData.email ?? email,
-        role: userData.role,
-        language: userData.language,
-      }, token, true)
+      await completeLogin(token)
       // Spec#144: 連携フローは「ログインしました」を別途出さず、この1トーストに集約する
       toast.success(t('auth.linkedAndLoggedIn'))
     } catch {
@@ -411,14 +403,38 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
     } finally {
       setLinkConfirmation(null)
     }
-  }, [login, t])
+  }, [completeLogin, t])
+
+  /** 写真詳細を、何も選んでいない状態に戻す */
+  const resetPhotoDetail = () => {
+    setSelectedSpotIds(null)
+    setShootingLocationPreview(null)
+    mapRef.current?.clearShootingLocationPin()
+    setProfilePhotoId(undefined)
+    setProfileSlideDown(false)
+    setIsPhotoFromProfile(false)
+  }
+
+  /** リンクの写真を開く。ほかに開いている画面は、すべて閉じる */
+  const openLinkedPhoto = (photoId: number) => {
+    resetPhotoDetail()
+    isInPreviewRef.current = false
+    isPhotoFromProfileRef.current = false
+    setViewingUser(null)
+    setDeepLinkPhotoId(photoId)
+    dialog.openOnly('photoDetail')
+  }
 
   // Spec#58: ディープリンクでPhotoDetailDialogを自動表示
+  // Spec#163: アプリでは、使っている途中にもリンクが開かれる（location.key は、同じ写真のリンクでも毎回変わる）。
   useEffect(() => {
-    if (deepLinkPhotoId) {
-      dialog.open('photoDetail')
-    }
-  }, [deepLinkPhotoId])
+    if (deepLinkPhotoIdParam) openLinkedPhoto(Number(deepLinkPhotoIdParam))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkPhotoIdParam, location.key])
+
+  // Spec#163: ログインの途中の画面が出ている間は、リンクの写真を出さずに待つ
+  const isFinishingLogin = linkConfirmation !== null || showTermsDialog || showUsernameDialog
+  const shownLinkedPhotoId = isFinishingLogin ? undefined : deepLinkPhotoId
 
   // カテゴリマップの取得
   useEffect(() => {
@@ -783,6 +799,7 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
         onShowSignUp={handleSignUpClick}
         onShowPasswordReset={() => dialog.open('passwordReset')}
         triggeredFromWall={loginFromWall}
+        onLinkRequired={setLinkConfirmation}
       />
 
       {/* Spec#104: SignUpMethodDialog / OAuthSignUpDialog を削除（新規登録フロー簡素化） */}
@@ -922,22 +939,19 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
 
       {/* PhotoDetailDialog - 写真詳細表示 */}
       {/* Spec#130: 元々条件付きマウントだったため、Suspense でラップするだけで lazy 化対応 */}
-      {(selectedSpotIds !== null || deepLinkPhotoId || profilePhotoId) && (
+      {(selectedSpotIds !== null || shownLinkedPhotoId || profilePhotoId) && (
         <Suspense fallback={null}>
           <PhotoDetailDialog
+            // Spec#163: リンクの写真に切り替えるときに作り直し、前の写真の状態（編集中の内容など）を残さない
+            key={shownLinkedPhotoId}
             open={dialog.isOpen('photoDetail')}
             spotIds={selectedSpotIds ?? []}
-            singlePhotoId={deepLinkPhotoId || profilePhotoId}
+            singlePhotoId={shownLinkedPhotoId || profilePhotoId}
             onClose={() => {
               // プレビューモード中はダイアログを閉じない（Radix flushSync対策）
               if (isInPreviewRef.current) return
               dialog.close('photoDetail')
-              setSelectedSpotIds(null)
-              setShootingLocationPreview(null)
-              mapRef.current?.clearShootingLocationPin()
-              setProfilePhotoId(undefined)
-              setProfileSlideDown(false)
-              setIsPhotoFromProfile(false)
+              resetPhotoDetail()
               // Radix DismissableLayerのフォーカス復帰処理完了後にrefクリア
               setTimeout(() => { isPhotoFromProfileRef.current = false }, 300)
               // Spec#58: ディープリンクから閉じた場合はトップページに遷移
@@ -1072,6 +1086,12 @@ function MainApp() {
   )
 }
 
+/** Spec#163: リンクからアプリが開かれるのを、どのページでも受け取る。AuthProvider の中で使うため、部品に分けている */
+function AppLinkListener() {
+  useAppLinks()
+  return null
+}
+
 /**
  * App コンポーネント
  * ルーティングとAuthProviderを管理
@@ -1081,6 +1101,7 @@ function App() {
     <AuthProvider>
       {/* スマホ横向き時は全ページ共通で縦向きを促す（レイアウトが崩れるため） */}
       <RotateToPortraitOverlay />
+      <AppLinkListener />
       {/* Spec#130: lazy 化したページの読み込み中は RouteFallback を表示 */}
       <Suspense fallback={<RouteFallback />}>
         <Routes>
@@ -1090,6 +1111,7 @@ function App() {
           <Route path="/review-location" element={<ReviewLocationPage />} />
           <Route path="/confirm-email-change" element={<ConfirmEmailChangePage />} />
           <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
+          <Route path="/app/auth/callback" element={<AppLoginReturnPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/privacy-policy" element={<PrivacyPolicyStandalonePage />} />
           <Route path="/terms-of-service" element={<TermsOfServiceStandalonePage />} />

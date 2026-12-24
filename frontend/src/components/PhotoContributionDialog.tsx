@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLeaveGuard } from '../hooks/useLeaveGuard'
 import { usePhotoBatch, type PhotoBatch, type UsePhotoBatchOptions } from '../hooks/usePhotoBatch'
 import { fetchTags } from '../utils/tagsApi'
 import { DialogScrollArea } from './DialogScrollArea'
@@ -45,7 +46,12 @@ function PhotoContributionScreen({
 }: Readonly<Omit<PhotoContributionDialogProps, 'open'>>) {
   const { t } = useTranslation()
   const allTags = useKeywordTags()
-  const close = () => onOpenChange(false)
+  // Spec#163: 閉じたあとに続けてすること（リンクから開く画面へ移るなど）
+  const proceedAfterCloseRef = useRef<(() => void) | null>(null)
+  const close = () => {
+    onOpenChange(false)
+    proceedAfterCloseRef.current?.()
+  }
   const batch = usePhotoBatch({ allTags, onFinished: close, onUnauthorized, onPhotosPosted })
   const { phase, drafts } = batch
 
@@ -58,13 +64,20 @@ function PhotoContributionScreen({
   const selectedPhoto = view.kind === 'list' ? undefined : drafts.find((draft) => draft.id === view.photoId)
   const showList = () => setView(LIST_VIEW)
 
-  const requestClose = () => {
+  const requestClose = (proceedAfterClose: (() => void) | null = null) => {
+    proceedAfterCloseRef.current = proceedAfterClose
     if (isSafeToClose) close()
     else setIsCloseRequested(true)
   }
+  useLeaveGuard(requestClose)
+
+  const cancelClose = () => {
+    proceedAfterCloseRef.current = null
+    setIsCloseRequested(false)
+  }
 
   return (
-    <Dialog open onOpenChange={requestClose}>
+    <Dialog open onOpenChange={() => requestClose()}>
       <DialogContent
         className="max-h-[90vh]"
         style={{ display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden', maxHeight: '90dvh' }}
@@ -115,7 +128,7 @@ function PhotoContributionScreen({
               {t('photoBatch.backToList')}
             </Button>
           ) : (
-            <ListActions batch={batch} onClose={requestClose} />
+            <ListActions batch={batch} onClose={() => requestClose()} />
           )}
         </div>
 
@@ -123,7 +136,7 @@ function PhotoContributionScreen({
           open={isCloseRequested && !isSafeToClose}
           phase={phase}
           restCount={drafts.filter((draft) => draft.status !== 'completed').length}
-          onCancel={() => setIsCloseRequested(false)}
+          onCancel={cancelClose}
           onConfirm={close}
         />
       </DialogContent>

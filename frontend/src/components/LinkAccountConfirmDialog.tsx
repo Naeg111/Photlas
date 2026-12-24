@@ -3,19 +3,22 @@ import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { Button } from './ui/button'
 import { API_V1_URL } from '../config/api'
+import { AppNetworkError } from '../native/appAuth'
+import { confirmLinkInApp } from '../native/appSocialLogin'
 import { ApiError } from '../utils/apiClient'
 import { fetchJson } from '../utils/fetchJson'
+import { isNativeApp } from '../utils/nativeApp'
 import { translateErrorCode } from '../utils/apiErrorMessage'
 
 interface LinkAccountConfirmDialogProps {
   open: boolean
   /** OAuthCallbackPage 経由で渡される短命トークン（hex 64 文字） */
   linkConfirmationToken: string
-  /** プロバイダ表示用（"GOOGLE" | "LINE"） */
+  /** プロバイダ表示用（"GOOGLE" | "LINE" | "APPLE"） */
   provider: string
   onClose: () => void
-  /** リンク成功時に JWT とメールアドレスを親に渡す */
-  onLinked: (token: string, email: string) => void
+  /** リンク成功時に JWT を親に渡す */
+  onLinked: (token: string) => void
 }
 
 /**
@@ -42,20 +45,14 @@ export default function LinkAccountConfirmDialog({
     setErrorMessage('')
     setIsLoading(true)
     try {
-      const response = await fetchJson<{ token: string; email: string }>(
-        `${API_V1_URL}/auth/oauth2/confirm-link`,
-        {
-          method: 'POST',
-          body: { token: linkConfirmationToken },
-        }
-      )
-      onLinked(response.token, response.email)
+      // Spec#163: アプリでは、更新用トークンを画面側に渡さないよう、ネイティブ側が通信する
+      onLinked(await (isNativeApp() ? confirmLinkInApp : confirmLinkOnWeb)(linkConfirmationToken))
       onClose()
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMessage(translateErrorCode(err.code, t, 'auth.errorOccurred'))
       } else {
-        setErrorMessage(t('auth.errorOccurred'))
+        setErrorMessage(t(err instanceof AppNetworkError ? 'app.networkError' : 'auth.errorOccurred'))
       }
     } finally {
       setIsLoading(false)
@@ -104,12 +101,22 @@ export default function LinkAccountConfirmDialog({
   )
 }
 
+async function confirmLinkOnWeb(linkConfirmationToken: string): Promise<string> {
+  const { token } = await fetchJson<{ token: string }>(`${API_V1_URL}/auth/oauth2/confirm-link`, {
+    method: 'POST',
+    body: { token: linkConfirmationToken },
+  })
+  return token
+}
+
 function formatProvider(code: string): string {
   switch (code) {
     case 'GOOGLE':
       return 'Google'
     case 'LINE':
       return 'LINE'
+    case 'APPLE':
+      return 'Apple'
     default:
       return code
   }

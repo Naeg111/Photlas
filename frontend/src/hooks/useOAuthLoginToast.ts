@@ -66,6 +66,8 @@ export function useOAuthLoginToast({
     if (sessionStorage.getItem(OAUTH_LOGIN_TOAST_FLAG_KEY) === '1') {
       // フラグは成功時のみ消費する（5xx/ネットワークエラー時は残し、再試行成功で発火させる）
       sessionStorage.removeItem(OAUTH_LOGIN_TOAST_FLAG_KEY)
+      // Spec#163: アプリはページを読み直さないので、ログインし直したときにもう一度出せるようにする
+      firedRef.current = false
       setIsPending(true)
     }
   }, [])

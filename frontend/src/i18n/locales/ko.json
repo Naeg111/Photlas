@@ -91,6 +91,7 @@
     "accountSuspended": "계정이 정지되었습니다. 고객센터에 문의해 주세요.",
     "sessionExpired": "세션이 만료되었습니다. 다시 로그인해 주세요",
     "oauth": {
+      "continueWithApple": "Apple로 계속하기",
       "continueWithGoogle": "Google로 계속하기",
       "continueWithLine": "LINE으로 계속하기",
       "consentNotice": "선택하면 이용약관 및 개인정보처리방침에 동의한 것으로 간주됩니다",
@@ -731,6 +732,12 @@
     "retry": "다시 시도",
     "networkError": "연결할 수 없습니다. 통신 상태를 확인한 후 다시 시도해 주세요.",
     "adminLoginNotAllowed": "관리자는 웹에서 로그인해 주세요",
+    "loginIncomplete": "로그인을 완료하지 못했습니다. 다시 시도해 주세요.",
+    "loginReturn": {
+      "title": "앱으로 돌아가 주세요",
+      "description": "로그인은 Photlas 앱에서 계속됩니다.",
+      "open": "앱에서 열기"
+    },
     "updateRequired": {
       "title": "앱을 업데이트해 주세요",
       "description": "사용 중인 버전의 Photlas는 더 이상 사용할 수 없습니다. App Store에서 최신 버전으로 업데이트해 주세요.",
