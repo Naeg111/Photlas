@@ -6,7 +6,7 @@
  */
 
 export interface AppBuild {
-  /** API の呼び先。画面側の VITE_API_URL と、ネイティブ側のログインの通信で使う */
+  /** API の呼び先。画面側の VITE_API_URL と、ネイティブ側のログインの通信・戻り先で使う。本番用は WEB_ORIGIN と同じにする */
   apiUrl: string
   /** 開発用か。WebView の中身を調べる機能や、ローカルへの http は開発用だけで許す */
   isDevelopment: boolean

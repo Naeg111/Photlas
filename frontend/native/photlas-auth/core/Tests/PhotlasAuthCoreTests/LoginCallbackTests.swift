@@ -27,6 +27,7 @@ final class LoginCallbackTests: XCTestCase {
             "photlas://app/auth/callback?code=abc",
             "https://photlas.jp/app/auth/callback",
             "https://photlas.jp/app/auth/callback?code=",
+            "https://photlas.jp/app/auth/callback?token=abc",
             "https://photlas.jp/app/auth/callback?code=abc&code=def",
             "https://photlas.jp/app/auth/callback?code=abc&error=USER_SUSPENDED"
         ]

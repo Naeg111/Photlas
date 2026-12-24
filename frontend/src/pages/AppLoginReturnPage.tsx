@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { useRobotsNoindex } from '../hooks/useRobotsNoindex'
+import { WEB_ORIGIN } from '../utils/webPageUrl'
 
 /** URL から受け取って、アプリに渡すもの。どちらか1つだけが付く */
 const PASSED_PARAMS = ['code', 'error'] as const
@@ -40,5 +41,5 @@ function buildAndroidAppUrl(searchParams: URLSearchParams): string | null {
   if (!name) return null
 
   const query = `${name}=${encodeURIComponent(searchParams.get(name) ?? '')}`
-  return `intent://photlas.jp/app/auth/callback?${query}#Intent;scheme=https;package=jp.photlas.app;end`
+  return `intent://${new URL(WEB_ORIGIN).host}/app/auth/callback?${query}#Intent;scheme=https;package=jp.photlas.app;end`
 }

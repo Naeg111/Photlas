@@ -372,6 +372,22 @@ final class SocialLoginTests: XCTestCase {
         XCTAssertEqual(second, .incomplete)
     }
 
+    func test_finish_codeRejected_usesUpVerifier() async throws {
+        // Given: アプリが閉じられたあと、ほかの人が作ったコード付きのリンクを開かされる
+        pendingStore.put(PendingLogin(codeVerifier: "saved-verifier", startedAt: clock.now))
+        await server.prepare(.response(.json(400, #"{"code":"EXCHANGE_CODE_INVALID"}"#)))
+
+        // When
+        let outcome = await try makeLogin().finish(returnedURL: returnedURL)
+
+        // Then: ログインはできない。合言葉は1回しか使えない決まりなので、本人もやり直しになる
+        XCTAssertEqual(outcome, .failed(.rejected(ServerRejection(
+            status: 400, body: #"{"code":"EXCHANGE_CODE_INVALID"}"#, retryAfter: nil
+        ))))
+        XCTAssertNil(store.current)
+        XCTAssertNil(pendingStore.current)
+    }
+
     func test_finish_clockMovedBack_isNotAccepted() async throws {
         // Given: 端末の時計を戻しても、期限を延ばせない
         pendingStore.put(PendingLogin(codeVerifier: "saved-verifier", startedAt: clock.now))
