@@ -52,6 +52,12 @@ describe('Spec#163 - iOS のプロジェクトの設定', () => {
     expect(readBuildSettings('PRODUCT_BUNDLE_IDENTIFIER')).toEqual(new Set(['jp.photlas.app']))
   })
 
+  it('ホーム画面でも、OS のログインの確認でも、アプリの名前が Photlas と出る', () => {
+    const plist = readIosFile('App/Info.plist')
+    expect(plist).toMatch(/<key>CFBundleDisplayName<\/key>\s*<string>Photlas<\/string>/)
+    expect(plist).toMatch(/<key>CFBundleName<\/key>\s*<string>Photlas<\/string>/)
+  })
+
   it('iPhone は縦だけ、iPad は縦と横のどちらでも使える', () => {
     expect(readPlistArray('UISupportedInterfaceOrientations')).toEqual(['UIInterfaceOrientationPortrait'])
     expect(readPlistArray('UISupportedInterfaceOrientations~ipad')).toEqual([
