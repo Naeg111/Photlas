@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useRobotsNoindex } from '../hooks/useRobotsNoindex'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { API_V1_URL } from '../config/api'
 import { OAUTH_LOGIN_TOAST_FLAG_KEY } from '../config/app'
 import { applyAccountLanguage } from '../i18n'
-import { apiFetch } from '../utils/apiFetch'
 import { AUTH_CHANGED_EVENT, getAuthStorage } from '../utils/authStorage'
+import { fetchLoginUser } from '../utils/fetchLoginUser'
+import { translateOAuthErrorCode } from '../utils/socialLoginErrorMessage'
 
 /**
  * Spec#81 Phase 5a - OAuth コールバックページ。
@@ -39,7 +41,7 @@ export default function OAuthCallbackPage() {
     const errorCode = params.get('error')
     if (errorCode) {
       setStatus('error')
-      setErrorMessage(resolveErrorMessage(errorCode, t))
+      setErrorMessage(translateOAuthErrorCode(errorCode, t))
       return
     }
 
@@ -110,19 +112,6 @@ function parseFragment(hash: string): URLSearchParams {
 }
 
 /**
- * エラーコードを i18n メッセージに変換する。未知のコードは汎用メッセージにフォールバック。
- */
-function resolveErrorMessage(code: string, t: (key: string) => string): string {
-  const key = `auth.oauth.errors.${code}`
-  const translated = t(key)
-  // i18next は未定義キーの場合キー自身を返す
-  if (translated === key) {
-    return t('auth.oauth.errors.OAUTH_UNKNOWN_ERROR')
-  }
-  return translated
-}
-
-/**
  * JWT を使って /users/me からユーザー情報を取得し、AuthContext にログインさせてリダイレクトする。
  *
  * <p>AuthContext の login は User オブジェクトを要求するため、JWT だけでは足りず
@@ -132,29 +121,15 @@ async function completeLogin(
   accessToken: string,
   navigate: (path: string, opts?: { replace?: boolean; state?: unknown }) => void
 ): Promise<void> {
-  const { API_V1_URL } = await import('../config/api')
-
-  const response = await apiFetch(`${API_V1_URL}/users/me`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!response.ok) {
-    throw new Error(`failed to fetch user profile: ${response.status}`)
-  }
-  const userData = await response.json()
+  const user = await fetchLoginUser(accessToken)
 
   // OAuth ログインは、いつもログインを保持する（localStorage に保存する）。
   // ここではフックの useAuth().login を呼べないため、保存先に直接書き、下のイベントで AuthProvider に知らせる
-  getAuthStorage().save(accessToken, JSON.stringify({
-    userId: userData.userId,
-    username: userData.username,
-    email: userData.email,
-    role: userData.role,
-    language: userData.language,
-  }), true)
+  getAuthStorage().save(accessToken, JSON.stringify(user), true)
 
   // Spec#93: ログイン後は DB の言語設定で表示言語と localStorage を上書きする。
   // PWA では直後に画面を読み直すため、localStorage への保存を先に済ませておく（applyAccountLanguage 内で同期的に保存）。
-  void applyAccountLanguage(userData.language)
+  void applyAccountLanguage(user.language)
 
   // Spec#144: OAuth ログイン操作が「今」完了したことを示すフラグをセットする。
   // App.tsx（MainContent）の /users/me チェックがこれを読み、受動的な起動と区別して

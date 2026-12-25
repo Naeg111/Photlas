@@ -12,7 +12,7 @@ import { AUTH_CHANGED_EVENT, getAuthStorage } from '../utils/authStorage'
 import { readJwtPayload } from '../utils/jwt'
 import { clearViewedPhotoIds } from '../utils/registrationWall'
 
-interface User {
+export interface User {
   userId: number
   username: string
   email: string

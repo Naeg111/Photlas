@@ -8,6 +8,7 @@ import { Checkbox } from './ui/checkbox'
 import { Eye, EyeOff } from 'lucide-react'
 import { API_V1_URL } from '../config/api'
 import { AppNetworkError } from '../native/appAuth'
+import { loginWithProviderInApp, type SocialLoginProvider } from '../native/appSocialLogin'
 import { useAuth } from '../contexts/AuthContext'
 import { toast } from 'sonner'
 import { ApiError } from '../utils/apiClient'
@@ -15,6 +16,8 @@ import { fetchJson } from '../utils/fetchJson'
 import { isNativeApp } from '../utils/nativeApp'
 import { getRateLimitInlineMessage } from '../utils/notifyIfRateLimited'
 import { requestLogin } from '../utils/requestLogin'
+import { getSocialLoginErrorMessage } from '../utils/socialLoginErrorMessage'
+import { useCompleteLogin } from '../hooks/useCompleteLogin'
 import { useRateLimitCooldown } from '../hooks/useRateLimitCooldown'
 import OAuthButtons from './OAuthButtons'
 import { trackRegistrationWallEvent } from '../utils/registrationWallAnalytics'
@@ -36,6 +39,8 @@ interface LoginDialogProps {
    * ログイン成功時に registration_wall_login_success イベントを送信する目印。
    */
   triggeredFromWall?: boolean
+  /** Spec#163: アプリの SNS ログインで、すでにあるアカウントとの連携の確認が必要なとき */
+  onLinkRequired?: (request: { token: string; provider: string }) => void
 }
 
 export function LoginDialog({
@@ -44,9 +49,11 @@ export function LoginDialog({
   onShowSignUp,
   onShowPasswordReset,
   triggeredFromWall = false,
+  onLinkRequired,
 }: Readonly<LoginDialogProps>) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { login } = useAuth()
+  const completeLogin = useCompleteLogin()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
@@ -146,6 +153,27 @@ export function LoginDialog({
     }
   }
 
+  /** Spec#163: アプリでの Google・LINE・Apple のログイン。途中で閉じたときは、何も出さない */
+  const handleSocialLogin = async (provider: SocialLoginProvider) => {
+    setError('')
+    setIsEmailNotVerified(false)
+    setIsLoading(true)
+    try {
+      const result = await loginWithProviderInApp(provider, i18n.language)
+      if (result.status === 'cancelled') return
+      if (result.status === 'loggedIn') {
+        await completeLogin(result.accessToken, { showsLoginToast: true })
+      } else {
+        onLinkRequired?.({ token: result.linkConfirmationToken, provider: result.provider })
+      }
+      onOpenChange(false)
+    } catch (err) {
+      setError(getSocialLoginErrorMessage(err, t))
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   /**
    * 認証メール再送ハンドラー
    */
@@ -197,7 +225,7 @@ export function LoginDialog({
         <div className="space-y-5 mt-4">
           {/* Spec#81 Phase 8d: SNS ログインボタンを最上部に配置、次に <hr> 区切り線 */}
           {/* Spec#104: variant プロパティを削除（ラベル「〇〇で続ける」に統一） */}
-          <OAuthButtons hideDivider={true} />
+          <OAuthButtons hideDivider={true} disabled={isLoading} onSelectInApp={handleSocialLogin} />
           {/* Spec#104: OAuth ボタン下に注記テキストを表示（同意の sign-in-wrap パターン） */}
           <p className="text-xs text-gray-500 text-center mt-2">
             {t('auth.oauth.consentNotice')}

@@ -91,6 +91,7 @@
     "accountSuspended": "您的帳號已被停用。請聯絡客服。",
     "sessionExpired": "登入已逾時，請重新登入",
     "oauth": {
+      "continueWithApple": "使用 Apple 繼續",
       "continueWithGoogle": "使用 Google 繼續",
       "continueWithLine": "使用 LINE 繼續",
       "consentNotice": "選擇即表示您同意服務條款和隱私政策",
@@ -731,6 +732,12 @@
     "retry": "重試",
     "networkError": "無法連線。請確認網路狀態後再試一次。",
     "adminLoginNotAllowed": "管理員請透過網頁版登入",
+    "loginIncomplete": "無法完成登入。請再試一次。",
+    "loginReturn": {
+      "title": "請返回應用程式",
+      "description": "請在 Photlas 應用程式中繼續登入。",
+      "open": "在應用程式中開啟"
+    },
     "updateRequired": {
       "title": "請更新應用程式",
       "description": "您使用的 Photlas 版本已無法繼續使用。請在 App Store 更新至最新版本。",

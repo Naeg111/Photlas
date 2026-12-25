@@ -3,7 +3,7 @@ import type { NativeAuth } from '../utils/appAuthStorage'
 import { parseRetryAfter } from '../utils/fetchJson'
 import { notifyIfMaintenance } from '../utils/maintenance'
 import type { LoginCredentials, LoginResponse } from '../utils/requestLogin'
-import { PhotlasAuth, type NativeLoginAnswer } from './photlasAuth'
+import { PhotlasAuth, type NativeLoginFailure } from './photlasAuth'
 
 /** Spec#163: アプリで、サーバーの答えが届かなかったときのエラー（電波なし・時間切れなど） */
 export class AppNetworkError extends Error {
@@ -19,20 +19,24 @@ export class AppNetworkError extends Error {
  */
 export async function loginInApp(credentials: LoginCredentials): Promise<LoginResponse> {
   const answer = await PhotlasAuth.login(credentials)
-  switch (answer.status) {
-    case 'loggedIn':
-      return { user: JSON.parse(answer.userJson), token: answer.accessToken }
+  if (answer.status !== 'loggedIn') throw buildLoginError(answer)
+  return { user: JSON.parse(answer.userJson), token: answer.accessToken }
+}
+
+/** ログインできなかった答えを、画面側で扱うエラーにする */
+export function buildLoginError(failure: NativeLoginFailure): Error {
+  switch (failure.status) {
     case 'rejected':
-      throw buildRejectionError(answer)
+      return buildRejectionError(failure)
     case 'unreachable':
-      throw new AppNetworkError()
+      return new AppNetworkError()
     case 'unexpectedAnswer':
-      throw new Error('unexpected login answer')
+      return new Error('unexpected login answer')
   }
 }
 
-function buildRejectionError(answer: Extract<NativeLoginAnswer, { status: 'rejected' }>): ApiError {
-  const { httpStatus, body, retryAfter } = answer
+function buildRejectionError(failure: Extract<NativeLoginFailure, { status: 'rejected' }>): ApiError {
+  const { httpStatus, body, retryAfter } = failure
   const retryAfterSeconds = httpStatus === 429 ? parseRetryAfter(retryAfter ?? null) : undefined
   const error = new ApiError(`Login failed: ${httpStatus}`, httpStatus, retryAfterSeconds, parseBody(body))
   notifyIfMaintenance(error.code)

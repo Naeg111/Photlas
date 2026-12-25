@@ -35,6 +35,21 @@ describe('useDialogState', () => {
     expect(result.current.state.login).toBe(false)
   })
 
+  it('Spec#163 - openOnly()で指定したダイアログだけが開き、ほかは閉じる', () => {
+    const { result } = renderHook(() => useDialogState())
+    act(() => {
+      result.current.open('login')
+      result.current.open('lightbox')
+    })
+
+    act(() => {
+      result.current.openOnly('photoDetail')
+    })
+
+    const openNames = Object.entries(result.current.state).filter(([, isOpen]) => isOpen).map(([name]) => name)
+    expect(openNames).toEqual(['photoDetail'])
+  })
+
   it('toggle()で開閉状態が反転する', () => {
     const { result } = renderHook(() => useDialogState())
 

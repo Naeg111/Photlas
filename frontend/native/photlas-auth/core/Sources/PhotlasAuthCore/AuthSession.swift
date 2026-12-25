@@ -63,16 +63,21 @@ public actor AuthSession {
     public func login(email: String, password: String) async -> Result<LoginResult, AuthFailure> {
         let result = await api.login(email: email, password: password)
         return result.map { issued in
-            forget()
-            let isSaved = keep(StoredSession(
-                refreshToken: issued.refreshToken,
-                accessToken: issued.accessToken,
-                userJSON: issued.userJSON
-            ))
-            // 保存できていないのに目印を付けると、消し損ねた前の人のログインを、次の起動で読み戻してしまう
-            if isSaved { installMarker.mark() }
+            begin(issued)
             return LoginResult(accessToken: issued.accessToken, userJSON: issued.userJSON)
         }
+    }
+
+    /// 受け取ったログインを始める。前のログインが残っていれば消す。
+    func begin(_ issued: IssuedLogin) {
+        forget()
+        let isSaved = keep(StoredSession(
+            refreshToken: issued.refreshToken,
+            accessToken: issued.accessToken,
+            userJSON: issued.userJSON
+        ))
+        // 保存できていないのに目印を付けると、消し損ねた前の人のログインを、次の起動で読み戻してしまう
+        if isSaved { installMarker.mark() }
     }
 
     /// 通行証を取り直す。同時に何度呼ばれても、通信は1回にまとめる。
@@ -147,7 +152,7 @@ private extension AuthSession {
         }
     }
 
-    func finishRenewal(with tokens: RenewedTokens, userJSON: String) -> RenewalOutcome {
+    func finishRenewal(with tokens: IssuedTokens, userJSON: String) -> RenewalOutcome {
         keep(StoredSession(
             refreshToken: tokens.refreshToken,
             accessToken: tokens.token,

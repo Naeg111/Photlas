@@ -8,7 +8,7 @@ const mockFetch = vi.fn()
 
 function renderDialog(overrides?: {
   onClose?: () => void
-  onLinked?: (token: string, email: string) => void
+  onLinked?: (token: string) => void
   provider?: string
 }) {
   return render(
@@ -60,7 +60,7 @@ describe('LinkAccountConfirmDialog', () => {
     expect(JSON.parse(options.body)).toEqual({ token: 'abc123' })
 
     await waitFor(() => {
-      expect(onLinked).toHaveBeenCalledWith('new.jwt.abc', 'alice@example.com')
+      expect(onLinked).toHaveBeenCalledWith('new.jwt.abc')
       expect(onClose).toHaveBeenCalled()
     })
   })

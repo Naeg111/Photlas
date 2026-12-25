@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
+import { leaveScreen } from '../hooks/useLeaveGuard'
 import i18n from '../i18n'
 import { analyzedPhoto, apiError, filledDraft, postQuota, readyDraft } from '../test/photoBatch'
 import { analyzeDraft } from '../utils/analyzeDraft'
@@ -358,6 +359,46 @@ describe('PhotoContributionDialog', () => {
       await click('キャンセル')
       await act(async () => finish({ photoId: 1, hasIgnoredEdits: false }))
       expect(confirmation()).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Spec#163: 投稿の途中で、リンクが開かれたとき', () => {
+    const confirmation = () => screen.queryByRole('alertdialog')
+
+    it('写真を選んでいなければ、確認なしで閉じてリンクを開く', async () => {
+      const openLink = vi.fn()
+      await openDialog()
+
+      act(() => leaveScreen(openLink))
+
+      expect(callbacks.onOpenChange).toHaveBeenCalledWith(false)
+      expect(openLink).toHaveBeenCalledOnce()
+    })
+
+    it('写真があれば確かめ、「破棄する」のときだけ、閉じてからリンクを開く', async () => {
+      const openLink = vi.fn()
+      await openWith(readyDraft('a'))
+
+      act(() => leaveScreen(openLink))
+      expect(confirmation()).toHaveTextContent('入力した内容を破棄しますか？')
+      expect(openLink).not.toHaveBeenCalled()
+
+      await click('破棄する')
+      expect(openLink).toHaveBeenCalledOnce()
+      expect(callbacks.onOpenChange.mock.invocationCallOrder[0]).toBeLessThan(openLink.mock.invocationCallOrder[0])
+    })
+
+    it('「戻る」で続けたら、あとで投稿画面を閉じてもリンクを開かない', async () => {
+      const openLink = vi.fn()
+      await openWith(readyDraft('a'))
+
+      act(() => leaveScreen(openLink))
+      await click('戻る')
+      await click('キャンセル')
+      await click('破棄する')
+
+      expect(callbacks.onOpenChange).toHaveBeenCalledWith(false)
+      expect(openLink).not.toHaveBeenCalled()
     })
   })
 

@@ -591,6 +591,17 @@ describe('AuthProvider', () => {
         expect(screen.getByTestId('restoring')).toHaveTextContent('Restored')
         expect(screen.getByTestId('username')).toHaveTextContent('testuser')
       })
+
+      it('Spec#163 - 読み戻したユーザー情報が空なら、ログインし直しにする', async () => {
+        // SNS ログインの直後、ユーザー情報を保存する前にアプリが閉じられると、空のまま残る
+        const restore = async () => ({ accessToken: 'token', userJson: '{}', isRenewed: true })
+        setAuthStorage(createAppAuthStorage(buildNativeAuth({ restore })))
+
+        await act(async () => { render(<MockedAuthProvider><TestComponent /></MockedAuthProvider>) })
+
+        expect(screen.getByTestId('restoring')).toHaveTextContent('Restored')
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('Not Authenticated')
+      })
     })
 
     it('Spec#163 - Web では「確認中」にならない', () => {

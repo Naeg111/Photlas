@@ -39,6 +39,8 @@ export interface UseDialogStateReturn {
   state: DialogState
   /** 指定したダイアログを開く */
   open: (name: DialogName) => void
+  /** 指定したダイアログだけを開き、ほかはすべて閉じる */
+  openOnly: (name: DialogName) => void
   /** 指定したダイアログを閉じる */
   close: (name: DialogName) => void
   /** 指定したダイアログの開閉状態を切り替える */
@@ -104,6 +106,10 @@ export function useDialogState(): UseDialogStateReturn {
     setState(prev => ({ ...prev, [name]: true }))
   }, [])
 
+  const openOnly = useCallback((name: DialogName) => {
+    setState({ ...INITIAL_STATE, [name]: true })
+  }, [])
+
   const close = useCallback((name: DialogName) => {
     setState(prev => ({ ...prev, [name]: false }))
   }, [])
@@ -128,11 +134,12 @@ export function useDialogState(): UseDialogStateReturn {
     () => ({
       state,
       open,
+      openOnly,
       close,
       toggle,
       getProps,
       isOpen,
     }),
-    [state, open, close, toggle, getProps, isOpen]
+    [state, open, openOnly, close, toggle, getProps, isOpen]
   )
 }

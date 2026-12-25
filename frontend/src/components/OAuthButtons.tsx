@@ -2,12 +2,16 @@ import { useTranslation } from 'react-i18next'
 import { Button } from './ui/button'
 import { API_BASE_URL } from '../config/api'
 import i18n from '../i18n'
-import { isNativeApp } from '../utils/nativeApp'
+import type { SocialLoginProvider } from '../native/appSocialLogin'
+import { getAppPlatform, isNativeApp } from '../utils/nativeApp'
+import { isOAuthEnabled } from '../utils/oauthEnabled'
+import { AppleIcon } from './icons/AppleIcon'
 import { GoogleIcon } from './icons/GoogleIcon'
 import { LineIcon } from './icons/LineIcon'
 
 /**
  * Spec#81 Phase 5b - Google / LINE 認証ボタン。
+ * Spec#163: iOS アプリでは Apple も出す。アプリではページを移らず、選んだ相手を {@code onSelectInApp} で知らせる。
  * Spec#104 で variant プロパティを削除し、ラベルを「〇〇で続ける」に統一。
  *
  * <p>Phase 8a (Q4) 以降の仕様（継続）:
@@ -27,6 +31,8 @@ interface OAuthButtonsProps {
   hideDivider?: boolean
   /** 外側コンテナに追加するクラス（呼び出し側で下マージン等を調整する用） */
   className?: string
+  /** アプリで、ログインの相手を選んだとき */
+  onSelectInApp?: (provider: SocialLoginProvider) => void
 }
 
 export default function OAuthButtons({
@@ -34,18 +40,24 @@ export default function OAuthButtons({
   disabled = false,
   hideDivider = false,
   className,
+  onSelectInApp,
 }: OAuthButtonsProps) {
   const { t } = useTranslation()
   const oauthEnabled = enabled ?? isOAuthEnabled()
   const effectiveDisabled = disabled || !oauthEnabled
 
-  const handleClick = (provider: 'google' | 'line') => {
+  const handleClick = (provider: SocialLoginProvider) => {
     if (effectiveDisabled) return
+    if (isNativeApp()) {
+      onSelectInApp?.(provider)
+      return
+    }
     const lang = i18n.language || 'ja'
     const base = API_BASE_URL || ''
     window.location.href = `${base}/api/v1/auth/oauth2/authorization/${provider}?lang=${encodeURIComponent(lang)}`
   }
 
+  const appleLabel = t('auth.oauth.continueWithApple')
   const googleLabel = t('auth.oauth.continueWithGoogle')
   const lineLabel = t('auth.oauth.continueWithLine')
 
@@ -57,6 +69,19 @@ export default function OAuthButtons({
           <span className="text-xs text-gray-500">{t('auth.oauth.dividerOr')}</span>
           <div className="flex-1 h-px bg-gray-200" />
         </div>
+      )}
+      {isNativeApp() && getAppPlatform() === 'ios' && (
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full h-11 gap-3 bg-black hover:bg-black/90 text-white hover:text-white border-transparent disabled:bg-gray-200 disabled:text-gray-500"
+          onClick={() => handleClick('apple')}
+          disabled={effectiveDisabled}
+          aria-label={appleLabel}
+        >
+          <AppleIcon className="size-5 shrink-0" />
+          {appleLabel}
+        </Button>
       )}
       <Button
         type="button"
@@ -82,13 +107,4 @@ export default function OAuthButtons({
       </Button>
     </div>
   )
-}
-
-function isOAuthEnabled(): boolean {
-  // Spec#163: アプリ用の SNS ログイン（OS のログイン画面）は PR 5 で作る。それまでは押せないようにする
-  if (isNativeApp()) return false
-  // Vite の型定義に合わせて import.meta.env を any 扱いにはしないが、
-  // テストでは enabled prop で上書きすることを想定
-  const value = (import.meta.env as Record<string, unknown>).VITE_OAUTH_ENABLED
-  return value === 'true' || value === true
 }

@@ -91,6 +91,7 @@
     "accountSuspended": "アカウントが停止されています。詳しくはお問い合わせください。",
     "sessionExpired": "ログインの有効期限が切れました。再度ログインしてください",
     "oauth": {
+      "continueWithApple": "Apple で続ける",
       "continueWithGoogle": "Google で続ける",
       "continueWithLine": "LINE で続ける",
       "consentNotice": "選択することで、利用規約とプライバシーポリシーに同意したものとみなします",
@@ -731,6 +732,12 @@
     "retry": "もう一度試す",
     "networkError": "通信できませんでした。電波の状態を確かめて、もう一度お試しください。",
     "adminLoginNotAllowed": "管理者は Web からログインしてください",
+    "loginIncomplete": "ログインを完了できませんでした。もう一度お試しください。",
+    "loginReturn": {
+      "title": "アプリに戻ってください",
+      "description": "ログインの続きは、Photlas のアプリで行います。",
+      "open": "アプリで開く"
+    },
     "updateRequired": {
       "title": "アップデートしてください",
       "description": "お使いのバージョンの Photlas は、使えなくなりました。App Store で最新版に更新してください。",

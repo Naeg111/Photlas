@@ -5,13 +5,30 @@ import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
  * 更新用トークンはネイティブ側だけで扱うので、ここには出てこない。
  */
 
-export type NativeLoginAnswer =
-  | { status: 'loggedIn'; accessToken: string; userJson: string }
+/** ログインできなかったときの答え。どの方法のログインでも同じ */
+export type NativeLoginFailure =
   /** サーバーが断った。retryAfter は Retry-After ヘッダーの値 */
   | { status: 'rejected'; httpStatus: number; body: string; retryAfter?: string }
   /** 答えが届かなかった（電波なし・時間切れなど） */
   | { status: 'unreachable' }
   | { status: 'unexpectedAnswer' }
+
+export type NativeLoginAnswer =
+  | { status: 'loggedIn'; accessToken: string; userJson: string }
+  | NativeLoginFailure
+
+/** Google・LINE・Apple のログインの答え。ユーザー情報は入っていないので、画面側で取る */
+export type NativeSocialLoginAnswer =
+  | { status: 'loggedIn'; accessToken: string }
+  /** 同じメールアドレスのアカウントがあり、連携してよいかの確認が必要 */
+  | { status: 'linkRequired'; linkConfirmationToken: string; provider: string }
+  /** 利用者がログインの画面を途中で閉じた */
+  | { status: 'cancelled' }
+  /** サーバーが、戻り先の URL にエラーコードを付けて断った */
+  | { status: 'refused'; code: string }
+  /** 最後まで終えられなかった（時間切れ・このアプリで始めていないログインなど） */
+  | { status: 'incomplete' }
+  | NativeLoginFailure
 
 export type NativeRenewalAnswer =
   | { status: 'renewed'; accessToken: string }
@@ -25,6 +42,12 @@ export type NativeRestoreAnswer =
 
 interface PhotlasAuthPlugin {
   login: (options: { email: string; password: string }) => Promise<NativeLoginAnswer>
+  /** Google・LINE でログインする。OS のログイン画面を開き、終わるまで待つ */
+  loginWithProvider: (options: { provider: 'google' | 'line'; language: string }) => Promise<NativeSocialLoginAnswer>
+  loginWithApple: (options: { language: string }) => Promise<NativeSocialLoginAnswer>
+  /** ログインの戻り先の URL から、ログインを終える。OS のログイン画面のほうで受け取る URL なら、何もせず ignored を返す */
+  finishLogin: (options: { url: string }) => Promise<NativeSocialLoginAnswer | { status: 'ignored' }>
+  confirmLink: (options: { token: string }) => Promise<NativeSocialLoginAnswer>
   renew: () => Promise<NativeRenewalAnswer>
   restore: () => Promise<NativeRestoreAnswer>
   saveUser: (options: { userJson: string }) => Promise<void>
