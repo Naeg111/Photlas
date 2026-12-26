@@ -104,9 +104,13 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
 2. **secrets を同期**（§5.6・下記）。
 3. CloudFront の ALB オリジン・A レコードは apply で live な共有 ALB を指すよう自己修復する
    （冬眠で ALB が再作成され DNS が変わってもドリフトしない）。
-4. **本番は、`apply` のあとにデプロイする**。`deploy.yml` の最後で CloudFront のキャッシュの設定を確かめる
-   （`scripts/verify-cloudfront-cache.sh`・Spec#182）ため、逆の順番だと NG になり、デプロイが失敗と表示される。
-   確認には、本番の写真のバケットにある `assets/blocked-content.png` を使う（リポジトリにはない）。消すと、毎回 NG になる。
+4. **本番は、`apply` と secrets の同期のあとに、メンテナンス画面を解除してからデプロイする**（Spec#182）。
+   1. `./scripts/maintenance-off.sh prod`（ALB のメンテナンス用の決まりは、`apply` で作られる）
+   2. デプロイ。終わるまでは、訪れた人にエラーが見える。失敗したら `./scripts/maintenance-on.sh prod` で戻す。
+
+   `deploy.yml` は最後に `photlas.jp` を開いて動きを確かめ、CloudFront のキャッシュの設定も確かめる
+   （`scripts/verify-cloudfront-cache.sh`）。`apply` や解除より先にデプロイすると、失敗と表示される。
+   キャッシュの確認には、本番の写真のバケットにある `assets/blocked-content.png` を使う（リポジトリにはない）。消すと、毎回 NG になる。
 
 > ⚠ **prod を畳む前に必ず staging で `apply→destroy→apply→データ保持` を実証する**
 > （本番 RDS をぶっつけ本番で畳まない・§5.3）。
