@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import Cropper from 'react-easy-crop'
 import type { Area, CropperProps, MediaSize, Point } from 'react-easy-crop'
 import type { PhotoCrop } from '../utils/photoDraft'
+import type { PhotoFile } from '../utils/photoFile'
 
 const MIN_ZOOM = 1
 const MAX_ZOOM = 3
@@ -19,7 +20,7 @@ const CROPPER_STYLE: CropperProps['style'] = {
 }
 
 interface PhotoCropEditorProps {
-  file: File
+  file: PhotoFile
   crop: PhotoCrop
   onChange: (crop: PhotoCrop) => void
 }
@@ -109,9 +110,14 @@ export function PhotoCropEditor({ file, crop, onChange }: Readonly<PhotoCropEdit
 }
 
 /** ファイルを表示するための URL を作り、使い終わったら解放する */
-function useObjectUrl(file: File): string | null {
+function useObjectUrl(file: PhotoFile): string | null {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
+    // アプリで選んだ写真は、ネイティブ側の一時ファイルをそのまま表示できる（Spec#165）
+    if (!(file instanceof File)) {
+      setUrl(file.url)
+      return
+    }
     const next = URL.createObjectURL(file)
     setUrl(next)
     return () => URL.revokeObjectURL(next)

@@ -499,6 +499,21 @@ final class RecorderTests: XCTestCase {
         XCTAssertEqual(try savedTracks().count, 1)
     }
 
+    func test_appDidOpen_cameraRecordsUnusedForThirtyDays_deletesOnlyOldOnes() throws {
+        // Given: カメラの記録（Spec#165）は、最後に使ってから30日で消す
+        let store = makeStore()
+        let old = CameraRecord.confirmed(.init(camera: .test("A"), phoneOffset: .hours(8), cameraOffset: .hours(9), usedAt: .at(0)))
+        let recent = CameraRecord.confirmed(.init(camera: .test("A"), phoneOffset: .hours(9), cameraOffset: .hours(9), usedAt: .at(2)))
+        for record in [old, recent] { try store.save(record, replacing: []) }
+        device.advance(30 * oneDay + 1)
+
+        // When
+        try makeRecorder(store: store).appDidOpen()
+
+        // Then
+        XCTAssertEqual(try store.cameraRecords().map(\.record), [recent])
+    }
+
     func test_appDidOpen_unreadableRecords_erasesAndTells() throws {
         // Given
         try makeRecording().stop()

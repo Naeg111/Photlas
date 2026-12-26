@@ -1,0 +1,58 @@
+{
+  "dateTimes": [
+    {"name": "標準の形", "value": "2026:11:11 14:30:00", "expected": "2026-11-11T14:30:00"},
+    {"name": "日付の区切りが -", "value": "2026-11-11 14:30:00", "expected": "2026-11-11T14:30:00"},
+    {"name": "日付の区切りが /", "value": "2026/11/11 14:30:00", "expected": "2026-11-11T14:30:00"},
+    {"name": "日付と時刻のあいだが T", "value": "2026-11-11T14:30:00", "expected": "2026-11-11T14:30:00"},
+    {"name": "末尾に UTC", "value": "2026:11:11 14:30:00 UTC", "expected": "2026-11-11T14:30:00"},
+    {"name": "末尾に小数の秒", "value": "2026:11:11 14:30:00.12", "expected": "2026-11-11T14:30:00"},
+    {"name": "末尾にオフセット", "value": "2026:11:11 14:30:00+09:00", "expected": "2026-11-11T14:30:00"},
+    {"name": "前後に空白", "value": " 2026:11:11 14:30:00 ", "expected": "2026-11-11T14:30:00"},
+    {"name": "うるう年の2月29日と、1日の最後の時刻", "value": "2024:02:29 23:59:59", "expected": "2024-02-29T23:59:59"},
+    {"name": "0 だけの値", "value": "0000:00:00 00:00:00", "expected": null},
+    {"name": "空白だけの値", "value": "    :  :     :  :  ", "expected": null},
+    {"name": "空文字", "value": "", "expected": null},
+    {"name": "実在しない日", "value": "2026:02:30 10:00:00", "expected": null},
+    {"name": "うるう年でない2月29日", "value": "2025:02:29 10:00:00", "expected": null},
+    {"name": "実在しない月", "value": "2026:13:01 10:00:00", "expected": null},
+    {"name": "実在しない時", "value": "2026:11:11 25:00:00", "expected": null},
+    {"name": "24時", "value": "2026:11:11 24:00:00", "expected": null},
+    {"name": "実在しない分", "value": "2026:11:11 14:60:00", "expected": null},
+    {"name": "実在しない秒", "value": "2026:11:11 14:30:60", "expected": null},
+    {"name": "秒なし", "value": "2026:11:11 14:30", "expected": null},
+    {"name": "日付だけ", "value": "2026:11:11", "expected": null},
+    {"name": "秒が3桁", "value": "2026:11:11 14:30:000", "expected": null},
+    {"name": "日時でない文字", "value": "unknown", "expected": null}
+  ],
+  "offsets": [
+    {"value": "+09:00", "expected": 540},
+    {"value": "-05:00", "expected": -300},
+    {"value": "+05:45", "expected": 345},
+    {"value": "+14:00", "expected": 840},
+    {"value": "-12:00", "expected": -720},
+    {"value": "+00:00", "expected": 0},
+    {"value": "-00:00", "expected": 0},
+    {"value": "", "expected": null},
+    {"value": ":", "expected": null},
+    {"value": "   :  ", "expected": null},
+    {"value": "+9:00", "expected": null},
+    {"value": "+0900", "expected": null},
+    {"value": "Z", "expected": null},
+    {"value": "+14:15", "expected": null},
+    {"value": "-12:15", "expected": null},
+    {"value": "+09:10", "expected": null},
+    {"value": "+08:75", "expected": null},
+    {"value": "09:00", "expected": null}
+  ],
+  "ranges": {
+    "now": "2026-12-17T15:30:00Z",
+    "cases": [
+      {"takenAt": "1990-01-01T00:00:00", "expected": true},
+      {"takenAt": "2026-12-17T15:30:00", "expected": true},
+      {"takenAt": "2026-12-19T15:30:00", "expected": true},
+      {"takenAt": "1989-12-31T23:59:59", "expected": false},
+      {"takenAt": "2026-12-19T15:30:01", "expected": false},
+      {"takenAt": "2037-01-01T00:00:00", "expected": false}
+    ]
+  }
+}

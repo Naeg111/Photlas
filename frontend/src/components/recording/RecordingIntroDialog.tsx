@@ -17,6 +17,7 @@ export function RecordingIntroDialog({ onCancel, onAgree }: Readonly<RecordingIn
         <li>{t('recording.intro.sent')}</li>
         <li>{t('recording.intro.expires')}</li>
         <li>{t('recording.intro.erased')}</li>
+        <li>{t('recording.intro.timeQr')}</li>
       </ul>
       <div className="flex gap-3">
         <Button variant="outline" className="flex-1" onClick={onCancel}>{t('recording.intro.cancel')}</Button>

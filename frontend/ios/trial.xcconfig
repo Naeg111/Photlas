@@ -1,0 +1,3 @@
+// Spec#163: 有料の Apple Developer Program に登録せずに、自分の iPhone に入れて試すための設定（Trial）
+// 署名に使うチームの ID（DEVELOPMENT_TEAM）は個人の Apple Account に結び付くので、Git に入れないファイルに書く
+#include? "trial.local.xcconfig"

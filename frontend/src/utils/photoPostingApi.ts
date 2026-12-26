@@ -53,6 +53,8 @@ export interface CreatePhotoRequest {
   cropZoom?: number
   /** Spec#165: 撮影場所の出どころ（codeConstants の LOCATION_SOURCE_*）。指摘の距離の上限を決めるのに使う */
   locationSource?: number
+  /** Spec#165: 推定した撮影場所の確かさ（codeConstants の LOCATION_CONFIDENCE_*）。推定した写真だけに付ける */
+  locationConfidence?: number
   /** Spec#135: 詳細カテゴリーの ID。送らないと photo_tags に保存されない */
   tagIds?: number[]
   /** Spec#135: tagIds のうち、AI が提案したもの（assigned_by の判定に使う） */

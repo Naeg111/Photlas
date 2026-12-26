@@ -95,6 +95,80 @@ final class TrackStoreTests: XCTestCase {
         XCTAssertEqual(info.endReason, .manual)
     }
 
+    // MARK: - カメラの記録（Spec#165）
+
+    func test_saveCameraRecord_reopened_returnsInSavedOrder() throws {
+        // Given
+        let first = CameraRecord.confirmed(.init(camera: .test("A"), phoneOffset: .hours(9), cameraOffset: .hours(9), usedAt: .at(0)))
+        let second = CameraRecord.clockGap(.init(camera: .test("A"), takenAt: .init(seconds: 100), qrTime: .at(60), usedAt: .at(1)))
+
+        // When
+        try makeStore().save(first, replacing: [])
+        try makeStore().save(second, replacing: [])
+
+        // Then
+        XCTAssertEqual(try makeStore().cameraRecords().map(\.record), [first, second])
+    }
+
+    func test_saveCameraRecord_replacing_removesOldRecordAndItsKey() throws {
+        // Given
+        let store = makeStore()
+        let old = CameraRecord.confirmed(.init(camera: .test("A"), phoneOffset: .hours(8), cameraOffset: .hours(9), usedAt: .at(0)))
+        let new = CameraRecord.confirmed(.init(camera: .test("A"), phoneOffset: .hours(8), cameraOffset: .hours(8), usedAt: .at(1)))
+        try store.save(old, replacing: [])
+        let oldID = try XCTUnwrap(store.cameraRecords().first?.id)
+        let oldKey = try store.wrappedKey(ofCameraRecord: oldID)
+
+        // When
+        try store.save(new, replacing: [oldID])
+
+        // Then
+        XCTAssertEqual(try store.cameraRecords().map(\.record), [new])
+        XCTAssertNil(folder.allBytes.range(of: oldKey), "消した記録の鍵が残っている")
+    }
+
+    func test_saveCameraRecord_always_leavesNoPlainTextInFiles() throws {
+        // Given / When
+        try makeStore().save(
+            .confirmed(.init(camera: .test("Secret"), phoneOffset: .hours(8), cameraOffset: .hours(9), usedAt: .at(0))), replacing: []
+        )
+
+        // Then
+        for word in ["Secret", "phoneOffset", "confirmed"] {
+            XCTAssertNil(folder.allBytes.range(of: Data(word.utf8)), "\(word) が平文で残っている")
+        }
+    }
+
+    func test_eraseRecords_withCameraRecords_erasesThem() throws {
+        // Given
+        let store = makeStore()
+        try store.save(.confirmed(.init(camera: .test("A"), phoneOffset: .hours(9), cameraOffset: .hours(9), usedAt: .at(0))), replacing: [])
+
+        // When
+        try store.eraseRecords()
+
+        // Then
+        XCTAssertEqual(try store.cameraRecords().map(\.record), [])
+    }
+
+    func test_open_madeByFirstVersion_keepsSessionsAndAddsCameraRecords() throws {
+        // Given: カメラの記録がなかった頃（形式1）のファイル
+        let store = makeStore()
+        let id = try store.createSession(.started())
+        try store.append(.at(1), to: id)
+        store.close()
+        try runSQL("DROP TABLE camera_records; PRAGMA user_version = 1")
+
+        // When
+        let reopened = makeStore()
+
+        // Then
+        XCTAssertEqual(try reopened.points(of: id), [.at(1)])
+        XCTAssertEqual(try reopened.cameraRecords().map(\.record), [])
+        try reopened.save(.confirmed(.init(camera: .test("A"), phoneOffset: .hours(9), cameraOffset: .hours(9), usedAt: .at(0))), replacing: [])
+        XCTAssertEqual(try makeStore().cameraRecords().count, 1)
+    }
+
     // MARK: - 読めないとき
 
     func test_sessions_noFileYet_returnsEmptyWithoutMakingFiles() throws {
@@ -273,10 +347,8 @@ final class TrackStoreTests: XCTestCase {
     func test_sessions_backupMarkLost_putsItBack() throws {
         // Given
         _ = try makeStore().createSession(.started())
-        var url = folder.url
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = false
-        try url.setResourceValues(values)
+        // OS の機能で外すと、少し遅れて反映され、付け直した印まで消えることがある。そのため、印を直接消す
+        XCTAssertEqual(removexattr(folder.url.path, "com.apple.metadata:com_apple_backup_excludeItem", 0), 0)
 
         // When
         _ = try makeStore().sessions()

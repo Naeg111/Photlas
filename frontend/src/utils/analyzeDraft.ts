@@ -6,6 +6,7 @@ import { resizeImageToBlobForAnalyze } from './cropImageToBlob'
 import type { ExifData } from './extractExif'
 import { analyzePhoto, type AnalyzeExifFields, type PhotoAnalyzeResponse } from './photoAnalyzeApi'
 import type { PhotoDraft } from './photoDraft'
+import { openPhotoFile } from './photoFile'
 
 /** Rekognition のエラーのとき、解析 API はエラーにせず、中身が空（analyzeToken なし）の応答を返す */
 export class EmptyAnalysisError extends Error {
@@ -16,7 +17,7 @@ export class EmptyAnalysisError extends Error {
 }
 
 export async function analyzeDraft(draft: PhotoDraft, signal: AbortSignal): Promise<PhotoAnalyzeResponse> {
-  const image = await resizeForAnalysis(draft.file)
+  const image = await resizeForAnalysis(await openPhotoFile(draft.file))
   if (signal.aborted) throw new DOMException('解析を止めました', 'AbortError')
 
   const response = await analyzePhoto(image, { signal, exif: toAnalyzeExif(draft.exif) })

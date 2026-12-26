@@ -325,6 +325,7 @@ private extension Recorder {
         saveUnsavedEnding()
         do {
             for track in try store.sessions() where track.id != ongoing?.id { try tidy(track) }
+            try store.deleteCameraRecords(usedBefore: device.now - limits.retention)
         } catch TrackStoreError.unreadable {
             discardOngoing()
             try? store.eraseRecords()

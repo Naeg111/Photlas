@@ -333,6 +333,50 @@
       "quarantined_other": "{{count}} photos have been hidden because they may violate our content policy"
     }
   },
+  "photoMatch": {
+    "clock": {
+      "title": "Check your camera’s clock",
+      "question": "Which time was this camera’s clock set to when you took these photos?",
+      "photos_one": "{{count}} photo taken on {{date}}",
+      "photos_other": "{{count}} photos taken on {{date}}",
+      "option": "{{place}} ({{offset}})",
+      "optionWithSeason": "{{place}} ({{season}}, {{offset}})",
+      "summer": "daylight saving time",
+      "winter": "standard time",
+      "photoCount_one": "Matches your location record: {{count}} photo",
+      "photoCount_other": "Matches your location record: {{count}} photos",
+      "unknown": "I don’t know",
+      "unknownCamera": "Unknown camera"
+    },
+    "review": {
+      "title": "Check the locations",
+      "needsCheck_one": "Needs checking ({{count}} photo)",
+      "needsCheck_other": "Needs checking ({{count}} photos)",
+      "estimated_one": "Estimated ({{count}} photo)",
+      "estimated_other": "Estimated ({{count}} photos)",
+      "edit": "Adjust",
+      "confirm": "Confirm",
+      "confirmAll": "Confirm all",
+      "reselectClock": "Choose the camera’s clock again",
+      "mapAlt": "Map of the estimated location"
+    },
+    "discard": {
+      "title_one": "Remove {{count}} unconfirmed photo?",
+      "title_other": "Remove {{count}} unconfirmed photos?",
+      "action": "Remove"
+    },
+    "message": {
+      "timeQrRead": "The time sync QR code was read. The photo of the QR code will not be posted.",
+      "largeClockGap": "Your camera’s date and time are far off. Please set your camera’s clock.",
+      "unmatched_one": "Removed {{count}} photo taken when there was no location record. Please choose photos taken while recording your location.",
+      "unmatched_other": "Removed {{count}} photos taken when there was no location record. Please choose photos taken while recording your location.",
+      "unanswered_one": "Removed {{count}} photo because the time set on the camera is unknown.",
+      "unanswered_other": "Removed {{count}} photos because the time set on the camera is unknown.",
+      "failed": "The locations could not be estimated. Please try again later."
+    },
+    "tooFar": "Please set the location within 1km of the estimated position",
+    "locationHint": "The location was set automatically from your location record. You can fine-tune it within 1km."
+  },
   "profile": {
     "posts": "Posts",
     "favorites": "Favorites",
@@ -848,6 +892,7 @@
       "sent": "When you post, information such as where the photo was taken and the time difference of the shooting time is sent.",
       "expires": "Records are deleted the next time you open this app after 30 days have passed since the recording ended.",
       "erased": "All records are also deleted when you log out, when your login expires, and when you delete your account.",
+      "timeQr": "When you shoot from a vehicle, after you change your camera’s clock, or when you use two cameras of the same model, take a photo of the time sync QR code shown after recording starts with each camera.",
       "cancel": "Cancel",
       "start": "Start recording"
     },

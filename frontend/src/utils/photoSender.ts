@@ -8,6 +8,7 @@
 import { ApiError, uploadFileToS3, type S3UploadCropMetadata } from './apiClient'
 import { PHOTO_UPLOAD } from './constants'
 import { toCreatePhotoRequest, type PhotoCrop, type PhotoDraft } from './photoDraft'
+import { openPhotoFile, type PhotoFile } from './photoFile'
 import { classifyPostingError } from './photoPostingError'
 import { createPhoto, getPhotoUploadUrl, type CreatePhotoRequest } from './photoPostingApi'
 import { resizeImageFile } from './resizeImageFile'
@@ -112,8 +113,9 @@ function isSameCrop(a: PhotoCrop, b: PhotoCrop): boolean {
 }
 
 /** EXIF（撮影位置・機材の番号など）を消し、HEIC は JPEG に変える */
-async function prepareImage(file: File, signal: AbortSignal): Promise<Blob> {
+async function prepareImage(photo: PhotoFile, signal: AbortSignal): Promise<Blob> {
   throwIfAborted(signal)
+  const file = await openPhotoFile(photo)
   const source =
     file.size > PHOTO_UPLOAD.AUTO_RESIZE_THRESHOLD
       ? await resizeImageFile(file, PHOTO_UPLOAD.AUTO_RESIZE_MAX_DIMENSION)

@@ -25,12 +25,20 @@ export async function initSentry(): Promise<void> {
 }
 
 /**
- * Spec#164: 位置の記録まわりの操作（「記録」ボタンを押した、など）は、エラーの記録に付けない。
- * いつ出かけていたかが、外に送られないようにするため。
+ * 位置の記録まわりの操作（Spec#164。「記録」ボタンを押した、など）と、地図の通信（Spec#165）は、エラーの記録に付けない。
+ * いつ・どこに出かけていたかが、外に送られないようにするため。
  */
 function dropRecordingBreadcrumb(breadcrumb: Sentry.Breadcrumb, hint?: Sentry.BreadcrumbHint): Sentry.Breadcrumb | null {
   const target: unknown = hint?.event?.target
-  return target instanceof Element && target.closest('[data-recording]') ? null : breadcrumb
+  const isRecordingAction = target instanceof Element && target.closest('[data-recording]') !== null
+  return isRecordingAction || isMapRequest(breadcrumb.data?.url) ? null : breadcrumb
+}
+
+/** 地図の通信の URL には、表示した場所が入っている */
+function isMapRequest(url: unknown): boolean {
+  if (typeof url !== 'string' || !URL.canParse(url)) return false
+  const { hostname } = new URL(url)
+  return hostname === 'mapbox.com' || hostname.endsWith('.mapbox.com')
 }
 
 /**

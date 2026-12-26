@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import type { MatchStep, PickedPhotos } from '../native/photoMatching'
 import type { RecordedTrack, RecordingNotice, RecordingRefusal, RecordingStatus } from '../native/photlasRecording'
 
 /**
@@ -14,6 +15,20 @@ export const recordingState = {
   notices: [] as RecordingNotice[],
   /** 記録を始めるのを断る理由。null なら始められる */
   refusal: null as RecordingRefusal | null,
+  /** OS の画面で選んだ写真（Spec#165） */
+  picked: noPhotos(),
+  /** 照合・質問の答え・選び直しに、順番に返すもの */
+  matchSteps: [] as MatchStep[],
+}
+
+function noPhotos(): PickedPhotos {
+  return { photos: [], unreadableCount: 0, timeQrCount: 0, hasLargeClockGap: false }
+}
+
+async function nextMatchStep(): Promise<MatchStep> {
+  const step = recordingState.matchSteps.shift()
+  if (!step) throw new Error('照合できない')
+  return step
 }
 
 export function resetFakeRecording(): void {
@@ -23,6 +38,8 @@ export function resetFakeRecording(): void {
     tracks: [],
     notices: [],
     refusal: null,
+    picked: noPhotos(),
+    matchSteps: [],
   })
   Object.values(listeners).forEach((group) => group.clear())
   Object.values(fakePlugin).forEach((method) => method.mockClear())
@@ -63,6 +80,12 @@ export const fakePlugin = {
   getTimeQrCode: vi.fn(async () => ({ image: 'data:image/png;base64,QR', remainingSeconds: 30 })),
   setScreenBright: vi.fn(async () => {}),
   openSettings: vi.fn(async (_options: { page: 'app' | 'location' }) => {}),
+  pickPhotos: vi.fn(async (_options: { limit: number }) => recordingState.picked),
+  matchPhotos: vi.fn(async (_options: { ids: string[]; language: string }) => nextMatchStep()),
+  answerClockQuestion: vi.fn(async (_options: { questionId: string; optionId?: string; language: string }) => nextMatchStep()),
+  reselectClock: vi.fn(async (_options: { choiceId: string; optionId: string; language: string }) => nextMatchStep()),
+  removePhotos: vi.fn(async (_options: { ids: string[] }) => {}),
+  closePhotos: vi.fn(async () => {}),
   addListener: vi.fn(async (eventName: keyof typeof listeners, listener: () => void) => {
     listeners[eventName].add(listener)
     return { remove: async () => { listeners[eventName].delete(listener) } }

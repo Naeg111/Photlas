@@ -14,6 +14,8 @@ interface PhotoSelectAreaProps {
   /** 24時間の上限までの残り枚数。取れなかったときは null */
   remaining: number | null
   onSelect: (files: File[]) => void
+  /** アプリで、OS の写真選択画面を開く（Spec#165）。ないときは、ブラウザのファイルの選択を使う */
+  onPick?: () => void
 }
 
 /** Spec#162 3.1: 写真を選ぶ欄 */
@@ -23,6 +25,7 @@ export function PhotoSelectArea({
   isDisabled,
   remaining,
   onSelect,
+  onPick,
 }: Readonly<PhotoSelectAreaProps>) {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -41,22 +44,24 @@ export function PhotoSelectArea({
       }`}
     >
       {!hasPhotos && <Upload className="mb-2 h-12 w-12 text-gray-400" />}
-      <Button variant="outline" disabled={isDisabled} onClick={() => inputRef.current?.click()}>
+      <Button variant="outline" disabled={isDisabled} onClick={onPick ?? (() => inputRef.current?.click())}>
         {hasPhotos && <ImagePlus className="h-4 w-4" />}
         {t(hasPhotos ? 'photoBatch.addPhotos' : 'photo.selectPhoto')}
       </Button>
       {isLoading && <p>{t('common.loading')}</p>}
       {remaining !== null && <p>{t('photoBatch.remaining', { count: remaining })}</p>}
       {!hasPhotos && <p>{t('photo.photoFormat', { maxSize: PHOTO_UPLOAD.MAX_FILE_SIZE_DISPLAY })}</p>}
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept={PHOTO_UPLOAD.ALLOWED_FILE_TYPES.join(',')}
-        className="hidden"
-        disabled={isDisabled}
-        onChange={handleChange}
-      />
+      {!onPick && (
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept={PHOTO_UPLOAD.ALLOWED_FILE_TYPES.join(',')}
+          className="hidden"
+          disabled={isDisabled}
+          onChange={handleChange}
+        />
+      )}
     </div>
   )
 }

@@ -13,10 +13,9 @@ public enum TrackStoreError: Error, Equatable {
 
 /// 位置の記録の保管場所。端末の中だけに、暗号化して保存する。
 ///
-/// - 記録1回ごとに別の鍵を作り、親の鍵で包んで保存する。消すときは、その鍵も消す
+/// - 記録1回ごと（カメラの記録は1件ごと）に別の鍵を作り、親の鍵で包んで保存する。消すときは、その鍵も消す
 /// - ログアウトの処理は別のスレッドから呼ぶので、ロックで順番を守る
 public final class TrackStore: @unchecked Sendable {
-    private static let formatVersion: Int64 = 1
     private static let recordsFileName = "records.sqlite"
     private static let explainedMarkFileName = "explained"
 
@@ -67,6 +66,32 @@ public final class TrackStore: @unchecked Sendable {
         try withRecords(of: id) { try $0.delete(id) }
     }
 
+    // MARK: - カメラの記録（Spec#165）
+
+    /// 古い順に返す
+    func cameraRecords() throws -> [StoredCameraRecord] {
+        try withRecords(orWhenNone: []) { try $0.cameraRecords() }
+    }
+
+    /// 前の記録を消して、新しく保存する
+    @discardableResult
+    func save(_ record: CameraRecord, replacing oldIDs: [Int64]) throws -> Int64 {
+        try locked { try openRecords().save(record, replacing: oldIDs) }
+    }
+
+    func deleteCameraRecords(usedBefore time: Date) throws {
+        try withRecords(orWhenNone: ()) { records in
+            let ids = try records.cameraRecords().filter { $0.record.usedAt < time }.map(\.id)
+            if !ids.isEmpty { try records.deleteCameraRecords(ids) }
+        }
+    }
+
+    func wrappedKey(ofCameraRecord id: Int64) throws -> Data {
+        try withRecords(orWhenNone: Data()) { try $0.wrappedKey(ofCameraRecord: id) }
+    }
+
+    // MARK: - 開く・閉じる
+
     public var hasRecords: Bool { exists(Self.recordsFileName) }
 
     func close() {
@@ -75,7 +100,7 @@ public final class TrackStore: @unchecked Sendable {
 
     // MARK: - まとめて消す
 
-    /// すべての記録を、ファイルと親の鍵ごと消す。説明画面の印は残す
+    /// カメラの記録も含むすべての記録を、ファイルと親の鍵ごと消す。説明画面の印は残す
     func eraseRecords() throws {
         try locked { try removeRecords() }
     }
@@ -151,7 +176,7 @@ private extension TrackStore {
         let isNew = !hasRecords
         let key = try isNew ? makeParentKey() : loadParentKey()
         let database = try SQLiteDatabase(url: url(of: Self.recordsFileName))
-        let records = try OpenedRecords(database: database, parentKey: key, isNew: isNew, formatVersion: Self.formatVersion)
+        let records = try OpenedRecords(database: database, parentKey: key, isNew: isNew)
         opened = records
         return records
     }

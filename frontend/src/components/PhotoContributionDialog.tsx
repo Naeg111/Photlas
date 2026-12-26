@@ -5,6 +5,7 @@ import { usePhotoBatch, type PhotoBatch, type UsePhotoBatchOptions } from '../ho
 import { fetchTags } from '../utils/tagsApi'
 import { DialogScrollArea } from './DialogScrollArea'
 import type { KeywordTag } from './KeywordSection'
+import { PhotoMatchingScreen } from './matching/PhotoMatchingScreen'
 import { PhotoBatchCloseDialog } from './PhotoBatchCloseDialog'
 import { PhotoBatchList } from './PhotoBatchList'
 import { PhotoDraftEditor } from './PhotoDraftEditor'
@@ -53,14 +54,15 @@ function PhotoContributionScreen({
     proceedAfterCloseRef.current?.()
   }
   const batch = usePhotoBatch({ allTags, onFinished: close, onUnauthorized, onPhotosPosted })
-  const { phase, drafts } = batch
+  const { phase, drafts, matching } = batch
 
   const [view, setView] = useState<View>(LIST_VIEW)
   const [isCloseRequested, setIsCloseRequested] = useState(false)
   const listScrollTopRef = useRef(0)
 
   // 写真がない・すべて完了した・停止中のときは、閉じても失うものがない
-  const isSafeToClose = drafts.length === 0 || phase === 'finished' || phase === 'suspended'
+  const hasPhotos = drafts.length > 0 || matching.isActive
+  const isSafeToClose = !hasPhotos || phase === 'finished' || phase === 'suspended'
   const selectedPhoto = view.kind === 'list' ? undefined : drafts.find((draft) => draft.id === view.photoId)
   const showList = () => setView(LIST_VIEW)
 
@@ -77,60 +79,69 @@ function PhotoContributionScreen({
   }
 
   return (
-    <Dialog open onOpenChange={() => requestClose()}>
+    <Dialog open onOpenChange={() => (matching.isActive ? matching.requestClose() : requestClose())}>
       <DialogContent
+        // 撮影場所の推定まわりの操作は、エラーの記録に残さない（config/sentry.ts）
+        data-recording={matching.isActive || undefined}
+        {...(matching.isActive && { 'aria-describedby': undefined })}
         className="max-h-[90vh]"
         style={{ display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden', maxHeight: '90dvh' }}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <DialogHeader className="shrink-0 px-6 pb-2 pt-6">
-          <DialogTitle>{t(TITLE_KEYS[selectedPhoto ? view.kind : 'list'])}</DialogTitle>
-          <DialogDescription className="sr-only">{t('photo.contributeDescription')}</DialogDescription>
-        </DialogHeader>
+        {matching.isActive ? (
+          <PhotoMatchingScreen matching={matching} />
+        ) : (
+          <>
+            <DialogHeader className="shrink-0 px-6 pb-2 pt-6">
+              <DialogTitle>{t(TITLE_KEYS[selectedPhoto ? view.kind : 'list'])}</DialogTitle>
+              <DialogDescription className="sr-only">{t('photo.contributeDescription')}</DialogDescription>
+            </DialogHeader>
 
-        {phase === 'suspended' && (
-          <DialogScrollArea>
-            <p className="py-8 text-center">{t('errors.ACCOUNT_SUSPENDED')}</p>
-          </DialogScrollArea>
-        )}
-        {phase !== 'suspended' && !selectedPhoto && (
-          <PhotoBatchList
-            batch={batch}
-            allTags={allTags}
-            scrollTopRef={listScrollTopRef}
-            onEdit={(photoId) => setView({ kind: 'edit', photoId })}
-            onOpenMap={(photoId) => setView({ kind: 'map', photoId })}
-          />
-        )}
-        {selectedPhoto && view.kind === 'edit' && (
-          <PhotoDraftEditor
-            draft={selectedPhoto}
-            allTags={allTags}
-            onEdit={(edit) => batch.editDraft(selectedPhoto.id, edit)}
-            onRestore={batch.replaceDraft}
-          />
-        )}
-        {selectedPhoto && view.kind === 'map' && (
-          <DialogScrollArea>
-            <PhotoLocationPicker
-              position={selectedPhoto.position}
-              onSelect={(position) => {
-                batch.editDraft(selectedPhoto.id, { position })
-                showList()
-              }}
-            />
-          </DialogScrollArea>
-        )}
+            {phase === 'suspended' && (
+              <DialogScrollArea>
+                <p className="py-8 text-center">{t('errors.ACCOUNT_SUSPENDED')}</p>
+              </DialogScrollArea>
+            )}
+            {phase !== 'suspended' && !selectedPhoto && (
+              <PhotoBatchList
+                batch={batch}
+                allTags={allTags}
+                scrollTopRef={listScrollTopRef}
+                onEdit={(photoId) => setView({ kind: 'edit', photoId })}
+                onOpenMap={(photoId) => setView({ kind: 'map', photoId })}
+              />
+            )}
+            {selectedPhoto && view.kind === 'edit' && (
+              <PhotoDraftEditor
+                draft={selectedPhoto}
+                allTags={allTags}
+                onEdit={(edit) => batch.editDraft(selectedPhoto.id, edit)}
+                onRestore={batch.replaceDraft}
+              />
+            )}
+            {selectedPhoto && view.kind === 'map' && (
+              <DialogScrollArea>
+                <PhotoLocationPicker
+                  position={selectedPhoto.position}
+                  onSelect={(position) => {
+                    batch.editDraft(selectedPhoto.id, { position })
+                    showList()
+                  }}
+                />
+              </DialogScrollArea>
+            )}
 
-        <div className="flex shrink-0 gap-3 border-t px-6 py-4">
-          {selectedPhoto ? (
-            <Button variant="outline" className="flex-1" onClick={showList}>
-              {t('photoBatch.backToList')}
-            </Button>
-          ) : (
-            <ListActions batch={batch} onClose={() => requestClose()} />
-          )}
-        </div>
+            <div className="flex shrink-0 gap-3 border-t px-6 py-4">
+              {selectedPhoto ? (
+                <Button variant="outline" className="flex-1" onClick={showList}>
+                  {t('photoBatch.backToList')}
+                </Button>
+              ) : (
+                <ListActions batch={batch} onClose={() => requestClose()} />
+              )}
+            </div>
+          </>
+        )}
 
         <PhotoBatchCloseDialog
           open={isCloseRequested && !isSafeToClose}

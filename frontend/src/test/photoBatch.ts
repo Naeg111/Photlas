@@ -1,3 +1,4 @@
+import type { NativePhoto, PhotoMatch } from '../native/photoMatching'
 import { ApiError } from '../utils/apiClient'
 import { DEVICE_TYPE_SLR } from '../utils/codeConstants'
 import type { ExifData } from '../utils/extractExif'
@@ -18,6 +19,32 @@ export function readyDraft(id: string, overrides: Partial<PhotoDraft> = {}, exif
     thumbnail: { url: `blob:${id}`, width: 400, height: 300 },
   })
   return { ...draft, position: { lat: 35, lng: 139 }, deviceType: DEVICE_TYPE_SLR, ...overrides }
+}
+
+/** アプリの OS の画面で選んだ写真（Spec#165） */
+export function nativePhoto(id: string, overrides: Partial<NativePhoto> = {}): NativePhoto {
+  return {
+    id,
+    url: `capacitor://localhost/_capacitor_file_/tmp/${id}.jpeg`,
+    name: `${id}.jpeg`,
+    type: 'image/jpeg',
+    size: 5,
+    ...overrides,
+  }
+}
+
+/** 位置の記録から推定した撮影場所（Spec#165）。台湾で撮り、カメラの時計は日本時間のまま */
+export function photoMatch(photoId: string, overrides: Partial<PhotoMatch> = {}): PhotoMatch {
+  return {
+    photoId,
+    latitude: 25.033,
+    longitude: 121.5654,
+    confidence: 'high',
+    takenAt: '2025-11-11T13:30:00',
+    offsetMinutes: 480,
+    isOffsetFromPhoto: false,
+    ...overrides,
+  }
 }
 
 /** カテゴリー・天気・詳細カテゴリーも入っていて、解析の要らない写真 */

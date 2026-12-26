@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { KeywordTag } from '../components/KeywordSection'
+import { isPhotoMatchingAvailable, type NativePhoto, type PickedPhotos } from '../native/photoMatching'
+import { PhotlasRecording } from '../native/photlasRecording'
 import { analyzeDraft } from '../utils/analyzeDraft'
 import type { ApiError } from '../utils/apiClient'
 import { PHOTO_BATCH, UPLOAD_STATUS } from '../utils/constants'
@@ -24,11 +26,13 @@ import {
   type PhotoDraft,
   type PhotoDraftEdit,
 } from '../utils/photoDraft'
+import { getNativePhotoId, type PhotoFile } from '../utils/photoFile'
 import type { PostingErrorKind } from '../utils/photoPostingError'
 import { sendPhoto, type UploadProgress } from '../utils/photoSender'
 import { readPhotoFiles } from '../utils/readPhotoFiles'
 import { runPostingBatch, type PostingErrors } from '../utils/runPostingBatch'
 import { useLatest } from './useLatest'
+import { discardNativePhotos, usePhotoMatching } from './usePhotoMatching'
 import { usePageLeaveConfirmation } from './usePageLeaveConfirmation'
 import { getRemainingPosts, usePostQuota } from './usePostQuota'
 import { useSyncedState } from './useSyncedState'
@@ -93,6 +97,8 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
   const [isQuotaLoading, setIsQuotaLoading] = useState(true)
   const [isReading, setIsReading] = useState(false)
   const { remaining, loadQuota, notifyDailyLimit, notifyDailyLimitError } = usePostQuota()
+  const matching = usePhotoMatching({ draftsRef, updateDrafts })
+  const canPickFromDevice = isPhotoMatchingAvailable()
 
   // 時間のかかる処理の途中で変わっても、今の値を使う
   const latest = useLatest({ t, allTags, onFinished, onUnauthorized, onPhotosPosted })
@@ -104,6 +110,7 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
   const setPhase = (next: BatchPhase) => updatePhase(() => next)
   const isLocked = LOCKED_PHASES.includes(phase)
   const canSelect = phase === 'input' && !isQuotaLoading && !isReading && remaining !== 0
+  const maxPhotos = Math.min(PHOTO_BATCH.MAX_PHOTOS, remaining ?? PHOTO_BATCH.MAX_PHOTOS)
   const canPost = phase === 'input' && !isReading && drafts.length > 0 && drafts.every(isReadyToAnalyze)
   const sendTargets = drafts.filter(isSendTarget)
   const canSubmit = phase === 'confirm' && sendTargets.length > 0 && sendTargets.every(isReadyToSend)
@@ -173,9 +180,15 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
     else if (getRemainingPosts(quota) === 0) notifyDailyLimit(quota.postLimit, quota.retryAfterSeconds ?? 0)
   }
 
+  /** ネイティブ側の、写真の一時ファイルを消す。消せなくても、次にアプリを起動したときに消える */
+  const closeNativePhotos = () => {
+    if (canPickFromDevice) PhotlasRecording.closePhotos().catch(() => {})
+  }
+
   const closeBatch = () => {
     clearTimeout(closeTimerRef.current)
     draftsRef.current.forEach((draft) => URL.revokeObjectURL(draft.thumbnail.url))
+    closeNativePhotos()
     reportPosted()
     const { photoCount, postedIds, analyzedCount, isConfirmShown } = recordRef.current
     if (photoCount === null) return
@@ -185,6 +198,8 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
   useEffect(() => {
     const controller = new AbortController()
     controllerRef.current = controller
+    // 前の投稿の途中で画面が読み込み直されると、写真の一時ファイルが残っていることがある
+    closeNativePhotos()
     void openBatch(controller.signal)
     return () => {
       controller.abort()
@@ -196,33 +211,78 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
 
   // ========== 写真の選択（3.1） ==========
 
+  /** Web: ブラウザで選んだファイルを、一覧に入れる */
   const selectFiles = async (files: readonly File[]) => {
     if (!canSelect || files.length === 0) return
-    const { signal } = controllerRef.current
-    const limit = Math.min(PHOTO_BATCH.MAX_PHOTOS, remaining ?? PHOTO_BATCH.MAX_PHOTOS)
-
     setIsReading(true)
-    const result = await readPhotoFiles(files, draftsRef.current, limit - draftsRef.current.length)
+    const added = await readFiles(files)
+    if (!added) return
+    setIsReading(false)
+    addDrafts(added)
+  }
+
+  /** アプリ: OS の写真選択画面で選び、GPS のない写真は撮影場所を推定してから、一覧に入れる（Spec#165） */
+  const pickPhotos = async () => {
+    if (!canSelect) return
+    const limit = maxPhotos - draftsRef.current.length
+    if (limit <= 0) {
+      notifyOverLimit()
+      return
+    }
+    const { signal } = controllerRef.current
+    setIsReading(true)
+    const picked = await PhotlasRecording.pickPhotos({ limit }).catch(() => null)
+    if (signal.aborted) return
+    if (picked) await receivePicked(picked)
+    else toast.error(latest.current.t('photoMatch.message.failed'))
+    if (!signal.aborted) setIsReading(false)
+  }
+
+  const receivePicked = async ({ photos, ...picked }: PickedPhotos) => {
+    notifyPicked(picked)
+    const added = await readFiles(photos)
+    if (!added) return
+    discardNativePhotos(findUnused(photos, added))
+
+    addDrafts(added.filter((draft) => draft.position !== null))
+    const targets = added.filter((draft) => draft.position === null)
+    if (targets.length > 0 || picked.timeQrCount > 0) await matching.match(targets)
+  }
+
+  const notifyPicked = ({ unreadableCount, timeQrCount, hasLargeClockGap }: Omit<PickedPhotos, 'photos'>) => {
+    const { t } = latest.current
+    if (timeQrCount > 0) toast.success(t('photoMatch.message.timeQrRead'))
+    if (hasLargeClockGap) toast.error(t('photoMatch.message.largeClockGap'))
+    if (unreadableCount > 0) toast.error(t('photoBatch.message.brokenFile', { count: unreadableCount }))
+  }
+
+  /** @returns 投稿に使える写真。読み取っている間に画面を閉じたら null */
+  const readFiles = async (files: readonly PhotoFile[]): Promise<PhotoDraft[] | null> => {
+    const { signal } = controllerRef.current
+    const result = await readPhotoFiles(files, draftsRef.current, maxPhotos - draftsRef.current.length)
     if (signal.aborted) {
       result.drafts.forEach((draft) => URL.revokeObjectURL(draft.thumbnail.url))
-      return
+      return null
     }
-    setIsReading(false)
+    if (result.isOverLimit) notifyOverLimit()
+    else notifyRejectedPhotos(result.rejected, latest.current.t)
+    return result.drafts
+  }
 
-    if (result.isOverLimit) {
-      const isDailyLimit = limit < PHOTO_BATCH.MAX_PHOTOS
-      const key = isDailyLimit ? 'photoBatch.message.overRemaining' : 'photoBatch.message.maxPhotos'
-      toast.error(latest.current.t(key, { count: limit }))
-      return
-    }
-    notifyRejectedPhotos(result.rejected, latest.current.t)
-    updateDrafts((current) => sortByTakenAt([...current, ...result.drafts]))
+  const addDrafts = (added: PhotoDraft[]) =>
+    updateDrafts((current) => sortByTakenAt([...current, ...added]))
+
+  const notifyOverLimit = () => {
+    const isDailyLimit = maxPhotos < PHOTO_BATCH.MAX_PHOTOS
+    const key = isDailyLimit ? 'photoBatch.message.overRemaining' : 'photoBatch.message.maxPhotos'
+    toast.error(latest.current.t(key, { count: maxPhotos }))
   }
 
   const removePhoto = (id: string) => {
     const target = draftsRef.current.find((draft) => draft.id === id)
     if (!target || target.status === 'completed' || LOCKED_PHASES.includes(phaseRef.current)) return
     URL.revokeObjectURL(target.thumbnail.url)
+    discardNativePhotos([getNativePhotoId(target.file)].filter((photoId) => photoId !== null))
     progressRef.current.delete(id)
     updateDrafts((current) => current.filter((draft) => draft.id !== id))
 
@@ -414,7 +474,12 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
     canSelect,
     canPost,
     canSubmit,
+    /** アプリで、OS の写真選択画面を使うか */
+    canPickFromDevice,
+    /** 撮影場所の推定と確認（アプリだけ） */
+    matching,
     selectFiles,
+    pickPhotos,
     removePhoto,
     editDraft,
     replaceDraft,
@@ -423,6 +488,11 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
     submit,
     resend,
   }
+}
+
+/** 選んだ写真のうち、投稿に使えなかったものの番号 */
+function findUnused(photos: readonly NativePhoto[], used: readonly PhotoDraft[]): string[] {
+  return photos.filter((photo) => !used.some((draft) => draft.file === photo)).map(({ id }) => id)
 }
 
 /** 投稿画面の部品に渡す、一覧の状態と操作 */

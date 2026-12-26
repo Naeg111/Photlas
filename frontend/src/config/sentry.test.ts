@@ -70,6 +70,19 @@ describe('initSentry', () => {
     expect(beforeBreadcrumb!({ category: 'fetch' }, undefined)).toEqual({ category: 'fetch' })
   })
 
+  it('Spec#165 - 地図の画像などを取りに行く通信は、表示した場所が分かるので、エラーの記録に残さない', async () => {
+    vi.mocked(isNativeApp).mockReturnValue(false)
+    await init('https://key@sentry.example/1')
+    const { beforeBreadcrumb } = vi.mocked(Sentry.init).mock.calls[0][0]!
+    const request = (url: unknown) => ({ category: 'fetch', data: { url } })
+
+    expect(beforeBreadcrumb!(request('https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/121.5,25.0,15/300x96'))).toBeNull()
+    expect(beforeBreadcrumb!(request('https://a.tiles.mapbox.com/v4/14/1/1.pbf'))).toBeNull()
+    for (const url of ['https://photlas.jp/api/v1/photos', '/api/v1/photos', 'https://notmapbox.com/', undefined]) {
+      expect(beforeBreadcrumb!(request(url))).toEqual(request(url))
+    }
+  })
+
   it('Spec#164 - 画面の録画・スクリーンショット・画面構成の添付を使わない', async () => {
     vi.mocked(isNativeApp).mockReturnValue(true)
     await init('https://key@sentry.example/1')
