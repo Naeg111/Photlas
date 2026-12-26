@@ -20,6 +20,7 @@ DEFAULT_PHOTO_URL="https://cdn.photlas.jp/assets/blocked-content.png"
 #   evildown: 知らないサイトとして読むときだけ、つながらない
 #   errormark:    エラーの応答に、ためる印を付ける
 #   errorcache:   エラーの応答を、長くためる
+#   badage:       ためてからの秒数が、数字ではない
 #   selfcache:    ログイン中の応答をためて、本人にだけ返す
 #   logincache:   ログインの入口の応答をためる
 #   countrycache: 今いる国の応答をためる
@@ -61,6 +62,7 @@ case "$url" in
   */api/v1/spots\?check=*)
     mark="no-store"; [ "$FAKE_FAULT" = errormark ] && mark="public, max-age=60"
     age=""; [ "$FAKE_FAULT" = errorcache ] && [ -f "$FAKE_DIR/slept" ] && age="age: 12"
+    [ "$FAKE_FAULT" = badage ] && age="age: unknown"
     respond 400 "cache-control: $mark" "x-cache: Error from cloudfront" "$age" ;;
   */api/v1/auth/oauth2/authorization/*)
     respond 302 "cache-control: no-cache, no-store" "$(hit_if logincache)" ;;
@@ -157,7 +159,7 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
 }
 
 @test "verify-cloudfront-cache.sh: 設定の間違いを見つける" {
-  for fault in shared nocache leak dropauth photo evildown errormark errorcache selfcache logincache countrycache; do
+  for fault in shared nocache leak dropauth photo evildown errormark errorcache badage selfcache logincache countrycache; do
     rm -f "$FAKE_DIR/seen" "$FAKE_DIR/leaked" "$FAKE_DIR/calls" "$FAKE_DIR/slept"
     FAKE_FAULT="$fault" PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
     [ "$status" -ne 0 ] && shows "NG" || { echo "$fault を見逃した: $output"; return 1; }

@@ -28,6 +28,7 @@ usage() {
 case "${1:-}" in
   prod)
     SITE="https://photlas.jp"
+    # 元のファイルはリポジトリになく、本番の S3 にだけある。消すと、写真の確認が NG になる
     PHOTO_URL="https://cdn.photlas.jp/assets/blocked-content.png"
     ;;
   test)
@@ -121,15 +122,23 @@ verify_public_api() {
 
 verify_error_response() {
   # 地図の範囲がないので、必ず 400 になる
-  local url="${SITE}/api/v1/spots?check=$RANDOM$RANDOM" headers mark age is_kept="いいえ"
+  local url="${SITE}/api/v1/spots?check=$RANDOM$RANDOM" headers mark age is_kept
   headers="$(fetch "$url")"
   mark="$(header_of "$headers" cache-control | grep -o "no-store" || echo "印なし")"
   check "エラーの応答に、ためない印が付く" "400 no-store" "$(status_of "$headers") $mark"
 
   sleep "$((ERROR_CACHE_SEC + 2))"
   headers="$(fetch "$url")"
+  # ためた応答でなければ、ためてからの秒数 (Age) は付かない
   age="$(header_of "$headers" age)"
-  if [ "${age:-0}" -gt "$ERROR_CACHE_SEC" ]; then is_kept="はい"; fi
+  age="${age:-0}"
+  if [[ ! "$age" =~ ^[0-9]+$ ]]; then
+    is_kept="不明"
+  elif [ "$age" -gt "$ERROR_CACHE_SEC" ]; then
+    is_kept="はい"
+  else
+    is_kept="いいえ"
+  fi
   check "エラーの応答は、長くためられない" "400 いいえ" "$(status_of "$headers") $is_kept"
 }
 
