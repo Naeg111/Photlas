@@ -105,6 +105,7 @@ jobs:
           TF_ENV: ${{ matrix.env }}
           FMT_OUTCOME: ${{ steps.fmt.outcome }}
           VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
         with:
           script: |
             const fs = require('fs');
@@ -113,6 +114,9 @@ jobs:
             const validate = process.env.VALIDATE_OUTCOME;
             let plan = '';
             try { plan = fs.readFileSync('infra/terraform/envs/' + env + '/plan_output.txt', 'utf8'); } catch (e) { plan = '(plan 出力なし)'; }
+            // AWS のアカウント ID を伏せる。ログと違い、コメントは自動では伏せられない。
+            // 途中で切れた ID が残らないよう、長さを収める前に行う
+            plan = plan.replaceAll(process.env.AWS_ACCOUNT_ID, '***');
             // PR コメントの本文を 60000 文字以内に収める
             const MAX = 60000;
             if (plan.length > MAX) plan = plan.slice(0, MAX) + '\n... (truncated)';
