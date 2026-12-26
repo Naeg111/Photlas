@@ -96,6 +96,9 @@ internal class PhotoCalls(
             call.reject("the login could not be read")
         } catch (_: NotLoggedInException) {
             call.reject("not logged in")
+        } catch (_: RuntimeException) {
+            // ここで受け止めないと、アプリごと落ちる。画面側は、失敗したことを知らせる
+            call.reject("unexpected error")
         }
     }
 

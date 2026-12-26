@@ -31,13 +31,24 @@ class PhotoSelectionTest {
     }
     private val fileNames get() = inboxFolder.list().orEmpty().toList()
 
-    /** ファイルの中身に、撮影日時と QR の時刻をそのまま書いた写真として読む */
+    /** ファイルの中身に、撮影日時と QR の時刻をそのまま書いた写真として読む。[failures] の言葉があれば、そこで失敗する */
     private object FakePhotoReader : PhotoReading {
-        override fun details(file: File) =
-            PhotoDetails(camera("A"), CameraTime.ofExif(file.readText().substringBefore('|')), offset = null)
+        val failures = mapOf(
+            "crash" to { throw ArrayIndexOutOfBoundsException() },
+            "out of memory" to { throw OutOfMemoryError() },
+        )
 
-        override fun timeQrTime(file: File): Instant? =
-            file.readText().substringAfter('|', "").toLongOrNull()?.let(::at)
+        override fun details(file: File): PhotoDetails {
+            val takenAt = file.readText().substringBefore('|')
+            failures[takenAt]?.invoke()
+            return PhotoDetails(camera("A"), CameraTime.ofExif(takenAt), offset = null)
+        }
+
+        override fun timeQrTime(file: File): Instant? {
+            val qrTime = file.readText().substringAfter('|', "")
+            failures[qrTime]?.invoke()
+            return qrTime.toLongOrNull()?.let(::at)
+        }
     }
 
     private fun incoming(content: String, read: () -> InputStream? = { ByteArrayInputStream(content.encodeToByteArray()) }) =
@@ -109,6 +120,30 @@ class PhotoSelectionTest {
         // Then
         assertEquals(2, picked.unreadableCount)
         assertEquals(listOf(picked.photos.single().file.name), fileNames)
+    }
+
+    /** 特殊な写真1枚のために、アプリが落ちたり、ほかの写真まで受け取れなくなったりしないようにする */
+    @Test
+    fun receive_detailsReadingCrashes_countsAsUnreadableAndReceivesOthers() = runTest {
+        // When
+        val picked = selection.receive(listOf(incoming("crash"), photo))
+
+        // Then
+        assertEquals(1, picked.unreadableCount)
+        assertEquals(listOf(picked.photos.single().file.name), fileNames, "読めなかった写真のファイルが残っている")
+    }
+
+    /** QR コードを探せなくても、写真そのものは投稿できる */
+    @Test
+    fun receive_timeQrReadingCrashes_staysAsOrdinaryPhoto() = runTest {
+        for (failure in FakePhotoReader.failures.keys) {
+            // When
+            val picked = selection.receive(listOf(incoming("2026:12:26 19:00:00|$failure")))
+
+            // Then
+            assertEquals(1, picked.photos.size, failure)
+            assertEquals(0, picked.timeQrCount + picked.unreadableCount, failure)
+        }
     }
 
     /** OS の画面では枚数を絞れないので、大量に選ばれたら、容量を使い切らないように1枚も写さない */
