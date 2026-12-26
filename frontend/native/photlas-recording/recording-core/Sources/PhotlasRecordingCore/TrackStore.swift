@@ -39,7 +39,7 @@ public final class TrackStore: @unchecked Sendable {
     }
 
     func createSession(_ info: SessionInfo) throws -> Int64 {
-        try locked { try openRecords(makesIfMissing: true).createSession(info) }
+        try locked { try openRecords().createSession(info) }
     }
 
     func update(_ info: SessionInfo, of id: Int64) throws {
@@ -119,13 +119,13 @@ private extension TrackStore {
 
     /// 記録のファイルがまだなければ、作らずに `none` を返す
     func withRecords<Result>(orWhenNone none: Result, _ work: (OpenedRecords) throws -> Result) throws -> Result {
-        try locked { hasRecords ? try work(openRecords(makesIfMissing: false)) : none }
+        try locked { hasRecords ? try work(openRecords()) : none }
     }
 
     func withRecords<Result>(of id: Int64, _ work: (OpenedRecords) throws -> Result) throws -> Result {
         try locked {
             guard hasRecords else { throw TrackStoreError.sessionNotFound }
-            return try work(openRecords(makesIfMissing: false))
+            return try work(openRecords())
         }
     }
 
@@ -144,7 +144,8 @@ private extension TrackStore {
         }
     }
 
-    func openRecords(makesIfMissing: Bool) throws -> OpenedRecords {
+    /// 記録のファイルがなければ作る。読むだけのときは、先に `withRecords` でファイルがあるかを確かめる
+    func openRecords() throws -> OpenedRecords {
         if let opened { return opened }
         try prepareFolder()
         let isNew = !hasRecords
