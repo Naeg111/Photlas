@@ -16,10 +16,21 @@ function readIosFile(path: string): string {
   return readFileSync(join(APP_DIR, path), 'utf-8')
 }
 
-/** Xcode のプロジェクトから、ある設定に入っている値をすべて（Debug・Release など）取り出す */
-function readBuildSettings(name: string): Set<string> {
+type BuildConfiguration = 'Debug' | 'Release' | 'Trial'
+
+/** Xcode のプロジェクトから、ビルドの種類（Debug など）ごとの設定の部分だけを取り出す */
+function readBuildConfiguration(configuration: BuildConfiguration): string {
   const project = readIosFile('App.xcodeproj/project.pbxproj')
-  return new Set([...project.matchAll(new RegExp(`\\b${name} = "?([^";]+)"?;`, 'g'))].map((match) => match[1]))
+  const blocks = [...project.matchAll(/isa = XCBuildConfiguration;[\s\S]*?\n\t\t\tname = (\w+);/g)]
+  return blocks.filter((block) => block[1] === configuration).map((block) => block[0]).join('\n')
+}
+
+/** Xcode のプロジェクトから、ある設定に入っている値をすべて取り出す。ビルドの種類を渡すと、その分だけにする */
+function readBuildSettings(name: string, configuration?: BuildConfiguration): Set<string> {
+  const settings = configuration
+    ? readBuildConfiguration(configuration)
+    : readIosFile('App.xcodeproj/project.pbxproj')
+  return new Set([...settings.matchAll(new RegExp(`\\b${name} = "?([^";]+)"?;`, 'g'))].map((match) => match[1]))
 }
 
 /** Info.plist と同じ形式のファイルから、あるキーの配列の中身を取り出す */
@@ -49,7 +60,8 @@ describe('Spec#163 - iOS のプロジェクトの設定', () => {
 
   it('iOS 17.4 以上を対象にし、アプリの ID が jp.photlas.app になっている', () => {
     expect(readBuildSettings('IPHONEOS_DEPLOYMENT_TARGET')).toEqual(new Set(['17.4']))
-    expect(readBuildSettings('PRODUCT_BUNDLE_IDENTIFIER')).toEqual(new Set(['jp.photlas.app']))
+    expect(readBuildSettings('PRODUCT_BUNDLE_IDENTIFIER', 'Debug')).toEqual(new Set(['jp.photlas.app']))
+    expect(readBuildSettings('PRODUCT_BUNDLE_IDENTIFIER', 'Release')).toEqual(new Set(['jp.photlas.app']))
   })
 
   it('ホーム画面でも、OS のログインの確認でも、アプリの名前が Photlas と出る', () => {
@@ -77,12 +89,32 @@ describe('Spec#163 - iOS のプロジェクトの設定', () => {
   it('Apple のログインと、photlas.jp のリンクを受け取る権限がある', () => {
     const path = 'App/App.entitlements'
 
-    expect(readBuildSettings('CODE_SIGN_ENTITLEMENTS')).toEqual(new Set([path]))
+    expect(readBuildSettings('CODE_SIGN_ENTITLEMENTS', 'Debug')).toEqual(new Set([path]))
+    expect(readBuildSettings('CODE_SIGN_ENTITLEMENTS', 'Release')).toEqual(new Set([path]))
     expect(readPlistArray('com.apple.developer.applesignin', path)).toEqual(['Default'])
     expect(readPlistArray('com.apple.developer.associated-domains', path)).toEqual([
       'applinks:photlas.jp',
       'webcredentials:photlas.jp',
     ])
+  })
+
+  it('試用版（Trial）は、正式版と別のアプリの ID にし、有料の登録が要る権限を付けない', () => {
+    // 無料の Apple Account では、Apple のログインと Associated Domains の権限があると、実機に入れられない
+    expect(readBuildSettings('PRODUCT_BUNDLE_IDENTIFIER', 'Trial')).toEqual(new Set(['jp.photlas.app.trial']))
+    expect(readBuildSettings('CODE_SIGN_ENTITLEMENTS', 'Trial')).toEqual(new Set())
+  })
+
+  it('試用版（Trial）の署名に使うチームの ID を、プロジェクトに書いていない', () => {
+    // 個人の Apple Account に結び付く値なので、Git に入れない trial.local.xcconfig に書く
+    expect(readBuildConfiguration('Trial')).not.toBe('')
+    expect(readBuildSettings('DEVELOPMENT_TEAM', 'Trial')).toEqual(new Set())
+  })
+
+  it('開発用（Debug）のほかは、本番用の中身が入っていないとビルドを止める', () => {
+    // 試用版も本番のサーバーにつなぐので、公開用と同じように確かめる
+    expect(readIosFile('App.xcodeproj/project.pbxproj')).toContain(
+      String.raw`if [ \"$CONFIGURATION\" != \"Debug\" ] && ! grep -q '\"apiUrl\": \"https://photlas.jp\"'`
+    )
   })
 
   it('独自スキーム（photlas://）でアプリを開けるようにしていない', () => {
