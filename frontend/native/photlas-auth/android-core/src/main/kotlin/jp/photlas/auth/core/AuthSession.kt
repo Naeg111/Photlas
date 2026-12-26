@@ -38,6 +38,7 @@ data class RestoredLogin(val accessToken: String, val userJson: String, val isRe
  *
  * @param dispatcher 同時に呼ばれても順番が乱れないよう、1つずつ動かすもの（`limitedParallelism(1)`）を渡す
  * @param onSaveFailure 保管場所に保存できなかったときに呼ぶ。起動してから1回だけ
+ * @param willEndLogin ログインの情報を消す直前に呼ぶ
  */
 class AuthSession(
     private val api: AuthApi,
@@ -45,6 +46,7 @@ class AuthSession(
     private val installMarker: InstallMarker,
     private val dispatcher: CoroutineDispatcher,
     private val onSaveFailure: () -> Unit,
+    private val willEndLogin: (LoginEnd) -> Unit,
 ) {
     /** 取り直しは、待っている側がいなくなっても最後まで行う。取り替えたトークンを受け取り損ねないため */
     private val renewalScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -114,10 +116,12 @@ class AuthSession(
      * 取り直しと入れ違いになり、取り替える前の更新用トークンを送っても、サーバーは新しいほうも一緒に無効にする。
      * 保管場所を読めないときは、サーバーには知らせられず、更新用トークンは期限が来るまで残る。
      * ログイン中は [current] に入っているので、これが起きるのは、起動したときに読めなかった場合だけ。
+     *
+     * @param end メールアドレスの変更などで、利用者が選ばずにログアウトになるときは [LoginEnd.EXPIRED]
      */
-    suspend fun logout() = withContext(dispatcher) {
+    suspend fun logout(end: LoginEnd = LoginEnd.BY_USER) = withContext(dispatcher) {
         val refreshToken = loadCurrentOrNull()?.refreshToken
-        forget()
+        forget(end)
         if (refreshToken != null) api.logout(refreshToken)
     }
 
@@ -158,7 +162,7 @@ class AuthSession(
         val code = AuthApi.parse(ErrorBody.serializer(), reason.body)?.code
         // 専用のコードがない 401 は、途中の機器などが返したものかもしれないので、ログインを保つ
         if (reason.status != UNAUTHORIZED || code != REFRESH_TOKEN_INVALID) return RenewalOutcome.Unavailable(code)
-        forget()
+        forget(LoginEnd.EXPIRED)
         return RenewalOutcome.Invalid
     }
 
@@ -194,7 +198,8 @@ class AuthSession(
      *
      * 消せなければ目印を外し、次に起動したときに、もう一度消す。
      */
-    private fun forget(): Boolean {
+    private fun forget(end: LoginEnd = LoginEnd.BY_USER): Boolean {
+        willEndLogin(end)
         generation += 1
         ongoingRenewal = null
         current = null

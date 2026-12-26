@@ -23,6 +23,9 @@ class AuthSessionTest {
     private val server = FakeServer()
     private var saveFailures = 0
 
+    /** ログインが終わる知らせと、そのときに保管場所に残っていた中身 */
+    private val endedLogins = mutableListOf<Pair<LoginEnd, StoredSession?>>()
+
     private val saved = StoredSession(refreshToken = "refresh-1", accessToken = "access-1", userJson = """{"userId":1}""")
     private val loginAnswer = jsonResponse(200, """{"user":{"id":7},"token":"access-1","refreshToken":"refresh-1"}""")
     private val otherLoginAnswer = jsonResponse(200, """{"user":{"id":8},"token":"access-9","refreshToken":"refresh-9"}""")
@@ -40,6 +43,7 @@ class AuthSessionTest {
             installMarker = marker,
             dispatcher = StandardTestDispatcher(testScheduler),
             onSaveFailure = { saveFailures += 1 },
+            willEndLogin = { endedLogins += it to runCatching { store.load() }.getOrNull() },
         )
     }
 
@@ -516,5 +520,46 @@ class AuthSessionTest {
         makeSession(FakeStore()).logout()
 
         assertTrue(server.requests.isEmpty())
+    }
+
+    // ログインが終わる知らせ（Spec#164）
+
+    @Test
+    fun logout_byUser_tellsBeforeErasingLogin() = runTest {
+        makeSession(FakeStore(saved)).logout()
+
+        // 位置の記録を、ログインの情報より先に消せるように
+        assertEquals(listOf(LoginEnd.BY_USER to saved), endedLogins.toList())
+    }
+
+    @Test
+    fun logout_forcedByPasswordOrEmailChange_tellsExpired() = runTest {
+        makeSession(FakeStore(saved)).logout(LoginEnd.EXPIRED)
+
+        assertEquals(listOf(LoginEnd.EXPIRED), endedLogins.map { it.first })
+    }
+
+    @Test
+    fun renew_refreshTokenInvalid_tellsExpiredBeforeErasingLogin() = runTest {
+        // Given
+        server.prepare(invalidAnswer)
+
+        // When
+        makeSession(FakeStore(saved)).renew()
+
+        // Then
+        assertEquals(listOf(LoginEnd.EXPIRED to saved), endedLogins.toList())
+    }
+
+    @Test
+    fun renew_unavailable_tellsNothing() = runTest {
+        // Given
+        server.prepare(null)
+
+        // When
+        makeSession(FakeStore(saved)).renew()
+
+        // Then
+        assertTrue(endedLogins.isEmpty())
     }
 }
