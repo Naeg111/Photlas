@@ -30,6 +30,7 @@ resource "aws_cloudfront_cache_policy" "tags" {
 
 # /api 用キャッシュポリシー（Spec#182）
 # ためるかどうかは、API が返す Cache-Control に従う（最小 0 秒。指定がなければ、ためない）。
+# 最大の時間は、サーバーが止まっているあいだに、期限の切れた応答を返してよい長さでもある（1時間）。
 # Authorization を見分ける目印に入れるのは、API の指定を書き間違えても、ログイン中の人の応答をほかの人に返さないため。
 # ためる公開の API は、画面が Authorization を付けずに呼ぶので、ログイン中の人も同じ応答を使い回せる。
 # Origin を入れるのは、応答の CORS のヘッダーが、Web とアプリで違うため。
@@ -37,7 +38,7 @@ resource "aws_cloudfront_cache_policy" "api" {
   name        = "photlas-api"
   comment     = "Spec#182 /api: cache key = query + Origin + Authorization, TTL from origin Cache-Control only"
   default_ttl = 0
-  max_ttl     = 86400
+  max_ttl     = 3600
   min_ttl     = 0
 
   parameters_in_cache_key_and_forwarded_to_origin {

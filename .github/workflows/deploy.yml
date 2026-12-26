@@ -642,3 +642,8 @@ jobs:
         echo "og:url -> ${OGURL:-(none)}"
         echo "$OGURL" | grep -q "/photo-viewer/$PID\"" || { echo "FAIL: /photo-viewer に個別OGPが差し込まれていません（S3 殻の疑い）"; exit 1; }
         echo "/photo-viewer OGP smoke OK"
+
+    # Spec#182: 地図のピンや個人の応答が、ほかの範囲・ほかの人に返っていないかを確かめる。
+    # ログインが要る確認は、通行証を置かないよう、ここでは行わない。
+    - name: Verify CloudFront cache
+      run: ./scripts/verify-cloudfront-cache.sh prod

@@ -121,3 +121,32 @@ resource "aws_lb_listener_rule" "photo_viewer" {
     }
   }
 }
+
+# 優先度51: test-api.photlas.jp → 503（メンテナンス用。Spec#117・#182）
+# ふだんは上の api_subdomain が先に当てはまるので、使われない。メンテナンス中は maintenance-on.sh が
+# 優先度を6に上げる。この決まりがないと、maintenance-off.sh が途中で止まり、メンテナンス画面を解除できない。
+resource "aws_lb_listener_rule" "maintenance" {
+  listener_arn = data.terraform_remote_state.shared.outputs.alb_https_listener_arn
+  priority     = 51
+
+  action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "application/json"
+      message_body = jsonencode({ status = "maintenance" })
+      status_code  = "503"
+    }
+  }
+
+  condition {
+    host_header {
+      values = ["test-api.photlas.jp"]
+    }
+  }
+
+  # 優先度は maintenance-on/off.sh が切り替えるので、apply で戻さない
+  lifecycle {
+    ignore_changes = [priority]
+  }
+}

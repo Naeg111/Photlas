@@ -15,6 +15,10 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
   name = "Managed-CachingOptimized"
 }
 
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
 # /tags SSR 用カスタム cache policy（prod state 所有・account グローバル）
 data "aws_cloudfront_cache_policy" "tags" {
   name = "photlas-tags-ssr"
@@ -40,6 +44,7 @@ data "aws_cloudfront_origin_access_control" "s3_shared" {
 
 # ===== /api 用キャッシュポリシー（Spec#182。本番の photlas-api と同じ中身）=====
 # ためるかどうかは、API が返す Cache-Control に従う（最小 0 秒。指定がなければ、ためない）。
+# 最大の時間は、サーバーが止まっているあいだに、期限の切れた応答を返してよい長さでもある（1時間）。
 # Authorization を見分ける目印に入れるのは、API の指定を書き間違えても、ログイン中の人の応答をほかの人に返さないため。
 # ためる公開の API は、画面が Authorization を付けずに呼ぶので、ログイン中の人も同じ応答を使い回せる。
 # Origin を入れるのは、応答の CORS のヘッダーが、Web とアプリで違うため。
@@ -47,7 +52,7 @@ resource "aws_cloudfront_cache_policy" "api_test" {
   name        = "photlas-api-test"
   comment     = "Spec#182 /api: cache key = query + Origin + Authorization, TTL from origin Cache-Control only"
   default_ttl = 0
-  max_ttl     = 86400
+  max_ttl     = 3600
   min_ttl     = 0
 
   parameters_in_cache_key_and_forwarded_to_origin {
@@ -99,6 +104,18 @@ resource "aws_cloudfront_function" "frontend_test" {
   }
 }
 
+# ===== CloudFront で一切ためない API（Spec#182）=====
+# 答えが Cookie や IP アドレスで変わるが、photlas-api-test の決まりはそれを見分けない。
+# ふだんは API の no-store で守られるが、サーバーが止まっていると、別の人の応答が返ることがある。
+# 足すときは、本番・ステージングの両方と、確認用の scripts/verify-cloudfront-cache.sh に足す。
+locals {
+  # /api/v1/auth/* は、ためてよい API が後から増えても、まとめてためない（Spec#182 の決定）
+  uncached_api_paths = [
+    "/api/v1/auth/*",         # Google・LINE ログインの入口は、Cookie で人を見分ける
+    "/api/v1/geo/my-country", # 今いる国は、IP アドレスで決まる
+  ]
+}
+
 # ===== frontend ディストリビューション（E33UFH77Q11V2Q / test.photlas.jp）=====
 # 既定=S3(OAC), /api/*・/tags/*・/photo-viewer/*=ALB。全ビヘイビアにメンテ Function を関連付け。
 resource "aws_cloudfront_distribution" "frontend_test" {
@@ -142,6 +159,28 @@ resource "aws_cloudfront_distribution" "frontend_test" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.frontend_test.arn
+    }
+  }
+
+  # 人によって違う応答は、ためない（Spec#182）。先に当てはまるよう、/api/* より前に置く
+  dynamic "ordered_cache_behavior" {
+    for_each = local.uncached_api_paths
+
+    content {
+      path_pattern               = ordered_cache_behavior.value
+      target_origin_id           = "ALB-photlas-test"
+      viewer_protocol_policy     = "redirect-to-https"
+      allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods             = ["GET", "HEAD"]
+      compress                   = true
+      cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
+      origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+      response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
+
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.frontend_test.arn
+      }
     }
   }
 
