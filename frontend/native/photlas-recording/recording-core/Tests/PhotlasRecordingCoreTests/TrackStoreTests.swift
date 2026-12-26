@@ -67,15 +67,15 @@ final class TrackStoreTests: XCTestCase {
         XCTAssertThrowsError(try makeStore(keys: otherKeys).sessions()) { XCTAssertEqual($0 as? TrackStoreError, .unreadable) }
     }
 
-    func test_sessions_bodiesSwappedBetweenSessions_throwsUnreadable() throws {
+    func test_sessions_copiedFromOtherSession_throwsUnreadable() throws {
         // Given
         let store = makeStore()
         _ = try store.createSession(.started())
         _ = try store.createSession(.started(at: 100))
         store.close()
 
-        // When: 別のセッションの中身を、鍵ごと入れ替える
-        try runSQL("UPDATE sessions SET wrapped_key = (SELECT wrapped_key FROM sessions WHERE id = 2) WHERE id = 1")
+        // When: 別のセッションの中身を、鍵ごと写す
+        try runSQL("UPDATE sessions SET (wrapped_key, body) = (SELECT wrapped_key, body FROM sessions WHERE id = 2) WHERE id = 1")
 
         // Then
         XCTAssertThrowsError(try makeStore().sessions()) { XCTAssertEqual($0 as? TrackStoreError, .unreadable) }
