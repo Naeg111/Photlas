@@ -10,6 +10,12 @@
  */
 export const APP_STORE_URL: string | null = null
 
+/**
+ * Spec#163: Google Play の Photlas のページ。使い方は APP_STORE_URL と同じ。
+ * アプリを登録すると開けるようになる（1.0.0 に上げるときに空のままなら、androidProject.test.ts が失敗する）。
+ */
+export const GOOGLE_PLAY_URL: string | null = null
+
 /** SplashScreen表示時間（ミリ秒）＝最低表示時間 */
 export const SPLASH_SCREEN_DURATION_MS = 2000
 

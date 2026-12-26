@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 起動の画面のアイコンの枠（288dp）の中で、ピンの周りに空ける幅。ピンが画面の短い辺の約2割の大きさになる -->
+    <fraction name="splash_pin_inset">35%</fraction>
+</resources>

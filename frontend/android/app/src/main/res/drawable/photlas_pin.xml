@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 白いピンとカメラ。SplashScreen.tsx と同じ絵で、黒い部分は穴にしている（背景の黒が見える） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="400"
+    android:viewportHeight="400">
+    <group
+        android:translateX="-56"
+        android:translateY="-60">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M256,80C180,80 120,140 120,216c0,96 136,228 136,228s136,-132 136,-228C392,140 332,80 256,80z
+                M194,190H224V176a6,6 0 0 1 6,-6H274a6,6 0 0 1 6,6V190H318a12,12 0 0 1 12,12V264a12,12 0 0 1 -12,12H194a12,12 0 0 1 -12,-12V202a12,12 0 0 1 12,-12z
+                M286,230a30,30 0 1 1 -60,0a30,30 0 1 1 60,0z
+                M274,230a18,18 0 1 1 -36,0a18,18 0 1 1 36,0z" />
+        <path
+            android:fillAlpha="0.6"
+            android:fillColor="#FFFFFF"
+            android:pathData="M322,208a6,6 0 1 1 -12,0a6,6 0 1 1 12,0z" />
+    </group>
+</vector>

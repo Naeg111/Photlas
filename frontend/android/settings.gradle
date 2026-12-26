@@ -1,0 +1,9 @@
+include ':app'
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+
+// ログインの中心の処理。Android の部品に依存させず、Mac の上だけで単体テストを動かせるようにしている
+include ':photlas-auth-core'
+project(':photlas-auth-core').projectDir = new File('../native/photlas-auth/android-core')
+
+apply from: 'capacitor.settings.gradle'
