@@ -29,10 +29,15 @@ export function parseAppLink(url: string): AppLink | null {
   const { origin, username, pathname, search } = new URL(url)
   if (origin !== WEB_ORIGIN || username) return null
 
-  // ここで見るのは場所だけ。付いてくる値（コードなど）は、受け取ったネイティブ側（LoginCallback.swift）が確かめる
+  // ここで見るのは場所だけ。付いてくる値（コードなど）は、受け取ったネイティブ側（LoginCallback.swift・LoginCallback.kt）が確かめる
   if (pathname === LOGIN_CALLBACK_PATH) return { kind: 'loginCallback', url }
 
   const path = pathname.replace(/\/$/, '')
   if (MAIL_LINK_PATHS.includes(path)) return { kind: 'page', path: path + search }
-  return PHOTO_PATH_PATTERN.test(path) ? { kind: 'page', path } : null
+  return isPhotoPath(path) ? { kind: 'page', path } : null
+}
+
+/** 地図の画面の上に、写真の詳細を重ねて出す URL か */
+export function isPhotoPath(path: string): boolean {
+  return PHOTO_PATH_PATTERN.test(path)
 }

@@ -1,11 +1,12 @@
 import type { URLOpenListenerEvent } from '@capacitor/app'
 import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { finishLoginInApp } from '../native/appSocialLogin'
-import { isNativeApp } from '../utils/nativeApp'
+import { PhotlasAuth } from '../native/photlasAuth'
+import { getAppPlatform, isNativeApp } from '../utils/nativeApp'
 import { useAppLinks } from './useAppLinks'
 import { useLeaveGuard } from './useLeaveGuard'
 
@@ -24,8 +25,11 @@ vi.mock('@capacitor/app', () => ({
   },
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('../utils/nativeApp', () => ({ isNativeApp: vi.fn() }))
+vi.mock('../utils/nativeApp', () => ({ isNativeApp: vi.fn(), getAppPlatform: vi.fn() }))
 vi.mock('../native/appSocialLogin', () => ({ finishLoginInApp: vi.fn() }))
+vi.mock('../native/photlasAuth', () => ({
+  PhotlasAuth: { addListener: vi.fn(async () => ({ remove: removeListener })) },
+}))
 vi.mock('../contexts/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('./useCompleteLogin', () => ({ useCompleteLogin: () => completeLogin }))
 
@@ -36,13 +40,15 @@ describe('useAppLinks', () => {
     listeners.length = 0
     auth.isRestoring = false
     vi.mocked(isNativeApp).mockReturnValue(true)
+    vi.mocked(getAppPlatform).mockReturnValue('ios')
   })
 
-  const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={['/about']}>{children}</MemoryRouter>
-  const renderAppLinks = () => renderHook(() => {
+  const renderAppLinks = (firstPath = '/about') => renderHook(() => {
     useAppLinks()
-    return useLocation()
-  }, { wrapper })
+    return { ...useLocation(), navigationType: useNavigationType() }
+  }, {
+    wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[firstPath]}>{children}</MemoryRouter>,
+  })
   const openUrl = (url: string) => act(async () => listeners.forEach(listener => listener({ url })))
 
   const CALLBACK_URL = 'https://photlas.jp/app/auth/callback?code=abc'
@@ -53,6 +59,19 @@ describe('useAppLinks', () => {
     await openUrl('https://photlas.jp/verify-email?token=abc')
 
     expect(result.current.pathname + result.current.search).toBe('/verify-email?token=abc')
+  })
+
+  it.each([
+    ['地図の画面で写真を開いたときは', '/', '/photo-viewer/12', 'REPLACE'],
+    ['地図の画面でほかの画面を開いたときは', '/', '/reset-password', 'PUSH'],
+    ['ほかの画面で写真を開いたときは', '/about', '/photo-viewer/12', 'PUSH'],
+  ])('Spec#163 - %s、閉じたあとの「戻る」が空振りしない履歴にする', async (_name, firstPath, path, navigationType) => {
+    // 写真を閉じると、その履歴は地図の画面に変わる。地図の画面に重ねて増やすと、同じ画面が2つ並ぶ
+    const { result } = renderAppLinks(firstPath)
+
+    await openUrl(`https://photlas.jp${path}`)
+
+    expect(result.current).toMatchObject({ pathname: path, navigationType })
   })
 
   it('Spec#163 - 一覧にないリンクでは、画面を変えない', async () => {
@@ -126,12 +145,27 @@ describe('useAppLinks', () => {
     expect(result.current.pathname).toBe('/about')
   })
 
+  it('Spec#163 - ログインの画面を出している間にアプリが閉じられたら、開き直したあとに届く戻り先でログインを終える', async () => {
+    const loginReturnUrl = 'photlas://app/auth/callback?code=abc'
+    vi.mocked(getAppPlatform).mockReturnValue('android')
+    vi.mocked(finishLoginInApp).mockResolvedValue({ status: 'loggedIn', accessToken: 'access-1' })
+    renderAppLinks()
+
+    const [eventName, notifyReturned] = vi.mocked(PhotlasAuth.addListener).mock.calls[0]
+    await act(async () => notifyReturned({ url: loginReturnUrl }))
+
+    expect(eventName).toBe('loginReturned')
+    expect(finishLoginInApp).toHaveBeenCalledWith(loginReturnUrl)
+    expect(completeLogin).toHaveBeenCalledWith('access-1', { showsLoginToast: true })
+  })
+
   it('Spec#163 - 画面を閉じたら、受け取りをやめる', async () => {
+    vi.mocked(getAppPlatform).mockReturnValue('android')
     const { unmount } = renderAppLinks()
 
     await act(async () => unmount())
 
-    expect(removeListener).toHaveBeenCalledOnce()
+    expect(removeListener).toHaveBeenCalledTimes(2)
   })
 
   it('Spec#163 - 起動した直後は、前のログインを確かめ終わってから受け取る', () => {
