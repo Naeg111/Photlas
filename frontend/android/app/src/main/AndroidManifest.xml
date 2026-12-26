@@ -31,7 +31,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- アプリで開くリンク。変えるときは src/utils/appLink.ts と .well-known/assetlinks.json も合わせて直す -->
+            <!-- アプリで開くリンク。変えるときは src/utils/appLink.ts と、iOS に渡す一覧（.well-known/apple-app-site-association）も合わせて直す -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
