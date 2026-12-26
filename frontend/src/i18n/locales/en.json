@@ -753,7 +753,9 @@
     "updateRequired": {
       "title": "Please update the app",
       "description": "This version of Photlas is no longer supported. Please update to the latest version from the App Store.",
-      "openStore": "Open App Store"
+      "openStore": "Open App Store",
+      "descriptionGooglePlay": "This version of Photlas is no longer supported. Please update to the latest version from Google Play.",
+      "openGooglePlay": "Open Google Play"
     },
     "maintenance": {
       "title": "Under maintenance",

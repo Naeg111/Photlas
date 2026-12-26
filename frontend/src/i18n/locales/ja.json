@@ -741,7 +741,9 @@
     "updateRequired": {
       "title": "アップデートしてください",
       "description": "お使いのバージョンの Photlas は、使えなくなりました。App Store で最新版に更新してください。",
-      "openStore": "App Store を開く"
+      "openStore": "App Store を開く",
+      "descriptionGooglePlay": "お使いのバージョンの Photlas は、使えなくなりました。Google Play で最新版に更新してください。",
+      "openGooglePlay": "Google Play を開く"
     },
     "maintenance": {
       "title": "メンテナンス中です",
