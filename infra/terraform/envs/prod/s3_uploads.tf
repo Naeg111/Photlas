@@ -48,6 +48,7 @@ resource "aws_s3_bucket_ownership_controls" "uploads_prod" {
 
 # 写真を読み書きしてよい画面のオリジン。S3 の CORS と、写真の配信（CloudFront）の CORS で使う
 # capacitor://localhost は iOS、https://localhost は Android のアプリ（Spec#163）
+# 空白で区切って関数に渡すので、空白を含む値は書けない
 locals {
   uploads_allowed_origins = ["https://photlas.jp", "capacitor://localhost", "https://localhost"]
 }

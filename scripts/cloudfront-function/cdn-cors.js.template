@@ -27,6 +27,7 @@ function handler(event) {
 
 function addOrigin(vary) {
   const lines = vary ? (vary.multiValue || [vary]) : [];
-  const names = lines.map((line) => line.value).join(', ').split(', ').filter((name) => name);
-  return names.includes('Origin') ? names.join(', ') : names.concat('Origin').join(', ');
+  const names = lines.map((line) => line.value).join(',').split(/\s*,\s*/).filter((name) => name);
+  const coversOrigin = names.some((name) => name === '*' || name.toLowerCase() === 'origin');
+  return (coversOrigin ? names : names.concat('Origin')).join(', ');
 }

@@ -52,7 +52,9 @@ class PersonalResponseCacheTest {
     @Test
     @DisplayName("Spec#182 - キャッシュの対象になる GET の API は、誰が見ても同じ内容だと確かめたものだけ")
     void onlyKnownPublicEndpointsAreCacheable() {
-        // ここに足すのは、ログイン中の人によって応答が変わらないことを確かめてから
+        // 個人の応答をためさせないための、主な守り。次のテストは、引数でログイン中の人を受け取る API しか見つけられない。
+        // ここに足すのは、URL だけで応答が決まる (ログイン中の人・ヘッダー・Cookie で変わらない) と確かめてから。
+        // 例: /users/{id}/photos は、見ている人を渡さずに getUserPhotos を呼ぶので、本人が見ても審査中の写真は入らない
         assertThat(getPaths(handler -> true).filter(path -> cacheControlOf(path) != null))
                 .containsExactlyInAnyOrder(
                         "/api/v1/spots",

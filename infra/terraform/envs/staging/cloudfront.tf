@@ -227,6 +227,14 @@ resource "aws_cloudfront_function" "cdn_cors_test" {
     "__ALLOWED_ORIGINS__",
     join(" ", local.uploads_allowed_origins)
   )
+
+  # 置き換えに失敗したまま配置すると、どの相手も写真を読めなくなる
+  lifecycle {
+    postcondition {
+      condition     = !strcontains(self.code, "__ALLOWED_ORIGINS__")
+      error_message = "cdn-cors.js.template の __ALLOWED_ORIGINS__ が置き換わっていません。"
+    }
+  }
 }
 
 # ===== test-cdn ディストリビューション（E2QUQ7UASG8U7W / test-cdn.photlas.jp）=====

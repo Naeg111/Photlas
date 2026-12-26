@@ -11,7 +11,7 @@
 #   ./scripts/verify-cloudfront-cache.sh <env> [写真の URL]
 #   例: ./scripts/verify-cloudfront-cache.sh prod https://cdn.photlas.jp/uploads/...
 #
-# 環境変数 PHOTLAS_ACCESS_TOKEN にログイン用トークンを入れると、ログイン中の応答も確かめる。
+# 環境変数 PHOTLAS_ACCESS_TOKEN にログイン用トークンを入れると、ログイン中の応答も確かめる (curl 7.55 以降が必要)。
 
 set -euo pipefail
 
@@ -29,16 +29,24 @@ ACCESS_TOKEN="${PHOTLAS_ACCESS_TOKEN:-}"
 APP_ORIGINS=("capacitor://localhost" "https://localhost")
 FAILED=0
 
-# 応答のヘッダーだけを読む。使い方: fetch <URL> [curl の引数...]
+# 応答のヘッダーだけを読む。つながらなければ何も出さず、check が NG にする。使い方: fetch <URL> [curl の引数...]
 fetch() {
   local url="$1"
   shift
-  curl -sS -o /dev/null -D - --max-time 15 "$@" "$url" | tr -d '\r'
+  curl -sS -o /dev/null -D - --max-time 15 "$@" "$url" | tr -d '\r' || true
 }
 
 status_of() { awk 'NR == 1 { print $2 }' <<< "$1"; }
 header_of() { awk -v name="$2" -F': ' 'tolower($1) == name { print $2; exit }' <<< "$1"; }
-is_hit() { [[ "$(header_of "$1" x-cache)" == Hit* ]]; }
+
+# ためた応答なら「はい」、サーバーまで取りに行った応答なら「いいえ」
+is_cached() {
+  case "$(header_of "$1" x-cache)" in
+    Hit*) echo "はい" ;;
+    Miss*) echo "いいえ" ;;
+    *) echo "不明" ;;
+  esac
+}
 
 # 使い方: check <確かめること> <期待する値> <実際の値>
 check() {
@@ -50,26 +58,25 @@ check() {
   fi
 }
 
-# まだ誰も呼んでいない、地図の範囲の URL を作る
+# まだ誰も呼んでいない、地図の範囲の URL を作る。
+# 違うのはクエリだけなので、ためた応答が返ったら、クエリを見分けていないと分かる
 new_spots_url() {
   local south="10.$RANDOM$RANDOM"
   echo "${SITE}/api/v1/spots?north=11&south=${south}&east=150.1&west=150"
 }
 
 verify_public_api() {
-  local url headers hit="いいえ"
+  local url headers cached
   url="$(new_spots_url)"
   headers="$(fetch "$url")"
   check "地図のピンを読める" "200" "$(status_of "$headers")"
   # 同じ拠点の中でも別の機械に当たることがあるので、何度か試す
   for _ in 1 2 3 4 5; do
-    if is_hit "$(fetch "$url")"; then hit="はい"; break; fi
+    cached="$(is_cached "$(fetch "$url")")"
+    if [ "$cached" = "はい" ]; then break; fi
   done
-  check "同じ範囲をもう一度読むと、ためた応答が返る" "はい" "$hit"
-
-  hit="いいえ"
-  if is_hit "$(fetch "$(new_spots_url)")"; then hit="はい"; fi
-  check "範囲が違えば、ためた応答は返らない" "いいえ" "$hit"
+  check "同じ範囲をもう一度読むと、ためた応答が返る" "はい" "$cached"
+  check "範囲が違えば、ためた応答は返らない" "いいえ" "$(is_cached "$(fetch "$(new_spots_url)")")"
 
   local origin
   for origin in "${APP_ORIGINS[@]}"; do
@@ -104,7 +111,8 @@ verify_photo() {
     check "写真を ${origin} から読める" "$origin" "$(header_of "$headers" access-control-allow-origin)"
   done
   headers="$(fetch "$PHOTO_URL" -H "Origin: https://evil.example")"
-  check "知らないサイトには、写真を読む許可を出さない" "" "$(header_of "$headers" access-control-allow-origin)"
+  check "知らないサイトには、写真を読む許可を出さない" "200 許可なし" \
+    "$(status_of "$headers") $(header_of "$headers" access-control-allow-origin | grep . || echo "許可なし")"
 }
 
 echo "=== CloudFront のキャッシュの確認 (${SITE}) ==="

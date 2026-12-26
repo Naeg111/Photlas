@@ -55,6 +55,15 @@ test('cdn-cors: 送信元で中身が変わることを、ブラウザのキャ�
   assert.equal(respondTo(WEB, { vary: 'Origin, Access-Control-Request-Method' }).vary, 'Origin, Access-Control-Request-Method');
 });
 
+test('cdn-cors: Vary の書き方が違っても、Origin を二重に足さない', () => {
+  assert.equal(respondTo(WEB, { vary: 'Accept-Encoding,Origin' }).vary, 'Accept-Encoding, Origin');
+  assert.equal(respondTo(WEB, { vary: 'origin' }).vary, 'origin');
+});
+
+test('cdn-cors: Vary が「すべて」(*) なら、そのまま返す', () => {
+  assert.equal(respondTo(WEB, { vary: '*' }).vary, '*');
+});
+
 test('cdn-cors: Vary が複数の行に分かれていても、全部残す', () => {
   const event = buildViewerResponseEvent({ requestHeaders: { origin: WEB } });
   event.response.headers.vary = {

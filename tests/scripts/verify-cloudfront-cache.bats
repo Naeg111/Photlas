@@ -14,6 +14,8 @@ PHOTO_URL="https://cdn.photlas.jp/uploads/1/a.webp"
 #   leak:     ログイン中の応答をためて、ほかの人に返す
 #   dropauth: Authorization を API に届けない
 #   photo:    写真の印を、最初に読んだ相手のまま返す
+#   down:     1回もつながらない
+#   evildown: 知らないサイトとして読むときだけ、つながらない
 setup() {
   FAKE_DIR="$(mktemp -d)"
   export FAKE_DIR FAKE_FAULT=""
@@ -35,6 +37,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 echo "$url" >> "$FAKE_DIR/calls"
+[ "$FAKE_FAULT" = down ] && exit 7
+[ "$FAKE_FAULT" = evildown ] && [ "$origin" = "https://evil.example" ] && exit 7
 
 respond() { printf 'HTTP/2 %s\r\n' "$1"; shift; printf '%s\r\n' "$@"; }
 cors=""; [ -n "$origin" ] && [ "$origin" != "https://evil.example" ] && cors="access-control-allow-origin: $origin"
@@ -60,6 +64,10 @@ FAKE_CURL
 
 teardown() { rm -rf "$FAKE_DIR"; }
 
+# macOS の bash 3.2 は、テストの途中の [[ ]] の失敗を見逃すので、関数にして確かめる
+shows() { grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ていない: $output"; return 1; }; }
+hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $output"; return 1; }; }
+
 @test "verify-cloudfront-cache.sh: 実行できて、shellcheck に通る" {
   assert_script_executable "$SCRIPT"
   assert_shellcheck_passes "$SCRIPT"
@@ -75,8 +83,8 @@ teardown() { rm -rf "$FAKE_DIR"; }
 @test "verify-cloudfront-cache.sh: 正しい設定なら、すべて OK で終わる" {
   PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" != *"NG"* ]]
-  [[ "$output" != *"省略"* ]]
+  hides "NG"
+  hides "省略"
 }
 
 @test "verify-cloudfront-cache.sh: 通行証と写真の URL がなければ、その確認を省略したと伝える" {
@@ -92,15 +100,23 @@ teardown() { rm -rf "$FAKE_DIR"; }
 }
 
 @test "verify-cloudfront-cache.sh: 設定の間違いを見つける" {
-  for fault in shared nocache leak dropauth photo; do
+  for fault in shared nocache leak dropauth photo evildown; do
     rm -f "$FAKE_DIR/seen" "$FAKE_DIR/leaked"
     FAKE_FAULT="$fault" PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
-    [ "$status" -ne 0 ] && [[ "$output" == *"NG"* ]] || { echo "$fault を見逃した: $output"; return 1; }
+    [ "$status" -ne 0 ] && shows "NG" || { echo "$fault を見逃した: $output"; return 1; }
   done
+}
+
+@test "verify-cloudfront-cache.sh: つながらないときも、途中で止まらずに、NG と伝える" {
+  FAKE_FAULT=down PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
+  [ "$status" -ne 0 ]
+  shows "NG  地図のピンを読める"
+  shows "NG  知らないサイトには"
+  hides "OK"
 }
 
 @test "verify-cloudfront-cache.sh: 通行証を画面に出さない" {
   PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" != *"good-token"* ]]
+  hides "good-token"
 }
