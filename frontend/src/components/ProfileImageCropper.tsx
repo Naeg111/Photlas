@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import Cropper from 'react-easy-crop'
 import type { Area } from 'react-easy-crop'
+import { useBackHandler } from '../hooks/useBackHandler'
 import { Button } from './ui/button'
 
 // 出力画像設定
@@ -93,6 +94,9 @@ const ProfileImageCropper: React.FC<ProfileImageCropperProps> = ({
   const [zoom, setZoom] = useState(ZOOM_MIN)
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
+
+  // Spec#163: Android の「戻る」は、キャンセルのボタンと同じに扱う
+  useBackHandler(isProcessing ? null : onCancel)
 
   /**
    * トリミング完了時のコールバック

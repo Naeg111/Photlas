@@ -9,6 +9,7 @@ vi.mock('../utils/nativeApp', () => ({ isNativeApp: vi.fn(), getAppPlatform: vi.
 vi.mock('../config/app', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../config/app')>()),
   APP_STORE_URL: 'https://apps.apple.com/jp/app/photlas/id0000000000',
+  GOOGLE_PLAY_URL: 'https://play.google.com/store/apps/details?id=jp.photlas.app',
 }))
 
 /** Spec#163: アプリの起動時の確認（最低バージョン・メンテナンス中・電波なし）のテスト */
@@ -74,6 +75,17 @@ describe('AppStartupGate', () => {
         .toHaveAttribute('href', 'https://apps.apple.com/jp/app/photlas/id0000000000')
       expect(content()).not.toBeInTheDocument()
       expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('Spec#163 - Android では、Google Play での更新をお願いする', async () => {
+      vi.mocked(getAppPlatform).mockReturnValue('android')
+      respondMinVersion('0.0.0')
+
+      await renderGate()
+
+      expect(await screen.findByText('お使いのバージョンの Photlas は、使えなくなりました。Google Play で最新版に更新してください。')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Google Play を開く' }))
+        .toHaveAttribute('href', 'https://play.google.com/store/apps/details?id=jp.photlas.app')
     })
 
     it.each([

@@ -1,12 +1,13 @@
 import { App as CapacitorApp } from '@capacitor/app'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '../contexts/AuthContext'
 import { finishLoginInApp } from '../native/appSocialLogin'
-import { parseAppLink } from '../utils/appLink'
-import { isNativeApp } from '../utils/nativeApp'
+import { PhotlasAuth } from '../native/photlasAuth'
+import { isPhotoPath, parseAppLink } from '../utils/appLink'
+import { getAppPlatform, isNativeApp } from '../utils/nativeApp'
 import { getSocialLoginErrorMessage } from '../utils/socialLoginErrorMessage'
 import { useCompleteLogin } from './useCompleteLogin'
 import { useLatest } from './useLatest'
@@ -21,6 +22,7 @@ import { leaveScreen } from './useLeaveGuard'
 export function useAppLinks(): void {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { isRestoring } = useAuth()
   const completeLogin = useCompleteLogin()
 
@@ -37,10 +39,17 @@ export function useAppLinks(): void {
     }
   }
 
+  const openPage = (path: string) => {
+    // 写真を閉じると、その履歴は地図の画面に変わる。増やすと地図の画面が2つ並び、「戻る」が1回空振りする
+    const isOpeningPhotoOnMap = pathname === '/' && isPhotoPath(path)
+    navigate(path, { replace: isOpeningPhotoOnMap })
+  }
+
+  const latestFinishLogin = useLatest(finishLogin)
   const latestOpenUrl = useLatest((url: string) => {
     const link = parseAppLink(url)
     if (link?.kind === 'loginCallback') void finishLogin(link.url)
-    if (link?.kind === 'page') leaveScreen(() => navigate(link.path))
+    if (link?.kind === 'page') leaveScreen(() => openPage(link.path))
   })
 
   useEffect(() => {
@@ -48,4 +57,11 @@ export function useAppLinks(): void {
     const listener = CapacitorApp.addListener('appUrlOpen', ({ url }) => latestOpenUrl.current(url))
     return () => { void listener.then(({ remove }) => remove()) }
   }, [isRestoring, latestOpenUrl])
+
+  // Android では、ログインの画面を出している間に OS がアプリを閉じることがあり、続きがリンクとは別の道で届く
+  useEffect(() => {
+    if (getAppPlatform() !== 'android' || isRestoring) return
+    const listener = PhotlasAuth.addListener('loginReturned', ({ url }) => void latestFinishLogin.current(url))
+    return () => { void listener.then(({ remove }) => remove()) }
+  }, [isRestoring, latestFinishLogin])
 }

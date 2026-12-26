@@ -741,7 +741,9 @@
     "updateRequired": {
       "title": "앱을 업데이트해 주세요",
       "description": "사용 중인 버전의 Photlas는 더 이상 사용할 수 없습니다. App Store에서 최신 버전으로 업데이트해 주세요.",
-      "openStore": "App Store 열기"
+      "openStore": "App Store 열기",
+      "descriptionGooglePlay": "사용 중인 버전의 Photlas는 더 이상 사용할 수 없습니다. Google Play에서 최신 버전으로 업데이트해 주세요.",
+      "openGooglePlay": "Google Play 열기"
     },
     "maintenance": {
       "title": "점검 중입니다",

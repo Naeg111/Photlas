@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackHandler } from '../hooks/useBackHandler'
+import { minimizeApp } from '../native/minimizeApp'
 
 interface AppNoticeProps {
   title: string
   description?: string
+  /** Android の「戻る」を効かせないか（更新のお願い・メンテナンス中）。それ以外では、アプリを裏に回す */
+  shouldBlockBack?: boolean
   children?: ReactNode
 }
 
@@ -13,7 +17,9 @@ interface AppNoticeProps {
  * #root の中に置くと、body の直下に出るダイアログの裏に隠れるため、body の直下に描画する
  * （RotateToPortraitOverlay と同じ）。
  */
-export function AppNotice({ title, description, children }: Readonly<AppNoticeProps>) {
+export function AppNotice({ title, description, shouldBlockBack = false, children }: Readonly<AppNoticeProps>) {
+  useBackHandler(shouldBlockBack ? null : minimizeApp)
+
   return createPortal(
     <div
       role="alertdialog"

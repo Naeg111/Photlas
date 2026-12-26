@@ -20,11 +20,16 @@ const config: CapacitorConfig = {
   ios: {
     webContentsDebuggingEnabled: appBuild.isDevelopment,
   },
+  android: {
+    webContentsDebuggingEnabled: appBuild.isDevelopment,
+  },
   plugins: {
     // 画面の最初の描画が終わってから、画面側が消す（src/native/nativeSplash.ts）
     SplashScreen: { launchAutoHide: false, launchFadeOutDuration: 0 },
     // キーボードが出たら画面を縮め、入力欄が隠れないようにする
     Keyboard: { resize: 'native' },
+    // 画面は明るい色しかないので、端末がダークモードでも、時計などの文字を黒くする
+    SystemBars: { style: 'LIGHT' },
     PhotlasAuth: { apiUrl: appBuild.apiUrl },
   },
 }

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APP_STORE_URL } from '../config/app'
+import { APP_STORE_URL, GOOGLE_PLAY_URL } from '../config/app'
 import { useStartupCheck } from '../hooks/useStartupCheck'
-import { isNativeApp } from '../utils/nativeApp'
+import { getAppPlatform, isNativeApp } from '../utils/nativeApp'
 import { AppNotice } from './AppNotice'
 import { Button } from './ui/button'
 
@@ -27,17 +27,9 @@ function NativeStartupGate({ children }: Readonly<AppStartupGateProps>) {
   return (
     <>
       {(!notice || hasStarted) && children}
-      {notice === 'updateRequired' && (
-        <AppNotice title={t('app.updateRequired.title')} description={t('app.updateRequired.description')}>
-          {APP_STORE_URL && (
-            <Button variant="secondary" asChild>
-              <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">{t('app.updateRequired.openStore')}</a>
-            </Button>
-          )}
-        </AppNotice>
-      )}
+      {notice === 'updateRequired' && <UpdateRequiredNotice />}
       {notice === 'maintenance' && (
-        <AppNotice title={t('app.maintenance.title')} description={t('app.maintenance.description')}>
+        <AppNotice title={t('app.maintenance.title')} description={t('app.maintenance.description')} shouldBlockBack>
           <Button variant="secondary" disabled={isChecking} onClick={handleRetry}>{t('app.retry')}</Button>
           {hasRetryFailed && <p role="alert" className="text-sm text-gray-300">{t('app.networkError')}</p>}
         </AppNotice>
@@ -48,5 +40,22 @@ function NativeStartupGate({ children }: Readonly<AppStartupGateProps>) {
         </AppNotice>
       )}
     </>
+  )
+}
+
+function UpdateRequiredNotice() {
+  const { t } = useTranslation()
+  const store = getAppPlatform() === 'android'
+    ? { url: GOOGLE_PLAY_URL, description: t('app.updateRequired.descriptionGooglePlay'), open: t('app.updateRequired.openGooglePlay') }
+    : { url: APP_STORE_URL, description: t('app.updateRequired.description'), open: t('app.updateRequired.openStore') }
+
+  return (
+    <AppNotice title={t('app.updateRequired.title')} description={store.description} shouldBlockBack>
+      {store.url && (
+        <Button variant="secondary" asChild>
+          <a href={store.url} target="_blank" rel="noopener noreferrer">{store.open}</a>
+        </Button>
+      )}
+    </AppNotice>
   )
 }

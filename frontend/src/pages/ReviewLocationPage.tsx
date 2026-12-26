@@ -11,6 +11,7 @@ import { LoginDialog } from '../components/LoginDialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Button } from '../components/ui/button'
 import { useAuth } from '../contexts/AuthContext'
+import { useBackHandler } from '../hooks/useBackHandler'
 import { ApiError } from '../utils/apiClient'
 import { authFetch } from '../utils/authFetch'
 import { fetchJson } from '../utils/fetchJson'
@@ -223,6 +224,9 @@ export default function ReviewLocationPage() {
   const handleClose = () => {
     navigate('/')
   }
+
+  // Spec#163: ここのダイアログはページそのもので、Escape キーでは閉じない。Android の「戻る」では、ページを離れる
+  useBackHandler(isSpotPreview ? () => setIsSpotPreview(false) : handleClose, !isLoginDialogOpen)
 
   const formatShotAt = (shotAt: string) => {
     try {

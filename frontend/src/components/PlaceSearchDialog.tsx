@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Input } from './ui/input'
 import { SearchBoxCore, GeocodingCore, SessionToken } from '@mapbox/search-js-core'
 import { MAPBOX_ACCESS_TOKEN } from '../config/mapbox'
+import { useBackHandler } from '../hooks/useBackHandler'
 import { MAPBOX_LANGUAGE_MAP, type SupportedLanguage } from '../i18n'
 
 /**
@@ -196,6 +197,8 @@ export function PlaceSearchDialog({
     setResults([])
     onOpenChange(false)
   }, [onOpenChange])
+
+  useBackHandler(handleClose, open)
 
   if (!open) return null
 

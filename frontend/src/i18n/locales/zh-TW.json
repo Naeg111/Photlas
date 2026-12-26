@@ -741,7 +741,9 @@
     "updateRequired": {
       "title": "請更新應用程式",
       "description": "您使用的 Photlas 版本已無法繼續使用。請在 App Store 更新至最新版本。",
-      "openStore": "開啟 App Store"
+      "openStore": "開啟 App Store",
+      "descriptionGooglePlay": "您使用的 Photlas 版本已無法繼續使用。請在 Google Play 更新至最新版本。",
+      "openGooglePlay": "開啟 Google Play"
     },
     "maintenance": {
       "title": "維護中",

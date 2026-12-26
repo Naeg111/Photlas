@@ -87,6 +87,8 @@ import { SPLASH_SCREEN_DURATION_MS, INITIAL_SPOTS_SPLASH_TIMEOUT_MS } from './co
 import { useModerationNotice } from './hooks/useModerationNotice'
 import { useOAuthLoginToast } from './hooks/useOAuthLoginToast'
 import { useAppLinks } from './hooks/useAppLinks'
+import { useBackButton } from './hooks/useBackButton'
+import { useBackHandler } from './hooks/useBackHandler'
 import { useCanonicalUrl } from './hooks/useCanonicalUrl'
 import { useCompleteLogin } from './hooks/useCompleteLogin'
 import { SlidersHorizontal, Menu, Plus, Minus, LocateFixed, Search } from 'lucide-react'
@@ -603,6 +605,9 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
     }
   }, [])
 
+  // Spec#163: 写真詳細を下げて撮影地点を見ているときは、Android の「戻る」で写真詳細に戻る
+  useBackHandler(handleReturnFromPreview, shootingLocationPreview !== null)
+
   // ライトボックス表示ハンドラー
   const handleShowLightbox = (imageUrl: string) => {
     setSelectedImageUrl(imageUrl)
@@ -1086,9 +1091,10 @@ function MainApp() {
   )
 }
 
-/** Spec#163: リンクからアプリが開かれるのを、どのページでも受け取る。AuthProvider の中で使うため、部品に分けている */
-function AppLinkListener() {
+/** Spec#163: リンクからアプリが開かれるのと、Android の「戻る」を、どのページでも受け取る。AuthProvider の中で使うため、部品に分けている */
+function AppEventListener() {
   useAppLinks()
+  useBackButton()
   return null
 }
 
@@ -1101,7 +1107,7 @@ function App() {
     <AuthProvider>
       {/* スマホ横向き時は全ページ共通で縦向きを促す（レイアウトが崩れるため） */}
       <RotateToPortraitOverlay />
-      <AppLinkListener />
+      <AppEventListener />
       {/* Spec#130: lazy 化したページの読み込み中は RouteFallback を表示 */}
       <Suspense fallback={<RouteFallback />}>
         <Routes>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 端末がアイコンを丸や角丸に切り抜いても、ピンが欠けない大きさにする -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/photlas_pin"
+    android:inset="26.7%" />
