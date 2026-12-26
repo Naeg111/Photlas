@@ -62,6 +62,14 @@ extension SessionInfo {
     }
 }
 
+extension CameraID {
+    static func test(_ model: String) -> CameraID { CameraID(make: model.isEmpty ? nil : "Maker", model: model, serialNumber: nil) }
+}
+
+extension UTCOffset {
+    static func hours(_ hours: Int) -> UTCOffset { UTCOffset(minutes: hours * 60) }
+}
+
 @MainActor
 final class FakeTracking: LocationTracking {
     private(set) var isRunning = false

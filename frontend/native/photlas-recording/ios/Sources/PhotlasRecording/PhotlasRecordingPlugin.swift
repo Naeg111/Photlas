@@ -5,7 +5,7 @@ import UIKit
 
 /// 画面側（JavaScript）から、位置の記録を呼べるようにする。
 ///
-/// 位置は画面側に渡さない。渡す形は `frontend/src/native/photlasRecording.ts` と合わせる。
+/// 記録した位置は画面側に渡さない（投稿する写真の撮影場所だけは、推定した位置を渡す）。渡す形は `frontend/src/native/photlasRecording.ts` と合わせる。
 @objc(PhotlasRecordingPlugin)
 public final class PhotlasRecordingPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "PhotlasRecordingPlugin"
@@ -22,7 +22,7 @@ public final class PhotlasRecordingPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getTimeQrCode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setScreenBright", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
-    ]
+    ] + photoMethods
 
     private var brightScreen: BrightScreen?
 
@@ -109,7 +109,7 @@ public final class PhotlasRecordingPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func run(_ call: CAPPluginCall, _ work: @escaping @MainActor (RecordingService) async throws -> JSObject) {
+    func run(_ call: CAPPluginCall, _ work: @escaping @MainActor (RecordingService) async throws -> JSObject) {
         Task { @MainActor in
             do {
                 call.resolve(try await work(.shared))

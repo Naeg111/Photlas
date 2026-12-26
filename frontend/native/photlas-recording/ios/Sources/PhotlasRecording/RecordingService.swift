@@ -12,6 +12,10 @@ public final class RecordingService {
     public static let shared = RecordingService()
 
     let recorder: Recorder
+    /// 投稿する写真の受け取りと、撮影場所の照合（Spec#165）
+    let photos: PhotoSelection
+    let photoPicker: PhotoPicker
+    private let photoInbox = PhotoInbox(folder: .temporaryDirectory.appending(path: "PhotlasPhotos", directoryHint: .isDirectory))
     private let tracker = LocationTracker()
     private let notifier = StopNotifier()
 
@@ -22,12 +26,15 @@ public final class RecordingService {
             store: store, notices: NoticeBoard(folder: folder), tracking: tracker,
             device: DeviceState(tracker: tracker), login: AppLogin(), announcer: notifier
         ))
+        photos = PhotoSelection(inbox: photoInbox, matcher: PhotoMatcher(store: store))
+        photoPicker = PhotoPicker(inbox: photoInbox)
         connect(store: store)
         observeDevice()
     }
 
     /// アプリの処理が始まったら、すぐに呼ぶ
     public func appDidLaunch() {
+        photoInbox.removeAll()
         recorder.appDidLaunch()
     }
 
@@ -44,7 +51,7 @@ public final class RecordingService {
     }
 
     private func connect(store: TrackStore) {
-        let recorder = recorder
+        let (recorder, photos) = (recorder, photos)
         tracker.onFix = { recorder.receive($0) }
         tracker.onPermissionChange = { recorder.permissionDidChange() }
         notifier.onDelivered = { recorder.noticeWasDelivered($0) }
@@ -52,6 +59,7 @@ public final class RecordingService {
             // ログインの情報より先に消えるよう、この場で消す。記録を止めるのは、メインスレッドで行う
             try? store.eraseEverything()
             Task { @MainActor in recorder.loginDidEnd(isExpired: end == .expired) }
+            Task { await photos.loginDidEnd() }
         }
     }
 

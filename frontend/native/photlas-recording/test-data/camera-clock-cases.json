@@ -1,0 +1,461 @@
+[
+  {
+    "name": "国内・新しいカメラは、聞かずにスマートフォンと同じ時刻とみなす",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]}],
+    "records": [],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:01 11:00:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-01T11:00:00", "offset": 540, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "海外初日は確認し、答えを保存する",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]},
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [
+      {"id": "p1", "camera": "A", "takenAt": "2026:11:10 10:30:00"},
+      {"id": "p2", "camera": "A", "takenAt": "2026:11:10 12:30:00"}
+    ],
+    "questions": [{"options": [{"offset": 540, "count": 2, "timeZone": "Asia/Tokyo"}, {"offset": 480, "count": 1, "timeZone": "Asia/Taipei"}], "answer": 540}],
+    "expected": {"p1": {"takenAt": "2026-11-10T09:30:00", "offset": 480, "source": "decided"}, "p2": {"takenAt": "2026-11-10T11:30:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540}
+    ]
+  },
+  {
+    "name": "旅行2日目以降は、聞かずに前の日の答えを使う",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]},
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]},
+      {"start": "2026-11-11T01:00:00Z", "end": "2026-11-11T04:00:00Z", "timeZones": [{"since": "2026-11-11T01:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540}
+    ],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:11 11:00:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-11T10:00:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540}
+    ]
+  },
+  {
+    "name": "帰国したら、聞かずに国内の記録に戻る",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]},
+      {"start": "2026-11-15T01:00:00Z", "end": "2026-11-15T04:00:00Z", "timeZones": [{"since": "2026-11-15T01:00:00Z", "name": "Asia/Tokyo"}]}
+    ],
+    "records": [
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540}
+    ],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:15 11:00:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-15T11:00:00", "offset": 540, "source": "decided"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540}
+    ]
+  },
+  {
+    "name": "帰国してから旅行先の写真を投稿しても、旅行先の時刻で判断する",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]},
+      {"start": "2026-11-15T01:00:00Z", "end": "2026-11-15T04:00:00Z", "timeZones": [{"since": "2026-11-15T01:00:00Z", "name": "Asia/Tokyo"}]}
+    ],
+    "records": [
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540}
+    ],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:00:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-10T10:00:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540}
+    ]
+  },
+  {
+    "name": "旅行中に時計を変えたら確認し、記録を上書きする",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]},
+      {"start": "2026-11-11T01:00:00Z", "end": "2026-11-11T04:00:00Z", "timeZones": [{"since": "2026-11-11T01:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [
+      {"id": "p1", "camera": "A", "takenAt": "2026:11:11 09:10:00"},
+      {"id": "p2", "camera": "A", "takenAt": "2026:11:11 09:20:00"},
+      {"id": "p3", "camera": "A", "takenAt": "2026:11:11 11:00:00"}
+    ],
+    "questions": [{"options": [{"offset": 480, "count": 3, "timeZone": "Asia/Taipei"}, {"offset": 540, "count": 1}], "answer": 480}],
+    "expected": {"p1": {"takenAt": "2026-11-11T09:10:00", "offset": 480, "source": "decided"}, "p2": {"takenAt": "2026-11-11T09:20:00", "offset": 480, "source": "decided"}, "p3": {"takenAt": "2026-11-11T11:00:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 480}]
+  },
+  {
+    "name": "枚数が同じなら、いつもの時刻を使う",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-11T01:00:00Z", "end": "2026-11-11T04:00:00Z", "timeZones": [{"since": "2026-11-11T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:11 11:00:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-11T10:00:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}]
+  },
+  {
+    "name": "新しいカメラを旅行中に使い始めたら、確認する",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]},
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 10:30:00"}],
+    "questions": [{"options": [{"offset": 480, "count": 1, "timeZone": "Asia/Taipei"}, {"offset": 540, "count": 1, "timeZone": "Asia/Tokyo"}], "answer": 480}],
+    "expected": {"p1": {"takenAt": "2026-11-10T10:30:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 480}]
+  },
+  {
+    "name": "夏時間が終わったあとの最初の日に、確認する",
+    "now": "2026-11-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-10-20T08:00:00Z", "end": "2026-10-20T10:00:00Z", "timeZones": [{"since": "2026-10-20T08:00:00Z", "name": "Europe/Paris"}]},
+      {"start": "2026-10-26T09:00:00Z", "end": "2026-10-26T12:00:00Z", "timeZones": [{"since": "2026-10-26T09:00:00Z", "name": "Europe/Paris"}]}
+    ],
+    "records": [{"camera": "A", "phoneOffset": 120, "cameraOffset": 120}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:10:26 11:30:00"}],
+    "questions": [{"options": [{"offset": 120, "count": 1, "timeZone": "Europe/Paris", "season": "summer"}, {"offset": 60, "count": 1, "timeZone": "Europe/Paris", "season": "winter"}], "answer": 120}],
+    "expected": {"p1": {"takenAt": "2026-10-26T10:30:00", "offset": 60, "source": "decided"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 120, "cameraOffset": 120},
+      {"camera": "A", "phoneOffset": 60, "cameraOffset": 120}
+    ]
+  },
+  {
+    "name": "夏時間が終わったあとの2回目からは、聞かない",
+    "now": "2026-11-01T00:00:00Z",
+    "sessions": [{"start": "2026-10-26T09:00:00Z", "end": "2026-10-26T12:00:00Z", "timeZones": [{"since": "2026-10-26T09:00:00Z", "name": "Europe/Paris"}]}],
+    "records": [
+      {"camera": "A", "phoneOffset": 120, "cameraOffset": 120},
+      {"camera": "A", "phoneOffset": 60, "cameraOffset": 120}
+    ],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:10:26 11:30:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-10-26T10:30:00", "offset": 60, "source": "decided"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 120, "cameraOffset": 120},
+      {"camera": "A", "phoneOffset": 60, "cameraOffset": 120}
+    ]
+  },
+  {
+    "name": "夏時間が切り替わる日の前後でも、同じ地域なら聞かない",
+    "now": "2026-11-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-10-24T08:00:00Z", "end": "2026-10-24T10:00:00Z", "timeZones": [{"since": "2026-10-24T08:00:00Z", "name": "Europe/Paris"}]},
+      {"start": "2026-10-25T09:00:00Z", "end": "2026-10-25T12:00:00Z", "timeZones": [{"since": "2026-10-25T09:00:00Z", "name": "Europe/Paris"}]}
+    ],
+    "records": [{"camera": "A", "phoneOffset": 60, "cameraOffset": 60}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:10:25 11:30:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-10-25T11:30:00", "offset": 60, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 60, "cameraOffset": 60}]
+  },
+  {
+    "name": "移動日は、記録があっても確認し、答えを保存しない",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-09T01:00:00Z", "end": "2026-11-09T04:00:00Z", "timeZones": [{"since": "2026-11-09T01:00:00Z", "name": "Asia/Tokyo"}]},
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540}
+    ],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:00:00"}],
+    "questions": [{"options": [{"offset": 540, "count": 1, "timeZone": "Asia/Tokyo"}, {"offset": 480, "count": 1, "timeZone": "Asia/Taipei"}], "answer": 540}],
+    "expected": {"p1": {"takenAt": "2026-11-10T10:00:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540}
+    ]
+  },
+  {
+    "name": "前後1日に記録がなければ、聞かずに外す",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]}],
+    "records": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:00:00"}],
+    "questions": [],
+    "expected": {"p1": null},
+    "savedRecords": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "どの時刻とみなしても記録に入らなければ、聞かずに外す",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 20:00:00"}],
+    "questions": [],
+    "expected": {"p1": null},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}]
+  },
+  {
+    "name": "初めての場所でも、どの答えでも記録に入らなければ、聞かずに外す",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 20:00:00"}],
+    "questions": [],
+    "expected": {"p1": null},
+    "savedRecords": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "時刻を決めたあと、記録に入らない写真だけを外す",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]}],
+    "records": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [
+      {"id": "p1", "camera": "A", "takenAt": "2026:11:01 09:00:00"},
+      {"id": "p2", "camera": "A", "takenAt": "2026:11:01 11:00:00"}
+    ],
+    "questions": [],
+    "expected": {"p1": null, "p2": {"takenAt": "2026-11-01T11:00:00", "offset": 540, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "記録に入らない答えを選んだら、すべて外し、答えを保存しない",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 12:30:00"}],
+    "questions": [{"options": [{"offset": 540, "count": 1}, {"offset": 480, "count": 0, "timeZone": "Asia/Taipei"}], "answer": 480}],
+    "expected": {"p1": null},
+    "savedRecords": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "答えなければ外し、何も保存しない",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:00:00"}],
+    "questions": [{"options": [{"offset": 540, "count": 1}, {"offset": 480, "count": 1, "timeZone": "Asia/Taipei"}], "answer": null}],
+    "expected": {"p1": null},
+    "savedRecords": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "いつもの時刻より多い候補が2つあれば、3つから選ぶ",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T02:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]},
+      {"start": "2026-11-10T08:00:00Z", "end": "2026-11-10T09:00:00Z", "timeZones": [{"since": "2026-11-10T08:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 0, "cameraOffset": 60}
+    ],
+    "timeQrs": [],
+    "photos": [
+      {"id": "p1", "camera": "A", "takenAt": "2026:11:10 09:10:00"},
+      {"id": "p2", "camera": "A", "takenAt": "2026:11:10 09:20:00"},
+      {"id": "p3", "camera": "A", "takenAt": "2026:11:10 09:30:00"},
+      {"id": "p4", "camera": "A", "takenAt": "2026:11:10 16:30:00"}
+    ],
+    "questions": [{"options": [{"offset": 480, "count": 4, "timeZone": "Asia/Taipei"}, {"offset": 60, "count": 3}, {"offset": 540, "count": 0}], "answer": 60}],
+    "expected": {"p1": {"takenAt": "2026-11-10T16:10:00", "offset": 480, "source": "decided"}, "p2": {"takenAt": "2026-11-10T16:20:00", "offset": 480, "source": "decided"}, "p3": {"takenAt": "2026-11-10T16:30:00", "offset": 480, "source": "decided"}, "p4": null},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 0, "cameraOffset": 60},
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 60}
+    ]
+  },
+  {
+    "name": "写真に時差の記録があれば、聞かずに使う",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]},
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:00:00", "offset": "+09:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-10T10:00:00", "offset": 480, "source": "photo"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}]
+  },
+  {
+    "name": "同じ日に時差の記録が変わった写真は、それぞれの時差で直す",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Tokyo"}]},
+      {"start": "2026-11-10T08:00:00Z", "end": "2026-11-10T09:00:00Z", "timeZones": [{"since": "2026-11-10T08:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [],
+    "timeQrs": [],
+    "photos": [
+      {"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:00:00", "offset": "+09:00"},
+      {"id": "p2", "camera": "A", "takenAt": "2026:11:10 16:30:00", "offset": "+08:00"}
+    ],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-10T11:00:00", "offset": 540, "source": "photo"}, "p2": {"takenAt": "2026-11-10T16:30:00", "offset": 480, "source": "photo"}},
+    "savedRecords": []
+  },
+  {
+    "name": "時差の記録で記録に入る写真がなければ、記録がない写真と同じように決める",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 480}],
+    "timeQrs": [],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 09:30:00", "offset": "+01:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-10T09:30:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 480}]
+  },
+  {
+    "name": "QR を撮っていれば、聞かずに時計のずれも直す",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]},
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}],
+    "timeQrs": [{"camera": "A", "takenAt": "2026:11:10 10:12:30", "qrTime": "2026-11-10T01:10:00Z"}],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:02:15"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-10T10:00:00", "offset": 480, "source": "timeQr"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540}
+    ]
+  },
+  {
+    "name": "別のカメラの QR は使わない",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}],
+    "timeQrs": [{"camera": "B", "takenAt": "2026:11:10 10:12:30", "qrTime": "2026-11-10T01:10:00Z"}],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:02:15"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-10T10:02:15", "offset": 480, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}]
+  },
+  {
+    "name": "同じ記録の中なら、0時を過ぎても QR で直す",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T12:10:08Z", "end": "2026-11-10T18:00:00Z", "timeZones": [{"since": "2026-11-10T12:10:08Z", "name": "Asia/Tokyo"}]}],
+    "records": [],
+    "timeQrs": [{"camera": "A", "takenAt": "2026:11:10 21:12:30", "qrTime": "2026-11-10T12:10:00Z"}],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:11 01:02:15"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-11T01:00:00", "offset": 540, "source": "timeQr"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "前の日の、別の記録で撮った QR は使わない",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [
+      {"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]},
+      {"start": "2026-11-11T01:00:00Z", "end": "2026-11-11T04:00:00Z", "timeZones": [{"since": "2026-11-11T01:00:00Z", "name": "Asia/Taipei"}]}
+    ],
+    "records": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}],
+    "timeQrs": [{"camera": "A", "takenAt": "2026:11:10 10:12:30", "qrTime": "2026-11-10T01:10:00Z"}],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:11 11:02:15"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-11T10:02:15", "offset": 480, "source": "decided"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}]
+  },
+  {
+    "name": "QR が2枚以上あれば、最後に撮ったものを使う",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [],
+    "timeQrs": [
+      {"camera": "A", "takenAt": "2026:11:10 11:15:15", "qrTime": "2026-11-10T02:10:00Z"},
+      {"camera": "A", "takenAt": "2026:11:10 10:12:30", "qrTime": "2026-11-10T01:10:00Z"}
+    ],
+    "photos": [{"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:05:00"}],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-10T10:00:00", "offset": 480, "source": "timeQr"}},
+    "savedRecords": [{"camera": "A", "phoneOffset": 480, "cameraOffset": 540}]
+  },
+  {
+    "name": "記録中なら、今の時刻までを記録の時間とみなす",
+    "now": "2026-11-10T03:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": null, "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Tokyo"}]}],
+    "records": [],
+    "timeQrs": [],
+    "photos": [
+      {"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:00:00"},
+      {"id": "p2", "camera": "A", "takenAt": "2026:11:10 12:00:01"}
+    ],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-10T11:00:00", "offset": 540, "source": "decided"}, "p2": null},
+    "savedRecords": [{"camera": "A", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "カメラの名前がない写真は、1台の「不明なカメラ」にまとめる",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T04:00:00Z", "timeZones": [{"since": "2026-11-01T01:00:00Z", "name": "Asia/Tokyo"}]}],
+    "records": [],
+    "timeQrs": [],
+    "photos": [
+      {"id": "p1", "camera": "", "takenAt": "2026:11:01 11:00:00"},
+      {"id": "p2", "camera": "", "takenAt": "2026:11:01 12:00:00"}
+    ],
+    "questions": [],
+    "expected": {"p1": {"takenAt": "2026-11-01T11:00:00", "offset": 540, "source": "decided"}, "p2": {"takenAt": "2026-11-01T12:00:00", "offset": 540, "source": "decided"}},
+    "savedRecords": [{"camera": "", "phoneOffset": 540, "cameraOffset": 540}]
+  },
+  {
+    "name": "カメラが2台なら、それぞれ1回ずつ聞く",
+    "now": "2026-12-01T00:00:00Z",
+    "sessions": [{"start": "2026-11-10T01:00:00Z", "end": "2026-11-10T04:00:00Z", "timeZones": [{"since": "2026-11-10T01:00:00Z", "name": "Asia/Taipei"}]}],
+    "records": [
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "B", "phoneOffset": 540, "cameraOffset": 540}
+    ],
+    "timeQrs": [],
+    "photos": [
+      {"id": "p1", "camera": "A", "takenAt": "2026:11:10 11:00:00"},
+      {"id": "p2", "camera": "B", "takenAt": "2026:11:10 11:00:00"}
+    ],
+    "questions": [
+      {"options": [{"offset": 540, "count": 1}, {"offset": 480, "count": 1, "timeZone": "Asia/Taipei"}], "answer": 540},
+      {"options": [{"offset": 540, "count": 1}, {"offset": 480, "count": 1, "timeZone": "Asia/Taipei"}], "answer": 480}
+    ],
+    "expected": {"p1": {"takenAt": "2026-11-10T10:00:00", "offset": 480, "source": "decided"}, "p2": {"takenAt": "2026-11-10T11:00:00", "offset": 480, "source": "decided"}},
+    "savedRecords": [
+      {"camera": "A", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "B", "phoneOffset": 540, "cameraOffset": 540},
+      {"camera": "A", "phoneOffset": 480, "cameraOffset": 540},
+      {"camera": "B", "phoneOffset": 480, "cameraOffset": 480}
+    ]
+  }
+]
