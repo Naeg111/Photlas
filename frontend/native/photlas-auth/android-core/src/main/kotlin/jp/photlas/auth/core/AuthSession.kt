@@ -73,7 +73,7 @@ class AuthSession(
 
     /** 受け取ったログインを始める。前のログインが残っていれば消す */
     internal suspend fun begin(session: StoredSession) = withContext(dispatcher) {
-        forget()
+        forget(LoginEnd.BY_USER)
         // 保存できていないのに目印を付けると、消し損ねた前の人のログインを、次の起動で読み戻してしまう
         if (keep(session)) installMarker.mark()
     }
@@ -119,7 +119,7 @@ class AuthSession(
      *
      * @param end メールアドレスの変更などで、利用者が選ばずにログアウトになるときは [LoginEnd.EXPIRED]
      */
-    suspend fun logout(end: LoginEnd = LoginEnd.BY_USER) = withContext(dispatcher) {
+    suspend fun logout(end: LoginEnd) = withContext(dispatcher) {
         val refreshToken = loadCurrentOrNull()?.refreshToken
         forget(end)
         if (refreshToken != null) api.logout(refreshToken)
@@ -198,7 +198,7 @@ class AuthSession(
      *
      * 消せなければ目印を外し、次に起動したときに、もう一度消す。
      */
-    private fun forget(end: LoginEnd = LoginEnd.BY_USER): Boolean {
+    private fun forget(end: LoginEnd): Boolean {
         willEndLogin(end)
         generation += 1
         ongoingRenewal = null
@@ -218,7 +218,7 @@ class AuthSession(
             return null
         }
         if (installMarker.hasMark) return saved
-        if (forget()) installMarker.mark()
+        if (forget(LoginEnd.BY_USER)) installMarker.mark()
         return null
     }
 

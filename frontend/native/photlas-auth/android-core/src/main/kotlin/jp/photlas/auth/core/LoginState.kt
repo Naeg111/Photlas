@@ -21,14 +21,25 @@ class LoginState(private val store: SecureStore<StoredSession>, private val inst
     fun isLoggedIn(): Boolean = store.load() != null && installMarker.hasMark
 }
 
-/** ログインの情報を消す直前に行う処理を、ほかのプラグインから受け付ける */
+/**
+ * ログインの情報を消す直前に行う処理を、ほかのプラグインから受け付ける。
+ *
+ * 処理が失敗しても、ログアウトを優先する。ログアウトしたつもりの人の、ログインの情報を残さないため。
+ * 失敗したときの後始末は、処理を足した側が、次にアプリを開いたときなどに行う。
+ */
 class LoginEndHandlers {
     private val handlers = CopyOnWriteArrayList<(LoginEnd) -> Unit>()
 
-    /** 処理は、終わるまで待つ。例外を投げないこと（投げると、ログアウトが途中で止まる） */
+    /** 処理は、終わるまで待つ。長くかかると、その間ログアウトも終わらない */
     fun add(handler: (LoginEnd) -> Unit) {
         handlers += handler
     }
 
-    fun run(end: LoginEnd) = handlers.forEach { it(end) }
+    fun run(end: LoginEnd) = handlers.forEach { handler ->
+        try {
+            handler(end)
+        } catch (_: Exception) {
+            // 残りの処理とログアウトを続ける
+        }
+    }
 }

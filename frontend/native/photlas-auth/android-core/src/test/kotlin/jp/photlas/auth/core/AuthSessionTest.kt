@@ -262,7 +262,7 @@ class AuthSessionTest {
         // When: 取り直しの答えが届く前にログアウトする
         val renewal = async { session.renew() }
         runCurrent()
-        session.logout()
+        session.logout(LoginEnd.BY_USER)
         server.release()
 
         // Then
@@ -431,7 +431,7 @@ class AuthSessionTest {
         val store = FakeStore(saved)
         server.prepare(jsonResponse(204, ""))
 
-        makeSession(store).logout()
+        makeSession(store).logout(LoginEnd.BY_USER)
 
         assertNull(store.current)
         val request = server.requests.single()
@@ -444,7 +444,7 @@ class AuthSessionTest {
         val store = FakeStore(saved)
         server.prepare(null)
 
-        makeSession(store).logout()
+        makeSession(store).logout(LoginEnd.BY_USER)
 
         assertNull(store.current)
     }
@@ -456,7 +456,7 @@ class AuthSessionTest {
         val session = makeSession(store)
 
         // When
-        session.logout()
+        session.logout(LoginEnd.BY_USER)
         session.saveUser("""{"userId":1}""")
         val renewal = session.renew()
 
@@ -470,7 +470,7 @@ class AuthSessionTest {
         // Given
         val store = FakeStore(saved).apply { breakDown(Operation.CLEAR) }
         val marker = FakeInstallMarker(hasMark = true)
-        makeSession(store, marker).logout()
+        makeSession(store, marker).logout(LoginEnd.BY_USER)
 
         // When: まだ消せないまま起動し、そのあと消せるようになってから起動する
         val restoredWhileBroken = makeSession(store, marker).restore()
@@ -490,7 +490,7 @@ class AuthSessionTest {
         val marker = FakeInstallMarker(hasMark = true)
         val session = makeSession(store, marker)
         server.prepare(null, otherLoginAnswer)
-        session.logout()
+        session.logout(LoginEnd.BY_USER)
 
         // When
         session.login("jiro@example.com", "Password1")
@@ -517,7 +517,7 @@ class AuthSessionTest {
 
     @Test
     fun logout_notLoggedIn_sendsNothing() = runTest {
-        makeSession(FakeStore()).logout()
+        makeSession(FakeStore()).logout(LoginEnd.BY_USER)
 
         assertTrue(server.requests.isEmpty())
     }
@@ -526,7 +526,7 @@ class AuthSessionTest {
 
     @Test
     fun logout_byUser_tellsBeforeErasingLogin() = runTest {
-        makeSession(FakeStore(saved)).logout()
+        makeSession(FakeStore(saved)).logout(LoginEnd.BY_USER)
 
         // 位置の記録を、ログインの情報より先に消せるように
         assertEquals(listOf(LoginEnd.BY_USER to saved), endedLogins.toList())

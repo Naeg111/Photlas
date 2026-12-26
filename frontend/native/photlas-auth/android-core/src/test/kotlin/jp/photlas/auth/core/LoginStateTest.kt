@@ -47,4 +47,19 @@ class LoginStateTest {
         // Then
         assertEquals(listOf(LoginEnd.EXPIRED, LoginEnd.EXPIRED), calls)
     }
+
+    @Test
+    fun loginEndHandlers_handlerThrows_runsRestAndReturns() {
+        // Given
+        val handlers = LoginEndHandlers()
+        val calls = mutableListOf<LoginEnd>()
+        handlers.add { error("cannot erase") }
+        handlers.add { calls += it }
+
+        // When
+        handlers.run(LoginEnd.BY_USER)
+
+        // Then
+        assertEquals(listOf(LoginEnd.BY_USER), calls)
+    }
 }
