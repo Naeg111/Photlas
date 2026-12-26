@@ -106,6 +106,7 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
    （冬眠で ALB が再作成され DNS が変わってもドリフトしない）。
 4. **本番は、`apply` のあとにデプロイする**。`deploy.yml` の最後で CloudFront のキャッシュの設定を確かめる
    （`scripts/verify-cloudfront-cache.sh`・Spec#182）ため、逆の順番だと NG になり、デプロイが失敗と表示される。
+   確認には、本番の写真のバケットにある `assets/blocked-content.png` を使う（リポジトリにはない）。消すと、毎回 NG になる。
 
 > ⚠ **prod を畳む前に必ず staging で `apply→destroy→apply→データ保持` を実証する**
 > （本番 RDS をぶっつけ本番で畳まない・§5.3）。

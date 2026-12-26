@@ -54,8 +54,8 @@ fi
 
 ACCESS_TOKEN="${PHOTLAS_ACCESS_TOKEN:-}"
 APP_ORIGINS=("capacitor://localhost" "https://localhost")
-# CloudFront は、エラーの応答を、指定がなくても 10 秒はためることがある
-# (cloudfront.tf の error_caching_min_ttl。変えたら、ここも直す)
+# CloudFront は、400 の応答を、API が max-age を付けたときだけためる。そのときは、短くても 10 秒ためる
+# (CloudFront の初期値。cloudfront.tf の error_caching_min_ttl は 403 用なので、関係しない)
 ERROR_CACHE_SEC=10
 FAILED=0
 
