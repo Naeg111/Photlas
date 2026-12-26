@@ -30,6 +30,8 @@ export function useBackButton(): void {
 /**
  * Escape キーを押したことにして、手前のダイアログを閉じる。
  * ダイアログが閉じたか、閉じるのを止めた（閉じてはいけない画面だった）なら true を返す。
+ *
+ * ダイアログ（Radix UI）は document で Escape キーを待っている。そこに直接送るので、入力欄や地図には届かない。
  */
 function pressEscape(): boolean {
   const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })

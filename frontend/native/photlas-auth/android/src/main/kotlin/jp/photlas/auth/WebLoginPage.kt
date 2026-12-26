@@ -84,7 +84,9 @@ internal class WebLoginPage : LoginPage {
 
     private fun open(url: String, callback: LoginCallback, host: Host) {
         val page = AuthTabIntent.Builder().setColorScheme(CustomTabsIntent.COLOR_SCHEME_LIGHT).build()
-        // ブラウザを指定する。指定しないと、この URL を開けると名乗るほかのアプリが開くことがある
+        // ブラウザを指定し、この URL を開けると名乗るほかのアプリに渡さない。
+        // いつも使うブラウザが Custom Tabs に対応していないと null になるが、そのまま開く。ログインできなくなる人を出さないため。
+        // Android 12 以上では、利用者が設定で許したアプリでなければ、null でもブラウザが開く
         page.intent.setPackage(CustomTabsClient.getPackageName(host.activity, null))
         when (callback) {
             is LoginCallback.Https -> page.launch(host.launcher, url.toUri(), callback.host, callback.path)
@@ -108,6 +110,9 @@ internal class WebLoginPage : LoginPage {
      * Custom Tabs では、ログインを終えて戻るときも「閉じた」と知らされるので、リンクが届かないことを確かめる。
      *
      * ブラウザによっては、開いた直後に「閉じた」と知らされる。そのときは、利用者がアプリに戻ってくるまで待つ。
+     *
+     * リンクは、ふつうアプリの画面が戻るより先に届く。戻ってからも少し待つが、それより遅れたときは途中で閉じたとみなす。
+     * 遅れて届いたリンクは画面側に渡り、「ログインを完了できませんでした」と出るので、利用者はやり直せる。
      */
     private fun cancelUnlessLinkArrives(waiting: Waiting) {
         val activity = host?.activity ?: return
