@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Share } from '@capacitor/share'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isNativeApp } from './nativeApp'
@@ -59,6 +61,13 @@ describe('shareLink', () => {
     prepare()
 
     await expect(shareLink(link)).resolves.toBeUndefined()
+  })
+
+  it('Spec#163 - Android の部品が、途中で閉じたときに返す言葉が変わっていない', () => {
+    // 言葉で見分けているので、部品の更新で変わると、閉じただけで失敗のお知らせが出てしまう
+    const plugin = readFileSync(join(__dirname, '../../node_modules/@capacitor/share/android/src/main/java/com/capacitorjs/plugins/share/SharePlugin.java'), 'utf-8')
+
+    expect(plugin).toContain('call.reject("Share canceled")')
   })
 
   it('Spec#163 - 共有できなかったときは、失敗を知らせる', async () => {
