@@ -6,6 +6,9 @@ import java.time.Duration
 import java.time.Instant
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import jp.photlas.recording.core.matching.CameraId
+import jp.photlas.recording.core.matching.CameraRecord
+import jp.photlas.recording.core.matching.UtcOffset
 
 /** 端末の安全な鍵の置き場所の代わり */
 class FakeParentKeyVault : ParentKeyVault {
@@ -36,6 +39,15 @@ fun pointAt(seconds: Number, latitude: Double = 35.681236, longitude: Double = 1
     TrackPoint(at(seconds), latitude, longitude, accuracyMeters = 5.0)
 
 fun sessionStartedAt(seconds: Number = 0) = SessionInfo.start(at(seconds), "Asia/Tokyo")
+
+/** 空の名前にすると「不明なカメラ」になる */
+fun camera(model: String) = CameraId.of(make = if (model.isEmpty()) null else "Maker", model = model, serialNumber = null)
+
+fun hours(hours: Int) = UtcOffset(hours * 60)
+
+/** スマートフォンの時差が [phone] 時間のとき、カメラ A の時計は [camera] 時間の時差だった */
+internal fun confirmedRecord(phone: Int, camera: Int, usedAt: Instant = at(0)) =
+    CameraRecord.Confirmed(camera("A"), phoneOffset = hours(phone), cameraOffset = hours(camera), usedAt = usedAt)
 
 /** フォルダの中の全ファイルの中身をつなげたもの。平文が残っていないかを調べるのに使う */
 val File.allBytes: ByteArray

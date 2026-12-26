@@ -3,6 +3,8 @@ package jp.photlas.recording.core
 import java.io.Closeable
 import javax.crypto.SecretKey
 import jp.photlas.recording.core.TrackStoreException.Reason
+import jp.photlas.recording.core.matching.CameraRecord
+import jp.photlas.recording.core.matching.StoredCameraRecord
 
 /** 開いている記録のファイル。[TrackStore] のロックの中だけで使う */
 internal class OpenedRecords(private val database: RecordDatabase, parentKey: SecretKey, isNew: Boolean) : Closeable {
@@ -17,8 +19,11 @@ internal class OpenedRecords(private val database: RecordDatabase, parentKey: Se
         // 点ごとに保存するので、書き込みが軽い方式にする。アプリが急に終了しても、保存した点は残る
         configure("PRAGMA journal_mode = WAL")
         database.execute("PRAGMA synchronous = NORMAL")
-        if (isNew) makeTables() else checkFormat()
+        if (isNew) makeRecordTables()
+        updateFormat()
     }
+
+    // 位置の記録
 
     fun sessions(): List<StoredTrack> {
         val rows = database.query(
@@ -35,7 +40,7 @@ internal class OpenedRecords(private val database: RecordDatabase, parentKey: Se
         val id = database.inTransaction {
             // 暗号文に番号を結び付けるので、先に番号を決める
             database.execute("INSERT INTO sessions (wrapped_key, body) VALUES (x'', x'')")
-            val id = database.query("SELECT last_insert_rowid()") { it.long(0) }.single()
+            val id = lastInsertedId()
             val wrappedKey = parentCipher.seal(key.encoded, Place.key(id))
             val body = cipher.sealValue(info, SessionInfo.serializer(), Place.session(id))
             database.execute("UPDATE sessions SET wrapped_key = ?, body = ? WHERE id = ?", wrappedKey, body, id)
@@ -70,9 +75,43 @@ internal class OpenedRecords(private val database: RecordDatabase, parentKey: Se
             database.execute("DELETE FROM points WHERE session_id = ?", id)
             database.execute("DELETE FROM sessions WHERE id = ?", id)
         }
-        // 控えのファイル（-wal）に残っている、消す前の中身もなくす
-        configure("PRAGMA wal_checkpoint(TRUNCATE)")
+        wipeDeletedContents()
     }
+
+    // カメラの記録（Spec#165）
+
+    fun cameraRecords(): List<StoredCameraRecord> {
+        val rows = database.query("SELECT id, wrapped_key, body FROM camera_records ORDER BY id") {
+            Triple(it.long(0), it.bytes(1), it.bytes(2))
+        }
+        return rows.map { (id, wrappedKey, body) ->
+            val cipher = RecordCipher.of(parentCipher.open(wrappedKey, Place.cameraKey(id)))
+            StoredCameraRecord(id, cipher.openValue(body, CameraRecord.serializer(), Place.camera(id)))
+        }
+    }
+
+    fun save(record: CameraRecord, oldIds: List<Long>): Long {
+        val key = RecordCipher.makeKey()
+        val newId = database.inTransaction {
+            database.execute("INSERT INTO camera_records (wrapped_key, body) VALUES (x'', x'')")
+            val id = lastInsertedId()
+            val wrappedKey = parentCipher.seal(key.encoded, Place.cameraKey(id))
+            val body = RecordCipher(key).sealValue(record, CameraRecord.serializer(), Place.camera(id))
+            database.execute("UPDATE camera_records SET wrapped_key = ?, body = ? WHERE id = ?", wrappedKey, body, id)
+            oldIds.forEach(::deleteCameraRecord)
+            id
+        }
+        if (oldIds.isNotEmpty()) wipeDeletedContents()
+        return newId
+    }
+
+    fun deleteCameraRecords(ids: List<Long>) {
+        database.inTransaction { ids.forEach(::deleteCameraRecord) }
+        wipeDeletedContents()
+    }
+
+    fun wrappedCameraKey(id: Long): ByteArray =
+        database.query("SELECT wrapped_key FROM camera_records WHERE id = ?", id) { it.bytes(0) }.single()
 
     override fun close() = database.close()
 
@@ -81,7 +120,15 @@ internal class OpenedRecords(private val database: RecordDatabase, parentKey: Se
         database.query(sql) {}
     }
 
-    private fun makeTables() = database.inTransaction {
+    private fun lastInsertedId(): Long = database.query("SELECT last_insert_rowid()") { it.long(0) }.single()
+
+    private fun deleteCameraRecord(id: Long) = database.execute("DELETE FROM camera_records WHERE id = ?", id)
+
+    /** 控えのファイル（-wal）に残っている、消す前の中身もなくす */
+    private fun wipeDeletedContents() = configure("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    /** 形式1の表を作る */
+    private fun makeRecordTables() = database.inTransaction {
         // AUTOINCREMENT にして、消した記録の番号を使い回さない
         database.execute(
             "CREATE TABLE sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, wrapped_key BLOB NOT NULL, body BLOB NOT NULL)",
@@ -90,13 +137,20 @@ internal class OpenedRecords(private val database: RecordDatabase, parentKey: Se
             "CREATE TABLE points (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, body BLOB NOT NULL)",
         )
         database.execute("CREATE INDEX points_session ON points (session_id)")
-        database.execute("PRAGMA user_version = $FORMAT_VERSION")
+        database.execute("PRAGMA user_version = $FIRST_FORMAT")
     }
 
-    /** 保存の形を変えるときは、番号を上げて、ここで前の形から移す */
-    private fun checkFormat() {
+    /** 前の形のファイルを、今の形に移す。形を変えるときは、番号を上げて、ここに移し方を足す */
+    private fun updateFormat() {
         val version = database.query("PRAGMA user_version") { it.long(0) }.single()
-        if (version != FORMAT_VERSION) throw TrackStoreException(Reason.UNREADABLE)
+        if (version !in FIRST_FORMAT..CURRENT_FORMAT) throw TrackStoreException(Reason.UNREADABLE)
+        if (version == CURRENT_FORMAT) return
+        database.inTransaction {
+            database.execute(
+                "CREATE TABLE camera_records (id INTEGER PRIMARY KEY AUTOINCREMENT, wrapped_key BLOB NOT NULL, body BLOB NOT NULL)",
+            )
+            database.execute("PRAGMA user_version = $CURRENT_FORMAT")
+        }
     }
 
     private fun cipherOf(id: Long): RecordCipher =
@@ -113,9 +167,15 @@ internal class OpenedRecords(private val database: RecordDatabase, parentKey: Se
         fun key(id: Long) = "key:$id"
         fun session(id: Long) = "session:$id"
         fun point(id: Long) = "point:$id"
+        fun cameraKey(id: Long) = "camera-key:$id"
+        fun camera(id: Long) = "camera:$id"
     }
 
     private companion object {
-        const val FORMAT_VERSION = 1L
+        /** 位置の記録（Spec#164） */
+        const val FIRST_FORMAT = 1L
+
+        /** 形式2で、カメラの記録を足した（Spec#165） */
+        const val CURRENT_FORMAT = 2L
     }
 }

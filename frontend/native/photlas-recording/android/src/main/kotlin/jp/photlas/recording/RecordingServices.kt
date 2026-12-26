@@ -13,6 +13,9 @@ import jp.photlas.recording.core.RecordingLimits
 import jp.photlas.recording.core.RecordingStarter
 import jp.photlas.recording.core.TrackStore
 import jp.photlas.recording.core.TrackStoreException
+import jp.photlas.recording.core.matching.PhotoInbox
+import jp.photlas.recording.core.matching.PhotoMatcher
+import jp.photlas.recording.core.matching.PhotoSelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +23,7 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
 
 /**
- * 位置の記録の処理をまとめたもの。
+ * 位置の記録と、それを使う写真の処理をまとめたもの。
  *
  * 画面が作り直されても記録を続けるので、画面ごとには作らず、アプリの中で1つだけ作って使い回す。
  */
@@ -28,6 +31,9 @@ internal class RecordingServices private constructor(context: Context) {
     /** 1つずつ動かす。端末への書き込みを待つので、メインスレッドは使わない */
     private val dispatcher = Dispatchers.IO.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+
+    /** 写真の処理は時間がかかるので、記録の処理を待たせないように、別の列で1つずつ動かす */
+    private val photoDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     val notifications = RecordingNotifications(context)
     val tracker = LocationTracker(context, dispatcher.asExecutor())
@@ -50,6 +56,9 @@ internal class RecordingServices private constructor(context: Context) {
     )
     val starter = RecordingStarter(recorder, dispatcher)
 
+    /** 投稿する写真の受け取りと、撮影場所の推定（Spec#165）。[launchPhotoWork] の中だけで使う */
+    val photos = PhotoSelection(PhotoInbox(File(context.cacheDir, "photlas-photos")), PhotoReader, PhotoMatcher(store))
+
     init {
         tracker.listener = object : LocationTracker.Listener {
             override fun onFix(fix: LocationFix) = recorder.receive(fix)
@@ -65,7 +74,12 @@ internal class RecordingServices private constructor(context: Context) {
         scope.launch { work() }
     }
 
-    /** ログインの情報より先に消えるよう、この場で消す。記録を止めるのは、記録の処理を動かす場所で行う */
+    /** 写真の処理を、1つずつ動かす場所で動かす */
+    fun launchPhotoWork(work: suspend () -> Unit) {
+        scope.launch(photoDispatcher) { work() }
+    }
+
+    /** ログインの情報より先に消えるよう、この場で消す。記録と写真の後始末は、それぞれの処理を動かす場所で行う */
     private fun eraseBeforeLoginEnds(end: LoginEnd) {
         try {
             store.eraseEverything()
@@ -74,6 +88,7 @@ internal class RecordingServices private constructor(context: Context) {
         } finally {
             // 消すのに失敗しても、記録は必ず止める
             launch { recorder.loginDidEnd(isExpired = end == LoginEnd.EXPIRED) }
+            launchPhotoWork { photos.loginDidEnd() }
         }
     }
 

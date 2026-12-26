@@ -28,6 +28,7 @@ dependencies {
     implementation project(':photlas-auth')
     implementation project(':photlas-auth-core')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.exifinterface:exifinterface:$androidxExifInterfaceVersion"
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:$androidxLifecycleVersion"
     implementation "com.google.android.gms:play-services-location:$playServicesLocationVersion"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$kotlinxCoroutinesVersion"

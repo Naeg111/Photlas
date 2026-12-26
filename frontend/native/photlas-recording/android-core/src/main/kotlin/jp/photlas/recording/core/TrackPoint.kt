@@ -20,7 +20,7 @@ private const val RADIANS_PER_DEGREE = PI / 180
 /**
  * 保存する位置1つ分（記録点）。項目の名前は、保存した記録を読めなくなるので変えない。
  *
- * @property time 位置を受け取った時刻ではなく、位置の情報に付いている時刻。ミリ秒まで
+ * @property time 位置を受け取った時刻ではなく、測った時刻。端末の時計で表す。ミリ秒まで
  * @property accuracyMeters 誤差
  */
 @Serializable

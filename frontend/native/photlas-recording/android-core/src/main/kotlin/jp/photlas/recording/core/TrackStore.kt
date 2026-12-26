@@ -3,9 +3,12 @@ package jp.photlas.recording.core
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.time.Instant
 import java.util.concurrent.locks.ReentrantLock
 import javax.crypto.SecretKey
 import jp.photlas.recording.core.TrackStoreException.Reason
+import jp.photlas.recording.core.matching.CameraRecord
+import jp.photlas.recording.core.matching.StoredCameraRecord
 import kotlin.concurrent.withLock
 
 /** 記録を読み書きできなかったこと。中身が混ざらないよう、理由だけを残す */
@@ -28,7 +31,7 @@ class TrackStoreException(val reason: Reason) : Exception(reason.name) {
 /**
  * 位置の記録の保管場所。端末の中だけに、暗号化して保存する。
  *
- * - 記録1回ごとに別の鍵を作り、親の鍵で包んで保存する。消すときは、その鍵も消す
+ * - 記録1回ごと（カメラの記録は1件ごと）に別の鍵を作り、親の鍵で包んで保存する。消すときは、その鍵も消す
  * - ログアウトの処理は別のスレッドから呼ぶので、ロックで順番を守る
  *
  * @param folder 記録だけを入れるフォルダ。なければ作る。バックアップされない場所を渡す
@@ -62,13 +65,34 @@ class TrackStore(
 
     internal fun delete(id: Long) = withRecords { it.delete(id) }
 
+    // カメラの記録（Spec#165）
+
+    /** 古い順に返す */
+    internal fun cameraRecords(): List<StoredCameraRecord> =
+        guarded { if (hasRecords) openRecords().cameraRecords() else emptyList() }
+
+    /** [replacing] の番号の記録を消して、新しく保存する */
+    internal fun save(record: CameraRecord, replacing: List<Long>): Long =
+        guarded { openRecords().save(record, replacing) }
+
+    internal fun deleteCameraRecords(usedBefore: Instant) = guarded {
+        if (!hasRecords) return@guarded
+        val records = openRecords()
+        val ids = records.cameraRecords().filter { it.record.usedAt < usedBefore }.map { it.id }
+        if (ids.isNotEmpty()) records.deleteCameraRecords(ids)
+    }
+
+    internal fun wrappedCameraKey(id: Long): ByteArray = withRecords { it.wrappedCameraKey(id) }
+
+    // 開く・閉じる
+
     internal val hasRecords: Boolean get() = recordsFile.exists()
 
     internal fun close() = lock.withLock { closeRecords() }
 
     // まとめて消す
 
-    /** すべての記録を、ファイルと親の鍵ごと消す。説明画面の印は残す */
+    /** カメラの記録も含むすべての記録を、ファイルと親の鍵ごと消す。説明画面の印は残す */
     internal fun eraseRecords() = guarded { removeRecords() }
 
     /** ログインが終わるときに、記録と説明画面の印をすべて消す */

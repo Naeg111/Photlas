@@ -251,9 +251,11 @@ class Recorder(private val limits: RecordingLimits, private val dependencies: De
 
     private fun save(fix: LocationFix) {
         val track = ongoing ?: return
-        if (!track.shouldSave(fix, limits)) return
-        store.append(fix.point, track.id)
-        track.didSave(fix.point)
+        if (track.isMeasuredBeforeStart(fix)) return
+        val point = fix.toPoint(device)
+        if (!track.shouldSave(point, limits)) return
+        store.append(point, track.id)
+        track.didSave(point)
     }
 
     // 終わり
@@ -297,6 +299,7 @@ class Recorder(private val limits: RecordingLimits, private val dependencies: De
         saveUnsavedEnding()
         try {
             store.sessions().filter { it.id != ongoing?.id }.forEach(::tidy)
+            store.deleteCameraRecords(usedBefore = device.now - limits.retention)
         } catch (exception: TrackStoreException) {
             // 今だけ読めないときや保存できないときは、次にアプリを開いたときにもう一度試す
             if (exception.reason == Reason.UNREADABLE) eraseUnreadableRecords()

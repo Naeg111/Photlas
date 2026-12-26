@@ -6,10 +6,23 @@ import java.time.Instant
 /**
  * 端末から届いた位置。
  *
+ * OS が位置に付ける時刻は、GPS 衛星の時刻のことも端末の時計の時刻のこともあるので、受け取らない。
+ *
+ * @property accuracyMeters 誤差
  * @property isMock OS が「偽の位置」の印を付けたか
  * @property measuredUptime 測った時点（端末が起動してからの時間）。[RecordingDevice.uptime] と比べられる
  */
-data class LocationFix(val point: TrackPoint, val isMock: Boolean, val measuredUptime: Duration)
+data class LocationFix(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyMeters: Double,
+    val isMock: Boolean,
+    val measuredUptime: Duration,
+) {
+    /** 測った時刻を、端末の時計で表す。記録の始まりと終わり・時刻合わせ用の QR コードと同じ時計にそろえるため */
+    internal fun toPoint(device: RecordingDevice) =
+        TrackPoint(device.now - (device.uptime - measuredUptime), latitude, longitude, accuracyMeters)
+}
 
 /** @property percent 電池の残り（%）。読めないときは null */
 data class BatteryState(val percent: Int?, val isCharging: Boolean) {
