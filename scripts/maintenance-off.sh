@@ -61,8 +61,18 @@ RULE_ARN=$(aws elbv2 describe-rules \
   --listener-arn "$LISTENER_ARN" \
   --query "Rules[?Conditions[?Field=='host-header' && contains(Values, '${HOST_HEADER}')] && Actions[?Type=='fixed-response']].RuleArn | [0]" \
   --output text)
-aws elbv2 set-rule-priorities \
-  --rule-priorities "RuleArn=${RULE_ARN},Priority=${INACTIVE_PRIORITY}"
+# terraform apply で作り直した直後は、すでにふだんの優先度になっている。同じ値を設定し直すと
+# エラーになるおそれがあり（AWS の文書に記載がない）、そこで止まると画面を解除できないので、飛ばす。
+CURRENT_PRIORITY=$(aws elbv2 describe-rules \
+  --rule-arns "$RULE_ARN" \
+  --query 'Rules[0].Priority' \
+  --output text)
+if [ "$CURRENT_PRIORITY" = "$INACTIVE_PRIORITY" ]; then
+  echo "すでに ${INACTIVE_PRIORITY} なので、そのままにします"
+else
+  aws elbv2 set-rule-priorities \
+    --rule-priorities "RuleArn=${RULE_ARN},Priority=${INACTIVE_PRIORITY}"
+fi
 
 # --- 2. フロント側: CloudFront Function を passthrough.js に戻す + publish ---
 echo "=== CloudFront Function を passthrough に戻し (フロント側) ==="

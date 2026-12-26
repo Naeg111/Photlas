@@ -115,3 +115,30 @@ SCRIPT="$REPO_ROOT/scripts/maintenance-off.sh"
 @test "maintenance-off.sh: verifies via curl" {
   assert_contains "$SCRIPT" 'curl'
 }
+
+# --- apply の直後 (Spec#182) ------------------------------------------------
+
+# trap ... EXIT で片付けると、失敗したときに理由が表示されないので、teardown で片付ける
+teardown() {
+  teardown_aws_mock
+}
+
+# apply で作られた決まりは、はじめからふだんの優先度になっている。
+# 同じ優先度を設定し直すと AWS がエラーを返すかは文書にないので、返す場合でも解除できることを確かめる。
+@test "maintenance-off.sh: ALB がすでにふだんの優先度なら、そのまま画面を解除する" {
+  setup_aws_mock
+  mv "$AWS_MOCK_DIR/aws" "$AWS_MOCK_DIR/aws-default"
+  cat > "$AWS_MOCK_DIR/aws" <<'AWS_EOF'
+#!/bin/bash
+case "$*" in
+  *"describe-rules --rule-arns"*) echo "50" ;;
+  *set-rule-priorities*) echo "PriorityInUse" >&2; exit 254 ;;
+  *) exec "$(dirname "$0")/aws-default" "$@" ;;
+esac
+AWS_EOF
+  chmod +x "$AWS_MOCK_DIR/aws"
+
+  run bash "$SCRIPT" prod
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q "cloudfront publish-function" "$AWS_MOCK_LOG"
+}
