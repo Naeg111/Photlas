@@ -1,0 +1,23 @@
+apply plugin: 'org.jetbrains.kotlin.jvm'
+apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlinxCoroutinesVersion"
+    // 保存する形の変換を、使う側（アプリとのつなぎ）にも見せる
+    api "org.jetbrains.kotlinx:kotlinx-serialization-json:$kotlinxSerializationVersion"
+    implementation "com.squareup.okhttp3:okhttp:$okhttpVersion"
+
+    testImplementation "org.jetbrains.kotlin:kotlin-test-junit5:$kotlin_version"
+    testImplementation "org.junit.jupiter:junit-jupiter:$junitJupiterVersion"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:$kotlinxCoroutinesVersion"
+    testImplementation "com.squareup.okhttp3:mockwebserver3:$okhttpVersion"
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
