@@ -6,6 +6,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { useInitialPassword } from '../hooks/useInitialPassword'
+import { useRecordingLossConfirm } from '../hooks/useRecordingLossConfirm'
 import { PASSWORD_MAX_LENGTH, PASSWORD_REGEX } from '../utils/validation'
 
 const CODE_REGEX = /^[0-9]{6}$/
@@ -26,6 +27,7 @@ export function InitialPasswordForm({
 }: Readonly<InitialPasswordFormProps>) {
   const { t } = useTranslation()
   const { isSending, isSubmitting, sendCode, setInitialPassword } = useInitialPassword()
+  const { confirmRecordingLoss, recordingLossDialog } = useRecordingLossConfirm()
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -52,6 +54,7 @@ export function InitialPasswordForm({
       toast.error(t(inputErrorKey))
       return
     }
+    if (!(await confirmRecordingLoss())) return
     if (await setInitialPassword({ password, code: normalizedCode })) onPasswordSet()
   }
 
@@ -109,6 +112,7 @@ export function InitialPasswordForm({
       <Button type="submit" className="w-full" disabled={isBusy || !code || !password || !confirmPassword}>
         {t(isSubmitting ? 'settings.settingPassword' : 'settings.setPasswordButton')}
       </Button>
+      {recordingLossDialog}
     </form>
   )
 }

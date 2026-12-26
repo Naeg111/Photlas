@@ -837,5 +837,87 @@
     "actionTaken": {
       "removed": "Removed"
     }
+  },
+  "recording": {
+    "button": "Record location",
+    "buttonRecording": "REC",
+    "buttonRecordingLabel": "Recording {{time}}",
+    "intro": {
+      "title": "Record your location while you shoot",
+      "stored": "Your location record is stored only on this smartphone and is not sent to us.",
+      "sent": "When you post, information such as where the photo was taken and the time difference of the shooting time is sent.",
+      "expires": "Records are deleted the next time you open this app after 30 days have passed since the recording ended.",
+      "erased": "All records are also deleted when you log out, when your login expires, and when you delete your account.",
+      "cancel": "Cancel",
+      "start": "Start recording"
+    },
+    "screen": {
+      "title": "Recording your location",
+      "description": "Shows the elapsed time and a button to stop recording.",
+      "elapsed": "Elapsed time",
+      "points": "Points recorded",
+      "openTimeQr": "Show the time sync QR code",
+      "stop": "Stop recording"
+    },
+    "stopConfirm": {
+      "title": "Stop recording?",
+      "description": "You cannot resume a recording after stopping it.",
+      "confirm": "Stop"
+    },
+    "timeQr": {
+      "title": "Time sync QR code",
+      "instruction": "Take one photo of this QR code with your camera. It is used to correct any difference in your camera’s clock.",
+      "alt": "Time sync QR code",
+      "failed": "The QR code could not be displayed.",
+      "later": "Later"
+    },
+    "refusal": {
+      "title": "Recording cannot start",
+      "locationDenied": "Location access is not allowed. Please allow location access in Settings.",
+      "preciseLocationOff": "Precise location is not allowed. Please turn on Precise Location in Settings.",
+      "batteryLow": "The battery is at 20% or below. You can start recording while charging.",
+      "storageLow": "There is not enough free space on your smartphone.",
+      "cannotSave": "The recording could not be saved. Please try again later.",
+      "openSettings": "Open Settings"
+    },
+    "notice": {
+      "title": "About your location record",
+      "timeLimit": "Recording stopped because 12 hours have passed since it started.",
+      "battery": "Recording stopped because the battery is low.",
+      "interrupted": "Recording stopped partway because the app was closed.",
+      "cannotSave": "Recording stopped because it could no longer be saved. Please check the free space on your smartphone.",
+      "locationSettingsChanged": "Recording stopped because the location settings were changed.",
+      "simulatedLocation": "Recording stopped because an invalid location was detected.",
+      "loginExpired": "Your login expired, so recording stopped and all saved records were deleted.",
+      "unreadable": "The saved records could no longer be read, so all of them were deleted."
+    },
+    "tracks": {
+      "title": "Location records",
+      "description": "A list of the location records saved on this device.",
+      "empty": "There are no location records.",
+      "failed": "The location records could not be loaded.",
+      "summary": "Recorded for {{time}} · {{points}} points",
+      "recording": "Recording",
+      "endReason": "Reason for stopping: {{reason}}",
+      "delete": "Delete the record from {{date}}",
+      "deleteAll": "Delete all",
+      "deleteConfirmTitle": "Delete this record?",
+      "deleteAllConfirmTitle": "Delete all records?",
+      "deleteConfirmDescription": "You may be unable to post photos you have not posted yet, because their locations can no longer be entered.",
+      "deleteFailed": "The location record could not be deleted."
+    },
+    "endReason": {
+      "timeLimit": "12 hours passed",
+      "battery": "Low battery",
+      "interrupted": "App closed",
+      "cannotSave": "Could not be saved",
+      "locationSettingsChanged": "Location settings changed",
+      "simulatedLocation": "Invalid location"
+    },
+    "lossConfirm": {
+      "title": "Your location records will also be deleted",
+      "description": "If you continue, all location records saved on your smartphone will be deleted. You may be unable to post photos you have not posted yet, because their locations can no longer be entered.",
+      "confirm": "Continue"
+    }
   }
 }

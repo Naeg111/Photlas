@@ -86,6 +86,14 @@ describe('createAppAuthStorage', () => {
       storage.clear()
 
       expect(requestLogout).toHaveBeenCalledTimes(1)
+      expect(requestLogout).toHaveBeenCalledWith({ isExpired: false })
+    })
+
+    it('Spec#164 - ログインが切れて消すときは、そのことをネイティブ側に伝える', () => {
+      storage.save(buildToken('first'), '{"userId":1}', true)
+      storage.clear({ isExpired: true })
+
+      expect(requestLogout).toHaveBeenCalledWith({ isExpired: true })
     })
 
     it('Spec#163 - ログインし直しただけでは、新しいログインを消すよう頼まない', () => {

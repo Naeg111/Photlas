@@ -57,7 +57,8 @@ export default function ConfirmEmailChangePage() {
           // Spec#110: 自動ログイン更新は行わず、再ログインを強制する
           //   - 古いセッション（旧メアドの JWT）を破棄
           //   - 別タブにマーカーで通知（同一ブラウザの別タブのみ反映）
-          logout()
+          // Spec#164: アプリでは、位置の記録も消えたことを、ログインが切れたときと同じように知らせる
+          logout({ isExpired: true })
           localStorage.setItem(EMAIL_JUST_CHANGED_KEY, String(Date.now()))
           setStatus('success')
         } else if (response.status === 409) {

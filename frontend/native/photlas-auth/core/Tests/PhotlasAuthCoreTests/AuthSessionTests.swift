@@ -6,6 +6,7 @@ final class AuthSessionTests: XCTestCase {
     private let server = FakeServer()
     private let marker = FakeInstallMarker(isMarked: true)
     private let saveFailures = CallCounter()
+    private let endedLogins = EndedLogins()
 
     private let saved = StoredSession(
         refreshToken: "refresh-1",
@@ -19,7 +20,8 @@ final class AuthSessionTests: XCTestCase {
             api: AuthAPI(endpoint: endpoint, http: server),
             store: store,
             installMarker: marker ?? self.marker,
-            onSaveFailure: { [saveFailures] in saveFailures.increment() }
+            onSaveFailure: { [saveFailures] in saveFailures.increment() },
+            willEndLogin: { [endedLogins] in endedLogins.append($0, whileSaved: store.current) }
         )
     }
 
@@ -510,5 +512,43 @@ final class AuthSessionTests: XCTestCase {
 
         let requests = await server.requests
         XCTAssertTrue(requests.isEmpty)
+    }
+
+    // MARK: - ログインが終わる前の知らせ（Spec#164）
+
+    func test_logout_always_tellsBeforeErasingLogin() async throws {
+        // Given
+        let session = try makeSession(store: FakeSessionStore(session: saved))
+
+        // When
+        await session.logout()
+
+        // Then: 位置の記録を、ログインの情報より先に消せるように
+        XCTAssertEqual(endedLogins.all, [.init(end: .byUser, saved: saved)])
+    }
+
+    func test_logout_forcedByPasswordOrEmailChange_tellsExpired() async throws {
+        let session = try makeSession(store: FakeSessionStore(session: saved))
+        await session.logout(as: .expired)
+        XCTAssertEqual(endedLogins.all.map(\.end), [.expired])
+    }
+
+    func test_renew_refreshTokenInvalid_tellsExpiredBeforeErasingLogin() async throws {
+        // Given
+        let session = try makeSession(store: FakeSessionStore(session: saved))
+        await server.prepare(.response(.json(401, #"{"code":"REFRESH_TOKEN_INVALID"}"#)))
+
+        // When
+        _ = await session.renew()
+
+        // Then
+        XCTAssertEqual(endedLogins.all, [.init(end: .expired, saved: saved)])
+    }
+
+    func test_renew_unavailable_tellsNothing() async throws {
+        let session = try makeSession(store: FakeSessionStore(session: saved))
+        await server.prepare(.networkFailure)
+        _ = await session.renew()
+        XCTAssertEqual(endedLogins.all, [])
     }
 }

@@ -8,7 +8,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import i18n, { applyAccountLanguage, loadLanguageResource } from '../i18n'
 import { type SupportedLanguage } from '../i18n'
 import { authFetch } from '../utils/authFetch'
-import { AUTH_CHANGED_EVENT, getAuthStorage } from '../utils/authStorage'
+import { AUTH_CHANGED_EVENT, getAuthStorage, type LogoutOptions } from '../utils/authStorage'
 import { readJwtPayload } from '../utils/jwt'
 import { clearViewedPhotoIds } from '../utils/registrationWall'
 
@@ -26,7 +26,7 @@ interface AuthContextType {
   /** Spec#163: アプリを起動した直後で、ログインしているかをまだ確かめているか（Web では常に false） */
   isRestoring: boolean
   login: (user: User, token: string, remember: boolean) => void
-  logout: () => void
+  logout: (options?: LogoutOptions) => void
   getAuthToken: () => string | null
   updateUser: (updatedUser: Partial<User>) => void
   changeLanguage: (language: SupportedLanguage) => void
@@ -121,8 +121,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setIsAuthenticated(true)
   }, [])
 
-  const logout = useCallback(() => {
-    getAuthStorage().clear()
+  const logout = useCallback((options?: LogoutOptions) => {
+    getAuthStorage().clear(options)
     setUser(null)
     setIsAuthenticated(false)
   }, [])

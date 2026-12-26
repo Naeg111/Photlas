@@ -67,6 +67,8 @@ const PhotoDetailDialog = lazyOrStatic(
 import { AboutDialog } from './components/AboutDialog'
 import { HowToUseDialog } from './components/HowToUseDialog'
 import { ContactDialog } from './components/ContactDialog'
+import { RecordingButton } from './components/recording/RecordingButton'
+import { RecordingDialogs } from './components/recording/RecordingDialogs'
 import { RegistrationWallOverlay } from './components/RegistrationWallOverlay'
 import { useRegistrationWall } from './hooks/useRegistrationWall'
 import { PhotoLightbox } from './components/PhotoLightbox'
@@ -91,6 +93,8 @@ import { useBackButton } from './hooks/useBackButton'
 import { useBackHandler } from './hooks/useBackHandler'
 import { useCanonicalUrl } from './hooks/useCanonicalUrl'
 import { useCompleteLogin } from './hooks/useCompleteLogin'
+import { useRecording } from './hooks/useRecording'
+import { useRecordingLossConfirm } from './hooks/useRecordingLossConfirm'
 import { SlidersHorizontal, Menu, Plus, Minus, LocateFixed, Search } from 'lucide-react'
 import { CompassIcon } from './components/CompassIcon'
 import { Button } from './components/ui/button'
@@ -116,6 +120,9 @@ const FLOATING_BUTTON_STYLES = {
   fab: 'w-14 h-14 rounded-full shadow-lg',
 } as const
 
+/** ログインするまでに通る画面。開いている間は、ログインしようとしているとみなす */
+const LOGIN_FLOW_DIALOGS = ['loginRequired', 'login', 'signUp', 'passwordReset'] as const
+
 interface MainContentProps {
   onMapReady?: () => void
   /** Spec#156: 初回ピン取得の試行完了時に呼ばれる（スプラッシュ解除ゲート用） */
@@ -135,6 +142,12 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
   const navigate = useNavigate()
   const location = useLocation()
   const dialog = useDialogState()
+  const recording = useRecording({
+    isLoggedIn: isAuthenticated,
+    isLoginFlowOpen: LOGIN_FLOW_DIALOGS.some(dialog.isOpen),
+    onLoginRequired: () => dialog.open('loginRequired'),
+  })
+  const { confirmRecordingLoss, recordingLossDialog } = useRecordingLossConfirm()
   // Spec#115: 方角インジケーター（メニューのスイッチと MapView のマーカーで共有）
   const headingIndicator = useHeadingIndicator()
   // Spec#115 §4: デスクトップPC等のセンサー非対応端末ではスイッチを非活性にする
@@ -307,7 +320,7 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
         dialog.open('login')
         localStorage.removeItem(EMAIL_JUST_VERIFIED_KEY)
       } else if (e.key === EMAIL_JUST_CHANGED_KEY) {
-        logout()
+        logout({ isExpired: true })
         dialog.open('login')
         localStorage.removeItem(EMAIL_JUST_CHANGED_KEY)
       }
@@ -354,7 +367,7 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
             // Spec#144: ログインは成立していないので保留トースト・OAuth フラグを破棄
             cancelPendingLoginToast()
             toast(t('auth.sessionExpired'))
-            logout()
+            logout({ isExpired: true })
             return
           }
           // §4.17: 5xx 等は再試行可能（Spec#144: OAuth フラグは消さず残し、再試行成功時に発火）
@@ -489,7 +502,7 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
 
   /** Spec#162 3.6: 投稿の途中でログインが切れたら、投稿画面を閉じてログインを促す */
   const handlePostingUnauthorized = ({ hasPosted }: { hasPosted: boolean }) => {
-    logout()
+    logout({ isExpired: true })
     dialog.close('photoContribution')
     dialog.open('loginRequired')
     // dialog.close は onOpenChange（閉じたときの地図の更新）を通らないので、ここで更新する
@@ -497,7 +510,8 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
   }
 
   // ログアウトハンドラー
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (!(await confirmRecordingLoss())) return
     logout()
     dialog.close('topMenu')
     toast(t('auth.logoutSuccess'))
@@ -657,7 +671,7 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
         </Button>
       </div>}
 
-      {/* フローティングUI - 右下: 現在位置ボタン + ズームボタン + 投稿ボタン */}
+      {/* フローティングUI - 右下: 現在位置ボタン + ズームボタン + 記録ボタン（アプリだけ） + 投稿ボタン */}
       <div
         className="absolute right-6 z-10 flex flex-col items-center gap-3"
         style={{ bottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
@@ -728,6 +742,8 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
           <LocateFixed className="w-5 h-5" />
         </Button>
 
+        <RecordingButton recording={recording} />
+
         {/* 投稿ボタン（プレビュー中は非表示） */}
         {!shootingLocationPreview && (
           <Button
@@ -739,6 +755,9 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
           </Button>
         )}
       </div>
+
+      <RecordingDialogs recording={recording} canShowNotices={isSplashClosed === true} />
+      {recordingLossDialog}
 
       {/* Spec#69: 場所検索ダイアログ */}
       <PlaceSearchDialog
@@ -767,6 +786,8 @@ function MainContent({ onMapReady, onInitialSpotsLoaded, isSplashClosed }: Reado
         onAboutClick={() => dialog.open('about')}
         onHowToUseClick={() => dialog.open('howToUse')}
         onContactClick={() => dialog.open('contact')}
+        onRecordedTracksClick={recording.isAvailable ? recording.openTracks : undefined}
+        onTimeQrClick={recording.isAvailable ? recording.openTimeQr : undefined}
         headingIndicatorEnabled={headingIndicator.enabled}
         headingIndicatorAvailable={headingIndicatorAvailable}
         onHeadingIndicatorChange={async (next) => {

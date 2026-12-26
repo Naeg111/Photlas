@@ -161,6 +161,9 @@ importers:
       photlas-auth:
         specifier: link:native/photlas-auth
         version: link:native/photlas-auth
+      photlas-recording:
+        specifier: link:native/photlas-recording
+        version: link:native/photlas-recording
       react:
         specifier: ^19.1.1
         version: 19.1.1

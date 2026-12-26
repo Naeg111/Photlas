@@ -145,7 +145,7 @@ describe('ConfirmEmailChangePage', () => {
       renderWithToken()
 
       await waitFor(() => {
-        expect(mockLogout).toHaveBeenCalled()
+        expect(mockLogout).toHaveBeenCalledWith({ isExpired: true })
       })
     })
 

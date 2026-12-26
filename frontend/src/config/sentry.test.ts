@@ -52,4 +52,32 @@ describe('initSentry', () => {
     expect(options).toMatchObject({ environment: 'test-ios', release: `photlas@${version}` })
     expect(siblingInit).toBe(Sentry.init)
   })
+
+  it.each([false, true])('Spec#164 - 位置の記録まわりの操作は、エラーの記録に残さない（アプリ: %s）', async (isApp) => {
+    vi.mocked(isNativeApp).mockReturnValue(isApp)
+    vi.mocked(getAppPlatform).mockReturnValue('ios')
+    await init('https://key@sentry.example/1')
+    const { beforeBreadcrumb } = vi.mocked(isApp ? SentryCapacitor.init : Sentry.init).mock.calls[0][0]!
+    document.body.innerHTML = '<div data-recording><button><svg></svg></button></div><button id="post"></button>'
+
+    const click = { category: 'ui.click' }
+    const recordingClick = beforeBreadcrumb!(click, { event: { target: document.querySelector('svg') } })
+    const otherClick = beforeBreadcrumb!(click, { event: { target: document.querySelector('#post') } })
+
+    expect(recordingClick).toBeNull()
+    expect(otherClick).toEqual(click)
+    // クリック以外（通信など）には、押したものの情報がない
+    expect(beforeBreadcrumb!({ category: 'fetch' }, undefined)).toEqual({ category: 'fetch' })
+  })
+
+  it('Spec#164 - 画面の録画・スクリーンショット・画面構成の添付を使わない', async () => {
+    vi.mocked(isNativeApp).mockReturnValue(true)
+    await init('https://key@sentry.example/1')
+
+    const [options] = vi.mocked(SentryCapacitor.init).mock.calls[0]
+
+    for (const name of ['integrations', 'replaysSessionSampleRate', 'replaysOnErrorSampleRate', 'attachScreenshot', 'attachViewHierarchy']) {
+      expect(options).not.toHaveProperty(name)
+    }
+  })
 })

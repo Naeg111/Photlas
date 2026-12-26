@@ -24,7 +24,8 @@ final class SocialLoginTests: XCTestCase {
             api: AuthAPI(endpoint: try makeEndpoint(), http: server),
             store: store,
             installMarker: FakeInstallMarker(isMarked: true),
-            onSaveFailure: {}
+            onSaveFailure: {},
+            willEndLogin: { _ in }
         )
     }
 

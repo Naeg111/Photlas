@@ -1,10 +1,12 @@
 import Foundation
 import PhotlasAuthCore
 
+private let keychainService = "jp.photlas.app.auth"
+
 /// ログインの情報の保管場所
 struct KeychainSessionStore: SessionStoring {
     // 前の版が保存したログインを読めなくなるので、名前を変えない
-    private let item = KeychainItem<StoredSession>(account: "session")
+    private let item = KeychainItem<StoredSession>(service: keychainService, account: "session")
 
     func load() throws -> StoredSession? { try item.load() }
     func save(_ session: StoredSession) throws { try item.save(session) }
@@ -13,7 +15,7 @@ struct KeychainSessionStore: SessionStoring {
 
 /// 途中のログインの保管場所
 struct KeychainPendingLoginStore: PendingLoginStoring {
-    private let item = KeychainItem<PendingLogin>(account: "pendingLogin")
+    private let item = KeychainItem<PendingLogin>(service: keychainService, account: "pendingLogin")
 
     func load() throws -> PendingLogin? { try item.load() }
     func save(_ pending: PendingLogin) throws { try item.save(pending) }
@@ -32,5 +34,16 @@ struct UserDefaultsInstallMarker: InstallMarking {
 
     func unmark() {
         UserDefaults.standard.removeObject(forKey: Self.key)
+    }
+}
+
+/// ほかのプラグインに見せる、ログインの状態
+public enum PhotlasLogin {
+    /// ログインの情報を消す直前に行う処理
+    public static let endHandlers = LoginEndHandlers()
+
+    /// 保管場所を今だけ読めないときは、エラーを投げる
+    public static func isLoggedIn() throws -> Bool {
+        try LoginState(store: KeychainSessionStore(), installMarker: UserDefaultsInstallMarker()).isLoggedIn()
     }
 }

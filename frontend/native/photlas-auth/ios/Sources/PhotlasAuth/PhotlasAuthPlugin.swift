@@ -52,7 +52,8 @@ public final class PhotlasAuthPlugin: CAPPlugin, CAPBridgedPlugin {
             installMarker: UserDefaultsInstallMarker(),
             onSaveFailure: { [weak self] in
                 Task { @MainActor in self?.notifySaveFailure() }
-            }
+            },
+            willEndLogin: { PhotlasLogin.endHandlers.run($0) }
         )
         let findWindow: @MainActor () -> UIWindow? = { [weak self] in self?.bridge?.viewController?.view.window }
         let socialLogin = SocialLogin(session: session, api: api, endpoint: endpoint, dependencies: .init(
@@ -120,8 +121,9 @@ public final class PhotlasAuthPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func logout(_ call: CAPPluginCall) {
+        let end: LoginEnd = call.getBool("isExpired", false) ? .expired : .byUser
         run(call) { services in
-            await services.session.logout()
+            await services.session.logout(as: end)
             return [:]
         }
     }
@@ -143,23 +145,5 @@ public final class PhotlasAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         #else
         false
         #endif
-    }
-}
-
-/// アプリが裏に回っても、終わるまで少しの間（数十秒）動き続けるための許可
-@MainActor
-private final class BackgroundTask {
-    private var identifier = UIBackgroundTaskIdentifier.invalid
-
-    init() {
-        identifier = UIApplication.shared.beginBackgroundTask { [weak self] in
-            MainActor.assumeIsolated { self?.end() }
-        }
-    }
-
-    func end() {
-        guard identifier != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(identifier)
-        identifier = .invalid
     }
 }

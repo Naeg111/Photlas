@@ -825,5 +825,87 @@
     "actionTaken": {
       "removed": "删除"
     }
+  },
+  "recording": {
+    "button": "记录位置",
+    "buttonRecording": "记录中",
+    "buttonRecordingLabel": "记录中 {{time}}",
+    "intro": {
+      "title": "记录拍摄过程中的位置",
+      "stored": "记录仅保存在此智能手机中，不会发送给运营方。",
+      "sent": "发布时，会发送照片的拍摄地点、拍摄时间的时差等信息。",
+      "expires": "记录结束超过30天后，将在您下次打开本应用时删除。",
+      "erased": "退出登录、登录失效以及注销账号时，记录也会全部删除。",
+      "cancel": "取消",
+      "start": "开始记录"
+    },
+    "screen": {
+      "title": "正在记录位置",
+      "description": "显示已记录的时间和停止按钮。",
+      "elapsed": "已用时间",
+      "points": "已记录的地点数",
+      "openTimeQr": "显示用于校准时间的二维码",
+      "stop": "停止记录"
+    },
+    "stopConfirm": {
+      "title": "要停止记录吗？",
+      "description": "停止后无法继续此次记录。",
+      "confirm": "停止"
+    },
+    "timeQr": {
+      "title": "用于校准时间的二维码",
+      "instruction": "请用您的相机拍摄一张此二维码的照片。它用于校正相机时钟的误差。",
+      "alt": "用于校准时间的二维码",
+      "failed": "无法显示二维码。",
+      "later": "稍后"
+    },
+    "refusal": {
+      "title": "无法开始记录",
+      "locationDenied": "未允许使用位置信息。请在设置中允许使用位置信息。",
+      "preciseLocationOff": "未允许使用精确位置。请在设置中开启“精确位置”。",
+      "batteryLow": "电池电量在20%以下。充电时可以开始记录。",
+      "storageLow": "智能手机的可用空间不足。",
+      "cannotSave": "无法保存记录。请稍后再试。",
+      "openSettings": "打开设置"
+    },
+    "notice": {
+      "title": "关于位置记录的通知",
+      "timeLimit": "自开始已过12小时，记录已停止。",
+      "battery": "电池电量不足，记录已停止。",
+      "interrupted": "由于应用已关闭，记录中途停止。",
+      "cannotSave": "无法继续保存记录，记录已停止。请确认智能手机的可用空间。",
+      "locationSettingsChanged": "位置信息的设置已更改，记录已停止。",
+      "simulatedLocation": "检测到无效的位置，记录已停止。",
+      "loginExpired": "登录已失效，记录已停止，已保存的记录已全部删除。",
+      "unreadable": "无法读取已保存的记录，已全部删除。"
+    },
+    "tracks": {
+      "title": "位置记录",
+      "description": "已保存的位置记录列表。",
+      "empty": "没有位置记录。",
+      "failed": "无法加载位置记录。",
+      "summary": "记录时间 {{time}}・{{points}}个地点",
+      "recording": "记录中",
+      "endReason": "停止原因：{{reason}}",
+      "delete": "删除 {{date}} 的记录",
+      "deleteAll": "全部删除",
+      "deleteConfirmTitle": "要删除此记录吗？",
+      "deleteAllConfirmTitle": "要删除全部记录吗？",
+      "deleteConfirmDescription": "尚未发布的照片可能会因无法输入拍摄地点而无法发布。",
+      "deleteFailed": "无法删除位置记录。"
+    },
+    "endReason": {
+      "timeLimit": "已过12小时",
+      "battery": "电池电量不足",
+      "interrupted": "应用已关闭",
+      "cannotSave": "保存失败",
+      "locationSettingsChanged": "位置信息设置已更改",
+      "simulatedLocation": "无效的位置"
+    },
+    "lossConfirm": {
+      "title": "位置记录也会被删除",
+      "description": "如果继续，保存在智能手机中的位置记录将全部删除。尚未发布的照片可能会因无法输入拍摄地点而无法发布。",
+      "confirm": "继续"
+    }
   }
 }

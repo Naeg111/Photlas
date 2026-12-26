@@ -12,13 +12,23 @@
       }
     },
     "NSLocationWhenInUseUsageDescription" : {
-      "comment" : "現在地ボタンを初めて押したとき",
+      "comment" : "現在地ボタンか、位置の記録を始めるボタンを初めて押したとき",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to show your current location on the map." } },
-        "ja" : { "stringUnit" : { "state" : "translated", "value" : "現在地を地図に表示するために使います。" } },
-        "ko" : { "stringUnit" : { "state" : "translated", "value" : "현재 위치를 지도에 표시하는 데 사용합니다." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用于在地图上显示您当前的位置。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "用於在地圖上顯示您目前的位置。" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to show your current location on the map and to record your location while you shoot." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "現在地を地図に表示するためと、撮影中の位置を記録するために使います。" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "현재 위치를 지도에 표시하고 촬영 중의 위치를 기록하는 데 사용합니다." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用于在地图上显示您当前的位置，以及记录拍摄过程中的位置。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "用於在地圖上顯示您目前的位置，以及記錄拍攝過程中的位置。" } }
+      }
+    },
+    "RecordShootingLocation" : {
+      "comment" : "「正確な位置情報」がオフのまま、位置の記録を始めようとしたとき",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to accurately record where your photos were taken." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "写真の撮影場所を正しく記録するために使います。" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "사진의 촬영 장소를 정확하게 기록하는 데 사용합니다." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用于准确记录照片的拍摄地点。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "用於準確記錄照片的拍攝地點。" } }
       }
     }
   },

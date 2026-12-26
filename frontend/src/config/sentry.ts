@@ -15,12 +15,22 @@ export async function initSentry(): Promise<void> {
     dsn: SENTRY_DSN,
     environment: import.meta.env.MODE,
     tracesSampleRate: 0.1,
+    beforeBreadcrumb: dropRecordingBreadcrumb,
   }
   if (isNativeApp()) {
     await initAppSentry(options)
   } else {
     Sentry.init(options)
   }
+}
+
+/**
+ * Spec#164: 位置の記録まわりの操作（「記録」ボタンを押した、など）は、エラーの記録に付けない。
+ * いつ出かけていたかが、外に送られないようにするため。
+ */
+function dropRecordingBreadcrumb(breadcrumb: Sentry.Breadcrumb, hint?: Sentry.BreadcrumbHint): Sentry.Breadcrumb | null {
+  const target: unknown = hint?.event?.target
+  return target instanceof Element && target.closest('[data-recording]') ? null : breadcrumb
 }
 
 /**

@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { API_V1_URL } from "../config/api";
 import { useAuth } from "../contexts/AuthContext";
 import { useLoginMethods } from "../hooks/useLoginMethods";
+import { useRecordingLossConfirm } from "../hooks/useRecordingLossConfirm";
 import { authFetch } from "../utils/authFetch";
 import { InitialPasswordSection } from "./InitialPasswordSection";
 
@@ -54,6 +55,7 @@ export function AccountSettingsDialog({
   const navigate = useNavigate();
   const { getAuthToken, logout } = useAuth();
   const loginMethods = useLoginMethods();
+  const { confirmRecordingLoss, recordingLossDialog } = useRecordingLossConfirm();
   const oauthProviders = loginMethods?.oauthProviders ?? [];
   const isAppleOnly = oauthProviders.length === 1 && oauthProviders[0] === "APPLE";
 
@@ -86,6 +88,8 @@ export function AccountSettingsDialog({
       toast.error(t('settings.fillAllFields'));
       return;
     }
+    // 確認のリンクを押すとログアウトになり、位置の記録も消えるので、申し込むときに確かめる
+    if (!(await confirmRecordingLoss())) return;
 
     setIsEmailLoading(true);
     try {
@@ -143,6 +147,7 @@ export function AccountSettingsDialog({
       toast.error(t('settings.passwordFormatError'));
       return;
     }
+    if (!(await confirmRecordingLoss())) return;
 
     setIsPasswordLoading(true);
     try {
@@ -600,6 +605,7 @@ export function AccountSettingsDialog({
         </div>
           </>
         )}
+        {recordingLossDialog}
       </DialogContent>
     </Dialog>
   );

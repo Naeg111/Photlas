@@ -94,8 +94,22 @@ describe('Spec#163 - iOS のプロジェクトの設定', () => {
     expect(readIosFile('App/Info.plist')).not.toContain('NSAppTransportSecurity')
   })
 
+  it('Spec#164 - 画面をロックしても、ほかのアプリを使っていても、位置の記録を続けられる', () => {
+    expect(readPlistArray('UIBackgroundModes')).toEqual(['location'])
+    // 「使用中のみ許可」で動くので、「常に許可」は求めない
+    expect(readIosFile('App/Info.plist')).not.toContain('NSLocationAlways')
+  })
+
+  it('Spec#164 - OS に終了させられても記録を続けられるよう、画面を作る前に記録の処理を始める', () => {
+    expect(readIosFile('App/AppDelegate.swift')).toMatch(
+      /didFinishLaunchingWithOptions[\s\S]*?RecordingService\.shared\.appDidLaunch\(\)/
+    )
+  })
+
   it.each([
-    ['NSLocationWhenInUseUsageDescription', '現在地を地図に表示するために使います。'],
+    ['NSLocationWhenInUseUsageDescription', '現在地を地図に表示するためと、撮影中の位置を記録するために使います。'],
+    // 「正確な位置情報」がオフのときに、今回だけ使う許可を求める説明。目的の名前がそのままキーになる
+    ['RecordShootingLocation', '写真の撮影場所を正しく記録するために使います。'],
     ['NSCameraUsageDescription', '投稿する写真やプロフィール画像を撮るために使います。'],
   ])('許可を求めるときの説明 %s が5言語である', (key, japanese) => {
     const { strings } = JSON.parse(readIosFile('App/InfoPlist.xcstrings'))
