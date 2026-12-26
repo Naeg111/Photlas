@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_ongoing">正在记录位置</string>
+    <string name="recording_stop">停止</string>
+    <string name="recording_channel_ongoing">记录中的显示</string>
+    <string name="recording_channel_stopped">记录停止通知</string>
+
+    <string name="recording_stopped_title">位置记录已停止</string>
+    <string name="recording_stopped_time_limit">自开始已过12小时，记录已停止。</string>
+    <string name="recording_stopped_battery">电池电量不足，记录已停止。</string>
+    <string name="recording_stopped_cannot_save">无法继续保存记录，记录已停止。请确认智能手机的可用空间。</string>
+    <string name="recording_stopped_location_settings_changed">位置信息的设置已更改，记录已停止。</string>
+    <string name="recording_stopped_simulated_location">检测到无效的位置，记录已停止。</string>
+    <string name="recording_stopped_login_expired">登录已失效，记录已停止，已保存的记录已全部删除。</string>
+</resources>

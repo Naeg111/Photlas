@@ -7,6 +7,7 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import jp.photlas.auth.core.ApiEndpoint
+import jp.photlas.auth.core.LoginEnd
 import jp.photlas.auth.core.SocialLoginProvider
 import kotlinx.coroutines.launch
 
@@ -100,9 +101,12 @@ class PhotlasAuthPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun logout(call: PluginCall) = run(call) {
-        it.session.logout()
-        JSObject()
+    fun logout(call: PluginCall) {
+        val end = if (call.getBoolean("isExpired", false) == true) LoginEnd.EXPIRED else LoginEnd.BY_USER
+        run(call) {
+            it.session.logout(end)
+            JSObject()
+        }
     }
 
     private fun run(call: PluginCall, work: suspend (AuthServices) -> JSObject) {

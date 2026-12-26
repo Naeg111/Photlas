@@ -5,7 +5,7 @@ import type { RecordedTrack, RecordingNotice, RecordingRefusal, RecordingStatus 
  * Spec#164: テストで使う、ネイティブ側の位置の記録の代わり。
  * `vi.mock('../native/photlasRecording', async () => (await import('../test/fakeRecording')).fakeRecordingModule)` で差し替える。
  */
-const listeners = new Set<() => void>()
+const listeners = { changed: new Set<() => void>(), progressRequested: new Set<() => void>() }
 
 export const recordingState = {
   isAvailable: true,
@@ -24,13 +24,18 @@ export function resetFakeRecording(): void {
     notices: [],
     refusal: null,
   })
-  listeners.clear()
+  Object.values(listeners).forEach((group) => group.clear())
   Object.values(fakePlugin).forEach((method) => method.mockClear())
 }
 
 /** ネイティブ側から「変わった」と知らせる */
 export function notifyRecordingChanged(): void {
-  listeners.forEach((listener) => listener())
+  listeners.changed.forEach((listener) => listener())
+}
+
+/** Android の、記録中の通知を押す */
+export function requestRecordingProgress(): void {
+  listeners.progressRequested.forEach((listener) => listener())
 }
 
 export const fakePlugin = {
@@ -57,10 +62,10 @@ export const fakePlugin = {
   takeNotices: vi.fn(async () => ({ notices: recordingState.notices.splice(0) })),
   getTimeQrCode: vi.fn(async () => ({ image: 'data:image/png;base64,QR', remainingSeconds: 30 })),
   setScreenBright: vi.fn(async () => {}),
-  openSettings: vi.fn(async () => {}),
-  addListener: vi.fn(async (_eventName: string, listener: () => void) => {
-    listeners.add(listener)
-    return { remove: async () => { listeners.delete(listener) } }
+  openSettings: vi.fn(async (_options: { page: 'app' | 'location' }) => {}),
+  addListener: vi.fn(async (eventName: keyof typeof listeners, listener: () => void) => {
+    listeners[eventName].add(listener)
+    return { remove: async () => { listeners[eventName].delete(listener) } }
   }),
 }
 

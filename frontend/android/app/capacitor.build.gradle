@@ -16,6 +16,7 @@ dependencies {
     implementation project(':capacitor-splash-screen')
     implementation project(':sentry-capacitor')
     implementation project(':photlas-auth')
+    implementation project(':photlas-recording')
 
 }
 

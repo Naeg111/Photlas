@@ -46,6 +46,7 @@ class SocialLoginTest {
         installMarker = FakeInstallMarker(hasMark = true),
         dispatcher = StandardTestDispatcher(testScheduler),
         onSaveFailure = {},
+        willEndLogin = {},
     )
 
     private fun TestScope.makeLogin() = SocialLogin(

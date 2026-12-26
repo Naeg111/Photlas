@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 位置の記録。裏に回しても続け、記録中の通知から止められるようにする。ACCESS_BACKGROUND_LOCATION は求めない -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- 現在地の権限を書くと、Google Play は GPS のある端末だけを対象にする。なくても使えるので、対象から外さない -->
     <uses-feature android:name="android.hardware.location" android:required="false" />

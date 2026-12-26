@@ -34,6 +34,7 @@ internal class AuthServices private constructor(context: Context, endpoint: ApiE
         installMarker = PreferencesInstallMarker(context),
         dispatcher = dispatcher,
         onSaveFailure = { onSaveFailure() },
+        willEndLogin = PhotlasLogin.endHandlers::run,
     )
 
     val socialLogin = SocialLogin(

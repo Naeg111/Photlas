@@ -22,3 +22,6 @@ project(':sentry-capacitor').projectDir = new File('../node_modules/.pnpm/@sentr
 
 include ':photlas-auth'
 project(':photlas-auth').projectDir = new File('../native/photlas-auth/android')
+
+include ':photlas-recording'
+project(':photlas-recording').projectDir = new File('../native/photlas-recording/android')

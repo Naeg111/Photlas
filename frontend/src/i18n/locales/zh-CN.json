@@ -863,6 +863,8 @@
       "title": "无法开始记录",
       "locationDenied": "未允许使用位置信息。请在设置中允许使用位置信息。",
       "preciseLocationOff": "未允许使用精确位置。请在设置中开启“精确位置”。",
+      "locationOff": "智能手机的位置信息已关闭。请在设置中开启位置信息。",
+      "notificationsOff": "记录需要允许通知。请在设置中允许通知。",
       "batteryLow": "电池电量在20%以下。充电时可以开始记录。",
       "storageLow": "智能手机的可用空间不足。",
       "cannotSave": "无法保存记录。请稍后再试。",

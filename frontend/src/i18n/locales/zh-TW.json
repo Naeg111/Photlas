@@ -863,6 +863,8 @@
       "title": "無法開始記錄",
       "locationDenied": "未允許使用位置資訊。請在設定中允許使用位置資訊。",
       "preciseLocationOff": "未允許使用精確位置。請在設定中開啟「精確位置」。",
+      "locationOff": "智慧型手機的位置資訊已關閉。請在設定中開啟位置資訊。",
+      "notificationsOff": "記錄需要允許通知。請在設定中允許通知。",
       "batteryLow": "電池電量在20%以下。充電時可以開始記錄。",
       "storageLow": "智慧型手機的可用空間不足。",
       "cannotSave": "無法儲存記錄。請稍後再試。",

@@ -52,7 +52,7 @@ interface PhotlasAuthPlugin {
   renew: () => Promise<NativeRenewalAnswer>
   restore: () => Promise<NativeRestoreAnswer>
   saveUser: (options: { userJson: string }) => Promise<void>
-  /** isExpired: 利用者がログアウトを選んだのではなく、ログインが切れたのか（Android ではまだ使わない） */
+  /** isExpired: 利用者がログアウトを選んだのではなく、ログインが切れたのか */
   logout: (options: { isExpired: boolean }) => Promise<void>
   /** ログインを端末に保存できなかったときに知らせる。起動してから1回だけ */
   addListener(eventName: 'saveFailed', listener: () => void): Promise<PluginListenerHandle>

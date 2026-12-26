@@ -875,6 +875,8 @@
       "title": "Recording cannot start",
       "locationDenied": "Location access is not allowed. Please allow location access in Settings.",
       "preciseLocationOff": "Precise location is not allowed. Please turn on Precise Location in Settings.",
+      "locationOff": "Location is turned off on your smartphone. Please turn on Location in Settings.",
+      "notificationsOff": "Notifications must be allowed to record. Please allow notifications in Settings.",
       "batteryLow": "The battery is at 20% or below. You can start recording while charging.",
       "storageLow": "There is not enough free space on your smartphone.",
       "cannotSave": "The recording could not be saved. Please try again later.",

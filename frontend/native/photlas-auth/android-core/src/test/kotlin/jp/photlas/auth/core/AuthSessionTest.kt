@@ -23,6 +23,9 @@ class AuthSessionTest {
     private val server = FakeServer()
     private var saveFailures = 0
 
+    /** ログインが終わる知らせと、そのときに保管場所に残っていた中身 */
+    private val endedLogins = mutableListOf<Pair<LoginEnd, StoredSession?>>()
+
     private val saved = StoredSession(refreshToken = "refresh-1", accessToken = "access-1", userJson = """{"userId":1}""")
     private val loginAnswer = jsonResponse(200, """{"user":{"id":7},"token":"access-1","refreshToken":"refresh-1"}""")
     private val otherLoginAnswer = jsonResponse(200, """{"user":{"id":8},"token":"access-9","refreshToken":"refresh-9"}""")
@@ -40,6 +43,7 @@ class AuthSessionTest {
             installMarker = marker,
             dispatcher = StandardTestDispatcher(testScheduler),
             onSaveFailure = { saveFailures += 1 },
+            willEndLogin = { endedLogins += it to runCatching { store.load() }.getOrNull() },
         )
     }
 
@@ -258,7 +262,7 @@ class AuthSessionTest {
         // When: 取り直しの答えが届く前にログアウトする
         val renewal = async { session.renew() }
         runCurrent()
-        session.logout()
+        session.logout(LoginEnd.BY_USER)
         server.release()
 
         // Then
@@ -427,7 +431,7 @@ class AuthSessionTest {
         val store = FakeStore(saved)
         server.prepare(jsonResponse(204, ""))
 
-        makeSession(store).logout()
+        makeSession(store).logout(LoginEnd.BY_USER)
 
         assertNull(store.current)
         val request = server.requests.single()
@@ -440,7 +444,7 @@ class AuthSessionTest {
         val store = FakeStore(saved)
         server.prepare(null)
 
-        makeSession(store).logout()
+        makeSession(store).logout(LoginEnd.BY_USER)
 
         assertNull(store.current)
     }
@@ -452,7 +456,7 @@ class AuthSessionTest {
         val session = makeSession(store)
 
         // When
-        session.logout()
+        session.logout(LoginEnd.BY_USER)
         session.saveUser("""{"userId":1}""")
         val renewal = session.renew()
 
@@ -466,7 +470,7 @@ class AuthSessionTest {
         // Given
         val store = FakeStore(saved).apply { breakDown(Operation.CLEAR) }
         val marker = FakeInstallMarker(hasMark = true)
-        makeSession(store, marker).logout()
+        makeSession(store, marker).logout(LoginEnd.BY_USER)
 
         // When: まだ消せないまま起動し、そのあと消せるようになってから起動する
         val restoredWhileBroken = makeSession(store, marker).restore()
@@ -486,7 +490,7 @@ class AuthSessionTest {
         val marker = FakeInstallMarker(hasMark = true)
         val session = makeSession(store, marker)
         server.prepare(null, otherLoginAnswer)
-        session.logout()
+        session.logout(LoginEnd.BY_USER)
 
         // When
         session.login("jiro@example.com", "Password1")
@@ -513,8 +517,49 @@ class AuthSessionTest {
 
     @Test
     fun logout_notLoggedIn_sendsNothing() = runTest {
-        makeSession(FakeStore()).logout()
+        makeSession(FakeStore()).logout(LoginEnd.BY_USER)
 
         assertTrue(server.requests.isEmpty())
+    }
+
+    // ログインが終わる知らせ（Spec#164）
+
+    @Test
+    fun logout_byUser_tellsBeforeErasingLogin() = runTest {
+        makeSession(FakeStore(saved)).logout(LoginEnd.BY_USER)
+
+        // 位置の記録を、ログインの情報より先に消せるように
+        assertEquals(listOf(LoginEnd.BY_USER to saved), endedLogins.toList())
+    }
+
+    @Test
+    fun logout_forcedByPasswordOrEmailChange_tellsExpired() = runTest {
+        makeSession(FakeStore(saved)).logout(LoginEnd.EXPIRED)
+
+        assertEquals(listOf(LoginEnd.EXPIRED), endedLogins.map { it.first })
+    }
+
+    @Test
+    fun renew_refreshTokenInvalid_tellsExpiredBeforeErasingLogin() = runTest {
+        // Given
+        server.prepare(invalidAnswer)
+
+        // When
+        makeSession(FakeStore(saved)).renew()
+
+        // Then
+        assertEquals(listOf(LoginEnd.EXPIRED to saved), endedLogins.toList())
+    }
+
+    @Test
+    fun renew_unavailable_tellsNothing() = runTest {
+        // Given
+        server.prepare(null)
+
+        // When
+        makeSession(FakeStore(saved)).renew()
+
+        // Then
+        assertTrue(endedLogins.isEmpty())
     }
 }

@@ -1,12 +1,8 @@
 package jp.photlas.auth
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import androidx.core.content.edit
 import java.io.File
-import java.security.KeyStore
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import jp.photlas.auth.core.EncryptedFileStore
 import jp.photlas.auth.core.InstallMarker
@@ -33,28 +29,12 @@ private fun <T : Any> createStore(context: Context, name: String, serializer: KS
     keys = KeystoreKeyVault(alias = "jp.photlas.auth.$name"),
 )
 
-/** 端末の安全な場所（Android Keystore）に鍵を作る。鍵は外に取り出せないので、ファイルを写されても読まれない */
-private class KeystoreKeyVault(private val alias: String) : KeyVault {
-    override fun getOrCreateKey(): SecretKey = openKeyStore().getKey(alias, null) as? SecretKey ?: createKey()
+private class KeystoreKeyVault(alias: String) : KeyVault {
+    private val key = KeystoreKey(alias)
 
-    override fun deleteKey() = openKeyStore().deleteEntry(alias)
+    override fun getOrCreateKey(): SecretKey = key.load() ?: key.create()
 
-    private fun createKey(): SecretKey {
-        val purposes = KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        val parameters = KeyGenParameterSpec.Builder(alias, purposes)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(KEY_BITS)
-            .build()
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER).apply { init(parameters) }.generateKey()
-    }
-
-    private fun openKeyStore(): KeyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
-
-    private companion object {
-        const val PROVIDER = "AndroidKeyStore"
-        const val KEY_BITS = 256
-    }
+    override fun deleteKey() = key.delete()
 }
 
 /** アプリを消すと一緒に消える場所（SharedPreferences）に、起動したことの目印を置く */

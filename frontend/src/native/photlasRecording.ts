@@ -13,6 +13,10 @@ export type RecordingRefusal =
   | 'notExplained'
   | 'locationDenied'
   | 'preciseLocationOff'
+  /** Android だけ。端末の位置情報そのものがオフ */
+  | 'locationOff'
+  /** Android だけ。通知から止められるようにするため、通知の許可がないと始められない */
+  | 'notificationsOff'
   | 'batteryLow'
   | 'storageLow'
   | 'cannotSave'
@@ -34,6 +38,9 @@ export type RecordingNotice =
   | 'loginExpired'
   /** 記録を読めなくなったので、消した */
   | 'unreadable'
+
+/** 端末の設定で開く画面。app は Photlas の設定、location は端末の位置情報の設定（Android だけ） */
+export type RecordingSettingsPage = 'app' | 'location'
 
 export interface RecordingStatus {
   isRecording: boolean
@@ -73,15 +80,18 @@ interface PhotlasRecordingPlugin {
   getTimeQrCode: () => Promise<{ image: string; remainingSeconds: number }>
   /** 画面を消さず、明るくする */
   setScreenBright: (options: { isBright: boolean }) => Promise<void>
-  /** 端末の設定の、Photlas の画面を開く */
-  openSettings: () => Promise<void>
-  /** 記録の状態か、知らせが変わった */
-  addListener: (eventName: 'changed', listener: () => void) => Promise<PluginListenerHandle>
+  /** 端末の設定を開く */
+  openSettings: (options: { page: RecordingSettingsPage }) => Promise<void>
+  /**
+   * - changed: 記録の状態か、知らせが変わった
+   * - progressRequested: 記録中の通知が押された（Android だけ）
+   */
+  addListener: (eventName: 'changed' | 'progressRequested', listener: () => void) => Promise<PluginListenerHandle>
 }
 
 export const PhotlasRecording = registerPlugin<PhotlasRecordingPlugin>('PhotlasRecording')
 
-/** 位置の記録を使えるか。Web と、まだ作っていない Android では false */
+/** 位置の記録を使えるか。Web では false */
 export function isRecordingAvailable(): boolean {
   return Capacitor.isPluginAvailable('PhotlasRecording')
 }
