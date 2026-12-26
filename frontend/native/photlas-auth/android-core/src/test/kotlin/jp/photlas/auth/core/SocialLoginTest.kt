@@ -346,6 +346,21 @@ class SocialLoginTest {
     }
 
     @Test
+    fun finish_tooLate_isNotAccepted() = runTest {
+        // Given: アプリが閉じられてから、10分たって戻り先が届く
+        putPending()
+        clock.advanceBy(Duration.ofMinutes(10))
+
+        // When
+        val outcome = makeLogin().finish(returnedUrl)
+
+        // Then: コードはサーバーに送らず、残っていた合言葉も消す
+        assertEquals(SocialLoginOutcome.Incomplete, outcome)
+        assertTrue(server.requests.isEmpty())
+        assertNull(pendingStore.current)
+    }
+
+    @Test
     fun finish_clockMovedBack_isNotAccepted() = runTest {
         // 端末の時計を戻しても、期限を延ばせない
         putPending()
