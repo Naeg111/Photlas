@@ -20,10 +20,11 @@ DEFAULT_PHOTO_URL="https://cdn.photlas.jp/assets/blocked-content.png"
 #   evildown: 知らないサイトとして読むときだけ、つながらない
 #   errormark:    エラーの応答に、ためる印を付ける
 #   errorcache:   エラーの応答を、長くためる
-#   badage:       ためてからの秒数が、数字ではない
+#   nodate:       応答を作った時刻が分からない
 #   selfcache:    ログイン中の応答をためて、本人にだけ返す
 #   logincache:   ログインの入口の応答をためる
 #   countrycache: 今いる国の応答をためる
+#   nophoto:      確かめる写真が、配信元にない
 setup() {
   FAKE_DIR="$(mktemp -d)"
   export FAKE_DIR FAKE_FAULT=""
@@ -61,9 +62,11 @@ cors=""; [ -n "$origin" ] && [ "$origin" != "https://evil.example" ] && cors="ac
 case "$url" in
   */api/v1/spots\?check=*)
     mark="no-store"; [ "$FAKE_FAULT" = errormark ] && mark="public, max-age=60"
-    age=""; [ "$FAKE_FAULT" = errorcache ] && [ -f "$FAKE_DIR/slept" ] && age="age: 12"
-    [ "$FAKE_FAULT" = badage ] && age="age: unknown"
-    respond 400 "cache-control: $mark" "x-cache: Error from cloudfront" "$age" ;;
+    # ためた応答が返るときだけ、待ったあとも、作った時刻が変わらない
+    date="date: Sat, 26 Dec 2026 00:00:00 GMT"
+    [ -f "$FAKE_DIR/slept" ] && [ "$(hit_if errorcache)" != "x-cache: Hit from cloudfront" ] && date="date: Sat, 26 Dec 2026 00:00:12 GMT"
+    [ "$FAKE_FAULT" = nodate ] && date=""
+    respond 400 "cache-control: $mark" "x-cache: Error from cloudfront" "$date" ;;
   */api/v1/auth/oauth2/authorization/*)
     respond 302 "cache-control: no-cache, no-store" "$(hit_if logincache)" ;;
   */api/v1/geo/my-country)
@@ -79,6 +82,7 @@ case "$url" in
     [ "$code" = 200 ] && touch "$FAKE_DIR/leaked"
     respond "$code" "cache-control: no-cache, no-store" "$(hit_if selfcache)" ;;
   *)
+    [ "$FAKE_FAULT" = nophoto ] && { respond 403 "x-cache: Error from cloudfront"; exit; }
     [ "$FAKE_FAULT" = photo ] && cors="access-control-allow-origin: https://photlas.jp"
     respond 200 "x-cache: Hit from cloudfront" "vary: Origin" "$cors" ;;
 esac
@@ -159,7 +163,7 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
 }
 
 @test "verify-cloudfront-cache.sh: 設定の間違いを見つける" {
-  for fault in shared nocache leak dropauth photo evildown errormark errorcache badage selfcache logincache countrycache; do
+  for fault in shared nocache leak dropauth photo evildown errormark errorcache nodate selfcache logincache countrycache nophoto; do
     rm -f "$FAKE_DIR/seen" "$FAKE_DIR/leaked" "$FAKE_DIR/calls" "$FAKE_DIR/slept"
     FAKE_FAULT="$fault" PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
     [ "$status" -ne 0 ] && shows "NG" || { echo "$fault を見逃した: $output"; return 1; }
@@ -177,6 +181,12 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   hides "OK"
 }
 
+@test "verify-cloudfront-cache.sh: 確かめる写真がなければ、設定の間違いと見分けられるように伝える" {
+  FAKE_FAULT=nophoto run bash "$SCRIPT" prod --photo-only
+  [ "$status" -ne 0 ]
+  shows "NG  確かめる写真がある ($DEFAULT_PHOTO_URL)"
+}
+
 @test "verify-cloudfront-cache.sh: 通行証を画面に出さない" {
   PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -188,4 +198,14 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   last_step="$(awk '/^    - name: /{ step = "" } { step = step $0 "\n" } END { printf "%s", step }' "$DEPLOY_WORKFLOW")"
   grep -qF "./scripts/verify-cloudfront-cache.sh prod" <<< "$last_step" || { echo "最後の手順: $last_step"; return 1; }
   ! grep -qF "PHOTLAS_ACCESS_TOKEN" "$DEPLOY_WORKFLOW"
+}
+
+@test "cloudfront.tf: ためない API の一覧が、本番とステージングでそろっている" {
+  local env paths prod_paths=""
+  for env in prod staging; do
+    paths="$(sed -n '/uncached_api_paths = \[/,/\]/p' "$REPO_ROOT/infra/terraform/envs/$env/cloudfront.tf" | grep -o '"[^"]*"')"
+    [ -n "$paths" ] || { echo "$env の一覧が見つからない"; return 1; }
+    [ "$env" = prod ] && prod_paths="$paths"
+  done
+  [ "$paths" = "$prod_paths" ] || { echo "本番: $prod_paths / ステージング: $paths"; return 1; }
 }

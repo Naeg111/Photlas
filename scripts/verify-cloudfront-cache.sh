@@ -54,7 +54,8 @@ fi
 
 ACCESS_TOKEN="${PHOTLAS_ACCESS_TOKEN:-}"
 APP_ORIGINS=("capacitor://localhost" "https://localhost")
-# CloudFront は、エラーの応答を、指定がなくても 10 秒はためる
+# CloudFront は、エラーの応答を、指定がなくても 10 秒はためることがある
+# (cloudfront.tf の error_caching_min_ttl。変えたら、ここも直す)
 ERROR_CACHE_SEC=10
 FAILED=0
 
@@ -122,23 +123,22 @@ verify_public_api() {
 
 verify_error_response() {
   # 地図の範囲がないので、必ず 400 になる
-  local url="${SITE}/api/v1/spots?check=$RANDOM$RANDOM" headers mark age is_kept
+  local url="${SITE}/api/v1/spots?check=$RANDOM$RANDOM" headers mark first_date is_kept="いいえ"
   headers="$(fetch "$url")"
   mark="$(header_of "$headers" cache-control | grep -o "no-store" || echo "印なし")"
   check "エラーの応答に、ためない印が付く" "400 no-store" "$(status_of "$headers") $mark"
 
+  # エラーの応答は、x-cache では、ためたものか見分けられない。
+  # 応答を作った時刻 (Date) が同じなら、前に作った応答を返している
+  first_date="$(header_of "$headers" date)"
   sleep "$((ERROR_CACHE_SEC + 2))"
-  headers="$(fetch "$url")"
-  # ためた応答でなければ、ためてからの秒数 (Age) は付かない
-  age="$(header_of "$headers" age)"
-  age="${age:-0}"
-  if [[ ! "$age" =~ ^[0-9]+$ ]]; then
-    is_kept="不明"
-  elif [ "$age" -gt "$ERROR_CACHE_SEC" ]; then
-    is_kept="はい"
-  else
-    is_kept="いいえ"
-  fi
+  for _ in 1 2 3 4 5; do
+    headers="$(fetch "$url")"
+    if [ "$(header_of "$headers" date)" = "$first_date" ]; then
+      is_kept="はい"
+      break
+    fi
+  done
   check "エラーの応答は、長くためられない" "400 いいえ" "$(status_of "$headers") $is_kept"
 }
 
@@ -181,6 +181,8 @@ verify_photo() {
     return
   fi
   local origin headers
+  # 写真がないと、ほかの確認もすべて NG になる。設定の間違いと見分けられるよう、先に確かめる
+  check "確かめる写真がある (${PHOTO_URL})" "200" "$(status_of "$(fetch "$PHOTO_URL")")"
   for origin in "$SITE" "${APP_ORIGINS[@]}"; do
     headers="$(fetch "$PHOTO_URL" -H "Origin: ${origin}")"
     check "写真を ${origin} から読める" "$origin" "$(header_of "$headers" access-control-allow-origin)"
