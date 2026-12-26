@@ -496,6 +496,14 @@ class TagPageControllerTest {
                 .andExpect(header().string("Cache-Control", "public, max-age=300"));
     }
 
+    @Test
+    @DisplayName("Spec#182 - 存在しないタグの 404 は、CloudFront にためさせない（Cache-Control: no-store）")
+    void cacheControlHeader_isNoStoreOn404() throws Exception {
+        mockMvc.perform(get("/tags/no-such-tag").param("lang", "ja"))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"));
+    }
+
     // ===== Spec#136 Phase 9: 0 件時の関連キーワード描画 =====
 
     /** Phase 9 用: cherry に同カテゴリの仲間 (tulip, rose) を作る。 */

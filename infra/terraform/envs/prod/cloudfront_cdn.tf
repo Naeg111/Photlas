@@ -1,5 +1,26 @@
 # 本番画像 CDN（E10VJ4QJPT0PDV / cdn.photlas.jp）→ S3 photlas-uploads-prod
-# シンプルな S3 配信。OAC はフロントと同一。RHP 無し。マネージドポリシーは data source 参照。
+# シンプルな S3 配信。OAC はフロントと同一。RHP 無し。CORS の印は Function が付ける（Spec#182）。マネージドポリシーは data source 参照。
+
+# 写真を読んでよい相手の印（CORS のヘッダー）を、返すたびに付ける（Spec#182）
+resource "aws_cloudfront_function" "cdn_cors" {
+  name    = "photlas-cdn-cors-prod"
+  runtime = "cloudfront-js-2.0"
+  comment = "Spec#182: CORS headers for photos"
+  publish = true
+  code = replace(
+    file("${path.module}/../../../../scripts/cloudfront-function/cdn-cors.js.template"),
+    "__ALLOWED_ORIGINS__",
+    join(" ", local.uploads_allowed_origins)
+  )
+
+  # 置き換えに失敗したまま配置すると、どの相手も写真を読めなくなる
+  lifecycle {
+    postcondition {
+      condition     = !strcontains(self.code, "__ALLOWED_ORIGINS__")
+      error_message = "cdn-cors.js.template の __ALLOWED_ORIGINS__ が置き換わっていません。"
+    }
+  }
+}
 
 resource "aws_cloudfront_distribution" "cdn" {
   enabled         = true
@@ -23,6 +44,11 @@ resource "aws_cloudfront_distribution" "cdn" {
     compress                 = true
     cache_policy_id          = data.aws_cloudfront_cache_policy.caching_optimized.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.cors_s3.id
+
+    function_association {
+      event_type   = "viewer-response"
+      function_arn = aws_cloudfront_function.cdn_cors.arn
+    }
   }
 
   restrictions {

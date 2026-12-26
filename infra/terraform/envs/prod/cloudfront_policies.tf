@@ -28,6 +28,37 @@ resource "aws_cloudfront_cache_policy" "tags" {
   }
 }
 
+# /api 用キャッシュポリシー（Spec#182）
+# ためるかどうかは、API が返す Cache-Control に従う（最小 0 秒。指定がなければ、ためない）。
+# Authorization を見分ける目印に入れるのは、API の指定を書き間違えても、ログイン中の人の応答をほかの人に返さないため。
+# ためる公開の API は、画面が Authorization を付けずに呼ぶので、ログイン中の人も同じ応答を使い回せる。
+# Origin を入れるのは、応答の CORS のヘッダーが、Web とアプリで違うため。
+resource "aws_cloudfront_cache_policy" "api" {
+  name        = "photlas-api"
+  comment     = "Spec#182 /api: cache key = query + Origin + Authorization, TTL from origin Cache-Control only"
+  default_ttl = 0
+  max_ttl     = 86400
+  min_ttl     = 0
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_gzip   = true
+    enable_accept_encoding_brotli = true
+
+    headers_config {
+      header_behavior = "whitelist"
+      headers {
+        items = ["Authorization", "Origin"]
+      }
+    }
+    cookies_config {
+      cookie_behavior = "none"
+    }
+    query_strings_config {
+      query_string_behavior = "all"
+    }
+  }
+}
+
 # セキュリティヘッダ（/api/*・/tags/*・/photo-viewer/* と既定に適用）
 resource "aws_cloudfront_response_headers_policy" "security" {
   name    = "photlas-security-headers"
