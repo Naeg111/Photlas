@@ -63,8 +63,12 @@ backend に新しい SSR/OGP 公開ルート（例 `/foo/*`）を足すときは
 2. `envs/prod/alb_rules.tf` と `envs/staging/alb_rules.tf` に host+path のリスナールール（`/foo/*` → tg）を追加。
 3. 必要なら `frontend` のサイトマップ/プリレンダ対象にも追加。
 
+`/api/*` に、Cookie や IP アドレスなど **`Authorization` 以外で人を見分ける API** を足すときは、両方の env の
+`cloudfront.tf` の `uncached_api_paths` にも足す（`/api/*` のキャッシュの決まりは、その違いを見分けない。Spec#182）。
+
 > 二重の番犬: 上記に加え、`deploy.yml` のデプロイ後スモークテスト（`/tags` の SSR・`/photo-viewer` の
-> 個別 OGP を検証）が配信レイヤーの退化を毎デプロイで検知する（#136 §9 / #58 §6 で実装済）。
+> 個別 OGP・`/api/*` と写真のキャッシュを検証）が配信レイヤーの退化を毎デプロイで検知する
+> （#136 §9 / #58 §6 / #182 で実装済）。
 
 ## CI（GitHub Actions・決定 F）
 

@@ -7,6 +7,10 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
   name = "Managed-CachingOptimized"
 }
 
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
 data "aws_cloudfront_origin_request_policy" "cors_s3" {
   name = "Managed-CORS-S3Origin"
 }
@@ -41,6 +45,16 @@ resource "aws_cloudfront_function" "frontend" {
   lifecycle {
     ignore_changes = [code, comment, publish]
   }
+}
+
+# ===== CloudFront で一切ためない API（Spec#182）=====
+# 答えが Cookie や IP アドレスで変わるが、photlas-api の決まりはそれを見分けない。
+# ふだんは API の no-store で守られるが、サーバーが止まっていると、別の人の応答が返ることがある。
+locals {
+  uncached_api_paths = [
+    "/api/v1/auth/*",         # Google・LINE ログインの入口は、Cookie で人を見分ける
+    "/api/v1/geo/my-country", # 今いる国は、IP アドレスで決まる
+  ]
 }
 
 # ===== frontend ディストリビューション（E3RXKAXCTDAFOI / photlas.jp）=====
@@ -87,6 +101,28 @@ resource "aws_cloudfront_distribution" "frontend" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.frontend.arn
+    }
+  }
+
+  # 人によって違う応答は、ためない（Spec#182）。先に当てはまるよう、/api/* より前に置く
+  dynamic "ordered_cache_behavior" {
+    for_each = local.uncached_api_paths
+
+    content {
+      path_pattern               = ordered_cache_behavior.value
+      target_origin_id           = "ALB-photlas-prod"
+      viewer_protocol_policy     = "redirect-to-https"
+      allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods             = ["GET", "HEAD"]
+      compress                   = true
+      cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
+      origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.frontend.arn
+      }
     }
   }
 

@@ -6,7 +6,9 @@
 load helpers
 
 SCRIPT="$REPO_ROOT/scripts/verify-cloudfront-cache.sh"
+DEPLOY_WORKFLOW="$REPO_ROOT/.github/workflows/deploy.yml"
 PHOTO_URL="https://cdn.photlas.jp/uploads/1/a.webp"
+DEFAULT_PHOTO_URL="https://cdn.photlas.jp/assets/blocked-content.png"
 
 # FAKE_FAULT で、設定の間違いを再現する
 #   shared:   クエリを見分けず、同じ応答を返す（直す前の設定）
@@ -16,6 +18,11 @@ PHOTO_URL="https://cdn.photlas.jp/uploads/1/a.webp"
 #   photo:    写真の印を、最初に読んだ相手のまま返す
 #   down:     1回もつながらない
 #   evildown: 知らないサイトとして読むときだけ、つながらない
+#   errormark:    エラーの応答に、ためる印を付ける
+#   errorcache:   エラーの応答を、長くためる
+#   selfcache:    ログイン中の応答をためて、本人にだけ返す
+#   logincache:   ログインの入口の応答をためる
+#   countrycache: 今いる国の応答をためる
 setup() {
   FAKE_DIR="$(mktemp -d)"
   export FAKE_DIR FAKE_FAULT=""
@@ -41,8 +48,24 @@ echo "$url" >> "$FAKE_DIR/calls"
 [ "$FAKE_FAULT" = evildown ] && [ "$origin" = "https://evil.example" ] && exit 7
 
 respond() { printf 'HTTP/2 %s\r\n' "$1"; shift; printf '%s\r\n' "$@"; }
+# 指定した間違いのときだけ、3回目から「ためた応答」になる。使い方: hit_if <間違い>
+hit_if() {
+  if [ "$FAKE_FAULT" = "$1" ] && [ "$(grep -cxF "$url" "$FAKE_DIR/calls")" -ge 3 ]; then
+    echo "x-cache: Hit from cloudfront"
+  else
+    echo "x-cache: Miss from cloudfront"
+  fi
+}
 cors=""; [ -n "$origin" ] && [ "$origin" != "https://evil.example" ] && cors="access-control-allow-origin: $origin"
 case "$url" in
+  */api/v1/spots\?check=*)
+    mark="no-store"; [ "$FAKE_FAULT" = errormark ] && mark="public, max-age=60"
+    age=""; [ "$FAKE_FAULT" = errorcache ] && [ -f "$FAKE_DIR/slept" ] && age="age: 12"
+    respond 400 "cache-control: $mark" "x-cache: Error from cloudfront" "$age" ;;
+  */api/v1/auth/oauth2/authorization/*)
+    respond 302 "cache-control: no-cache, no-store" "$(hit_if logincache)" ;;
+  */api/v1/geo/my-country)
+    respond 200 "cache-control: no-cache, no-store" "$(hit_if countrycache)" ;;
   */api/v1/spots*)
     key="$url|$origin"; [ "$FAKE_FAULT" = shared ] && key="spots"
     hit="Miss from cloudfront"; grep -qxF "$key" "$FAKE_DIR/seen" 2>/dev/null && [ "$FAKE_FAULT" != nocache ] && hit="Hit from cloudfront"
@@ -52,13 +75,15 @@ case "$url" in
     code=401; [ "$auth" = "Bearer good-token" ] && [ "$FAKE_FAULT" != dropauth ] && code=200
     if [ "$FAKE_FAULT" = leak ] && [ -f "$FAKE_DIR/leaked" ]; then code=200; fi
     [ "$code" = 200 ] && touch "$FAKE_DIR/leaked"
-    respond "$code" "cache-control: no-cache, no-store" "x-cache: Miss from cloudfront" ;;
+    respond "$code" "cache-control: no-cache, no-store" "$(hit_if selfcache)" ;;
   *)
     [ "$FAKE_FAULT" = photo ] && cors="access-control-allow-origin: https://photlas.jp"
     respond 200 "x-cache: Hit from cloudfront" "vary: Origin" "$cors" ;;
 esac
 FAKE_CURL
-  chmod +x "$FAKE_DIR/curl"
+  # 待たずに、待ったことだけを残す
+  printf '#!/bin/bash\ntouch "$FAKE_DIR/slept"\n' > "$FAKE_DIR/sleep"
+  chmod +x "$FAKE_DIR/curl" "$FAKE_DIR/sleep"
   export PATH="$FAKE_DIR:$PATH"
 }
 
@@ -80,6 +105,12 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   [ "$status" -ne 0 ]
 }
 
+@test "verify-cloudfront-cache.sh: 知らない指定は断る" {
+  run bash "$SCRIPT" prod --photo
+  [ "$status" -ne 0 ]
+  [ ! -f "$FAKE_DIR/calls" ]
+}
+
 @test "verify-cloudfront-cache.sh: 正しい設定なら、すべて OK で終わる" {
   PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -87,10 +118,36 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   hides "省略"
 }
 
-@test "verify-cloudfront-cache.sh: 通行証と写真の URL がなければ、その確認を省略したと伝える" {
+@test "verify-cloudfront-cache.sh: 通行証がなければ、その確認を省略したと伝える" {
   run bash "$SCRIPT" prod
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(grep -c '省略' <<< "$output")" -eq 2 ]
+  [ "$(grep -c '省略' <<< "$output")" -eq 1 ]
+  shows "PHOTLAS_ACCESS_TOKEN がない"
+}
+
+@test "verify-cloudfront-cache.sh: 写真の URL がなければ、本番では、配信元にいつもある画像で確かめる" {
+  run bash "$SCRIPT" prod
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF "$DEFAULT_PHOTO_URL" "$FAKE_DIR/calls"
+}
+
+@test "verify-cloudfront-cache.sh: 写真の URL がなければ、その画像がないステージングでは省略したと伝える" {
+  run bash "$SCRIPT" test
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  shows "写真の配信の確認は省略"
+}
+
+@test "verify-cloudfront-cache.sh: --photo-only では、写真の配信だけを確かめる" {
+  run bash "$SCRIPT" prod --photo-only
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  shows "OK  写真を"
+  [ "$(sort -u "$FAKE_DIR/calls")" = "$DEFAULT_PHOTO_URL" ]
+}
+
+@test "verify-cloudfront-cache.sh: --photo-only で確かめる写真がなければ、成功にしない" {
+  run bash "$SCRIPT" test --photo-only
+  [ "$status" -ne 0 ]
+  hides "OK"
 }
 
 @test "verify-cloudfront-cache.sh: test では、ステージングだけを呼ぶ" {
@@ -100,8 +157,8 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
 }
 
 @test "verify-cloudfront-cache.sh: 設定の間違いを見つける" {
-  for fault in shared nocache leak dropauth photo evildown; do
-    rm -f "$FAKE_DIR/seen" "$FAKE_DIR/leaked"
+  for fault in shared nocache leak dropauth photo evildown errormark errorcache selfcache logincache countrycache; do
+    rm -f "$FAKE_DIR/seen" "$FAKE_DIR/leaked" "$FAKE_DIR/calls" "$FAKE_DIR/slept"
     FAKE_FAULT="$fault" PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
     [ "$status" -ne 0 ] && shows "NG" || { echo "$fault を見逃した: $output"; return 1; }
   done
@@ -112,6 +169,9 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   [ "$status" -ne 0 ]
   shows "NG  地図のピンを読める"
   shows "NG  知らないサイトには"
+  shows "NG  エラーの応答は"
+  shows "NG  ログインの入口 (google)"
+  shows "NG  今いる国の応答は"
   hides "OK"
 }
 
@@ -119,4 +179,11 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   hides "good-token"
+}
+
+@test "deploy.yml: 本番のデプロイの最後に、通行証なしで、キャッシュを確かめる" {
+  local last_step
+  last_step="$(awk '/^    - name: /{ step = "" } { step = step $0 "\n" } END { printf "%s", step }' "$DEPLOY_WORKFLOW")"
+  grep -qF "./scripts/verify-cloudfront-cache.sh prod" <<< "$last_step" || { echo "最後の手順: $last_step"; return 1; }
+  ! grep -qF "PHOTLAS_ACCESS_TOKEN" "$DEPLOY_WORKFLOW"
 }
