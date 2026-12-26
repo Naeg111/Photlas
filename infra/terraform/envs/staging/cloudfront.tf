@@ -38,6 +38,36 @@ data "aws_cloudfront_origin_access_control" "s3_shared" {
   id = var.shared_s3_oac_id
 }
 
+# ===== /api 用キャッシュポリシー（Spec#182。本番の photlas-api と同じ中身）=====
+# ためるかどうかは、API が返す Cache-Control に従う（最小 0 秒。指定がなければ、ためない）。
+# Authorization を見分ける目印に入れるのは、API の指定を書き間違えても、ログイン中の人の応答をほかの人に返さないため。
+# Origin を入れるのは、応答の CORS のヘッダーが、Web とアプリで違うため。
+resource "aws_cloudfront_cache_policy" "api_test" {
+  name        = "photlas-api-test"
+  comment     = "Spec#182 /api: cache key = query + Origin + Authorization, TTL from origin Cache-Control only"
+  default_ttl = 0
+  max_ttl     = 86400
+  min_ttl     = 0
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_gzip   = true
+    enable_accept_encoding_brotli = true
+
+    headers_config {
+      header_behavior = "whitelist"
+      headers {
+        items = ["Authorization", "Origin"]
+      }
+    }
+    cookies_config {
+      cookie_behavior = "none"
+    }
+    query_strings_config {
+      query_string_behavior = "all"
+    }
+  }
+}
+
 # ===== staging cdn 専用 OAC（import 対象）=====
 resource "aws_cloudfront_origin_access_control" "uploads_test" {
   name                              = "photlas-uploads-test-oac"
@@ -121,7 +151,7 @@ resource "aws_cloudfront_distribution" "frontend_test" {
     allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
-    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
+    cache_policy_id            = aws_cloudfront_cache_policy.api_test.id
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
 
@@ -185,8 +215,21 @@ resource "aws_cloudfront_distribution" "frontend_test" {
   }
 }
 
+# 写真を読んでよい相手の印（CORS のヘッダー）を、返すたびに付ける（Spec#182）
+resource "aws_cloudfront_function" "cdn_cors_test" {
+  name    = "photlas-cdn-cors-test"
+  runtime = "cloudfront-js-2.0"
+  comment = "Spec#182: CORS headers for photos"
+  publish = true
+  code = replace(
+    file("${path.module}/../../../../scripts/cloudfront-function/cdn-cors.js.template"),
+    "__ALLOWED_ORIGINS__",
+    join(" ", local.uploads_allowed_origins)
+  )
+}
+
 # ===== test-cdn ディストリビューション（E2QUQ7UASG8U7W / test-cdn.photlas.jp）=====
-# S3 photlas-uploads-test を配信。専用 OAC。RHP/Function 無し。
+# S3 photlas-uploads-test を配信。専用 OAC。RHP 無し。CORS の印は Function が付ける（Spec#182）。
 resource "aws_cloudfront_distribution" "cdn_test" {
   enabled         = true
   is_ipv6_enabled = true
@@ -209,6 +252,11 @@ resource "aws_cloudfront_distribution" "cdn_test" {
     compress                 = true
     cache_policy_id          = data.aws_cloudfront_cache_policy.caching_optimized.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.cors_s3.id
+
+    function_association {
+      event_type   = "viewer-response"
+      function_arn = aws_cloudfront_function.cdn_cors_test.arn
+    }
   }
 
   restrictions {

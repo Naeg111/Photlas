@@ -21,6 +21,7 @@ on:
   pull_request:
     paths:
       - "infra/terraform/**"
+      - "scripts/cloudfront-function/cdn-cors.js.template" # Terraform が読み込んで配置する
       - ".github/workflows/terraform.yml"
   workflow_dispatch: {}
 

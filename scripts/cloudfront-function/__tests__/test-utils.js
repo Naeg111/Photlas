@@ -13,11 +13,15 @@ const FUNCTION_DIR = path.resolve(__dirname, '..');
 /**
  * CloudFront Function のソースを読み込み、handler 関数を返す。
  * @param {string} fileName - scripts/cloudfront-function/ からの相対ファイル名
+ * @param {Record<string, string>} replacements - 配置するときに置き換える目印と、その値
  * @returns {(event: object) => object} handler 関数
  */
-function loadHandler(fileName) {
+function loadHandler(fileName, replacements = {}) {
   const filePath = path.join(FUNCTION_DIR, fileName);
-  const code = fs.readFileSync(filePath, 'utf8');
+  const code = Object.entries(replacements).reduce(
+    (source, [placeholder, value]) => source.replaceAll(placeholder, value),
+    fs.readFileSync(filePath, 'utf8')
+  );
   const context = {};
   vm.createContext(context);
   vm.runInContext(code, context);
@@ -51,4 +55,12 @@ function buildViewerRequestEvent({ uri = '/', method = 'GET', headers = {} } = {
   };
 }
 
-module.exports = { loadHandler, buildViewerRequestEvent, FUNCTION_DIR };
+/** CloudFront viewer-response イベントの最小モック */
+function buildViewerResponseEvent({ requestHeaders = {}, responseHeaders = {} } = {}) {
+  return {
+    ...buildViewerRequestEvent({ headers: requestHeaders }),
+    response: { statusCode: 200, statusDescription: 'OK', headers: toHeaderObjects(responseHeaders), cookies: {} },
+  };
+}
+
+module.exports = { loadHandler, buildViewerRequestEvent, buildViewerResponseEvent, FUNCTION_DIR };

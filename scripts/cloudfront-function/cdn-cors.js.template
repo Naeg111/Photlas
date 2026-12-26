@@ -1,0 +1,31 @@
+// Spec#182: 写真の配信 (cdn.photlas.jp) で、「この相手は読んでよい」という印 (CORS のヘッダー) を、返すたびに付ける。
+//
+// CloudFront は、1つの写真の応答をためて、どの相手にも同じものを返す。印ごとためると、先に Web で開いた写真が
+// アプリで読めなくなる (逆も同じ) ので、ためた応答の印を外し、読みに来た相手に合わせて付け直す。
+//
+// Terraform が `__ALLOWED_ORIGINS__` を、写真の保存先 (S3) で許している相手の一覧に置き換えて配置する。
+// レスポンスヘッダーのポリシーを使わないのは、アプリの画面のオリジン (https://localhost など) を設定できないため。
+
+const ALLOWED_ORIGINS = '__ALLOWED_ORIGINS__'.split(' ');
+
+function handler(event) {
+  const response = event.response;
+  const headers = response.headers;
+  const origin = event.request.headers.origin ? event.request.headers.origin.value : undefined;
+
+  delete headers['access-control-allow-origin'];
+  delete headers['access-control-allow-credentials'];
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    headers['access-control-allow-origin'] = { value: origin };
+    headers['access-control-expose-headers'] = { value: 'Content-Length' };
+  }
+  // ブラウザが、画像として読んだ応答 (印なし) を、拡大表示の読み込みに使い回さないように
+  headers.vary = { value: addOrigin(headers.vary) };
+  return response;
+}
+
+function addOrigin(vary) {
+  const lines = vary ? (vary.multiValue || [vary]) : [];
+  const names = lines.map((line) => line.value).join(', ').split(', ').filter((name) => name);
+  return names.includes('Origin') ? names.join(', ') : names.concat('Origin').join(', ');
+}
