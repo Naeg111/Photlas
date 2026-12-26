@@ -24,11 +24,11 @@ internal class OngoingTrack(val id: Long, var info: SessionInfo, private val sta
         return uptime - (mockSince ?: uptime)
     }
 
-    fun shouldSave(fix: LocationFix, limits: RecordingLimits): Boolean {
-        // 始めた直後には、OS が前に取っておいた古い位置が届くことがある。
-        // 位置の時刻は GPS から来るので、端末の時計がずれていると、開始の時刻とは比べられない
-        val last = lastPoint ?: return fix.measuredUptime >= startedUptime
-        val point = fix.point
+    /** 始めた直後には、OS が前に取っておいた古い位置が届くことがある */
+    fun isMeasuredBeforeStart(fix: LocationFix): Boolean = fix.measuredUptime < startedUptime
+
+    fun shouldSave(point: TrackPoint, limits: RecordingLimits): Boolean {
+        val last = lastPoint ?: return true
         // 端末の時計を戻されても保存が止まらないよう、時刻の差は向きを問わない
         val interval = Duration.between(last.time, point.time).abs()
         return interval >= limits.saveInterval || point.distanceMetersTo(last) >= limits.saveDistanceMeters

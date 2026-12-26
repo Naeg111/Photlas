@@ -19,4 +19,6 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // iOS と共通のテストデータ。変えたら、テストをもう一度動かす
+    inputs.dir('../test-data')
 }

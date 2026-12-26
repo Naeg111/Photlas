@@ -13,14 +13,12 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.Tasks
 import java.time.Duration
-import java.time.Instant
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import jp.photlas.recording.core.LocationFix
 import jp.photlas.recording.core.LocationTracking
-import jp.photlas.recording.core.TrackPoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -127,7 +125,9 @@ internal class LocationTracker(private val context: Context, private val executo
 }
 
 private fun Location.toFix() = LocationFix(
-    point = TrackPoint(Instant.ofEpochMilli(time), latitude, longitude, accuracy.toDouble()),
+    latitude = latitude,
+    longitude = longitude,
+    accuracyMeters = accuracy.toDouble(),
     isMock = isMock,
     measuredUptime = Duration.ofMillis(elapsedRealtimeMillis),
 )

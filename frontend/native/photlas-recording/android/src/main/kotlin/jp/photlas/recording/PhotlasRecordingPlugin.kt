@@ -1,5 +1,6 @@
 package jp.photlas.recording
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -7,12 +8,14 @@ import android.util.Base64
 import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
 import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+import androidx.activity.result.ActivityResult
 import androidx.lifecycle.lifecycleScope
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.time.Duration
 import java.time.Instant
@@ -23,19 +26,22 @@ import jp.photlas.recording.core.TrackSummary
 import kotlinx.coroutines.launch
 
 /**
- * 画面側（JavaScript）から、位置の記録を呼べるようにする。
+ * 画面側（JavaScript）から、位置の記録と、撮影場所の推定（Spec#165）を呼べるようにする。
  *
- * 位置は画面側に渡さない。渡す形は `frontend/src/native/photlasRecording.ts` と合わせる。
+ * 記録した位置は画面側に渡さない。渡す形は `frontend/src/native/photlasRecording.ts` と合わせる。
  */
 @CapacitorPlugin(name = "PhotlasRecording")
 class PhotlasRecordingPlugin : Plugin() {
     private lateinit var services: RecordingServices
     private lateinit var prompts: StartPrompts
+    private lateinit var photoCalls: PhotoCalls
     private val tellChange: () -> Unit = { notifyListeners("changed", JSObject()) }
 
     override fun load() {
         services = RecordingServices.getOrCreate(context)
         prompts = StartPrompts(activity)
+        photoCalls = PhotoCalls(services, context, bridge.localUrl)
+        photoCalls.removeLeftovers()
         services.launch { services.recorder.onChange = tellChange }
         openProgressIfRequested(activity.intent)
     }
@@ -160,6 +166,37 @@ class PhotlasRecordingPlugin : Plugin() {
         call.resolve()
     }
 
+    // 投稿する写真（Spec#165）
+
+    @PluginMethod
+    fun pickPhotos(call: PluginCall) = try {
+        photoCalls.pickingCallId = call.callbackId
+        startActivityForResult(call, makePhotoChooserIntent(), "photosPicked")
+    } catch (_: ActivityNotFoundException) {
+        call.reject("there is no app to choose photos")
+    }
+
+    /** @param call 選んでいる間にアプリの画面が作り直されていたら、受け取る相手がもういない */
+    @ActivityCallback
+    private fun photosPicked(call: PluginCall?, result: ActivityResult) {
+        if (call != null) photoCalls.receive(call, result.data)
+    }
+
+    @PluginMethod
+    fun matchPhotos(call: PluginCall) = photoCalls.match(call)
+
+    @PluginMethod
+    fun answerClockQuestion(call: PluginCall) = photoCalls.answer(call)
+
+    @PluginMethod
+    fun reselectClock(call: PluginCall) = photoCalls.reselect(call)
+
+    @PluginMethod
+    fun removePhotos(call: PluginCall) = photoCalls.remove(call)
+
+    @PluginMethod
+    fun closePhotos(call: PluginCall) = photoCalls.close(call)
+
     private fun run(call: PluginCall, work: (Recorder) -> JSObject) = services.launch {
         try {
             call.resolve(work(services.recorder))
@@ -172,7 +209,7 @@ class PhotlasRecordingPlugin : Plugin() {
 private val Duration.inSeconds: Double get() = toMillis() / 1_000.0
 
 /** 値が null の項目は入れない（画面側では undefined になる） */
-private fun jsObject(vararg values: Pair<String, Any?>): JSObject = JSObject().apply {
+internal fun jsObject(vararg values: Pair<String, Any?>): JSObject = JSObject().apply {
     for ((key, value) in values) if (value != null) put(key, value)
 }
 

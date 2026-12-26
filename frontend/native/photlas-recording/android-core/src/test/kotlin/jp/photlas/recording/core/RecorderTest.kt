@@ -3,6 +3,7 @@ package jp.photlas.recording.core
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import jp.photlas.recording.core.matching.CameraRecord
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,9 +34,13 @@ class RecorderTest {
     private fun makeRecording(store: TrackStore = makeStore()): Recorder =
         makeRecorder(store).also { assertNull(it.start()) }
 
-    /** 今の時刻の位置を届ける */
-    private fun Recorder.deliver(latitude: Double = 35.0, accuracyMeters: Double = 5.0, isMock: Boolean = false) =
-        receive(LocationFix(TrackPoint(device.now, latitude, longitude = 139.0, accuracyMeters), isMock, device.uptime))
+    /** @param delaySeconds 測ってから届くまでにかかった時間 */
+    private fun Recorder.deliver(
+        latitude: Double = 35.0,
+        accuracyMeters: Double = 5.0,
+        isMock: Boolean = false,
+        delaySeconds: Long = 0,
+    ) = receive(LocationFix(latitude, longitude = 139.0, accuracyMeters, isMock, device.uptime.minusSeconds(delaySeconds)))
 
     private fun savedTracks() = makeStore().sessions()
     private fun savedPoints() = makeStore().run { points(sessions().last().id) }
@@ -166,24 +171,25 @@ class RecorderTest {
         val recorder = makeRecording()
 
         // When: OS が前に取っておいた位置が、始めてすぐに届く
-        recorder.receive(LocationFix(pointAt(-5), isMock = false, device.uptime.minusSeconds(5)))
+        recorder.deliver(delaySeconds = 5)
 
         // Then
         assertEquals(emptyList(), savedPoints())
     }
 
+    /** 記録の始まりと終わり・時刻合わせ用の QR コードと同じ、端末の時計にそろえる（Spec#165 の 2026-12-27 No.3） */
     @Test
-    fun receive_deviceClockAheadOfLocationTime_savesFirstPoint() {
-        // Given: 端末の時計が10分進んでいる。位置に付く時刻は、GPS の正しい時刻になる
+    fun receive_deviceClockIsWrong_savesTimeOfDeviceClock() {
+        // Given: 端末の時計が10分進んでいる
         device.now = at(600)
         val recorder = makeRecording()
         device.advance(5)
 
         // When
-        recorder.receive(LocationFix(pointAt(5), isMock = false, device.uptime))
+        recorder.deliver()
 
         // Then
-        assertEquals(listOf(at(5)), savedPoints().map { it.time })
+        assertEquals(listOf(at(605)), savedPoints().map { it.time })
     }
 
     @Test
@@ -193,18 +199,18 @@ class RecorderTest {
         val recorder = makeRecording()
 
         // When: 始める5秒前に測った位置が届く
-        recorder.receive(LocationFix(pointAt(-5), isMock = false, device.uptime.minusSeconds(5)))
+        recorder.deliver(delaySeconds = 5)
 
         // Then
         assertEquals(emptyList(), savedPoints())
     }
 
     @Test
-    fun receive_deliveredLate_savesTimeOfLocation() {
+    fun receive_deliveredLate_savesTimeWhenMeasured() {
         val recorder = makeRecording()
         device.advance(30)
 
-        recorder.receive(LocationFix(pointAt(10), isMock = false, device.uptime.minusSeconds(20)))
+        recorder.deliver(delaySeconds = 20)
 
         assertEquals(listOf(at(10)), savedPoints().map { it.time })
     }
@@ -714,5 +720,21 @@ class RecorderTest {
     private companion object {
         const val TWELVE_HOURS = 12L * 60 * 60
         const val ONE_DAY = 24L * 60 * 60
+    }
+
+    @Test
+    fun appDidOpen_cameraRecordsUnusedForThirtyDays_deletesOnlyOldOnes() {
+        // Given: カメラの記録（Spec#165）は、最後に使ってから30日で消す
+        val store = makeStore()
+        val old = confirmedRecord(phone = 8, camera = 9, usedAt = at(0))
+        val recent = confirmedRecord(phone = 9, camera = 9, usedAt = at(2))
+        for (record in listOf(old, recent)) store.save(record, replacing = emptyList())
+        device.advance(30 * 24 * 60 * 60L + 1)
+
+        // When
+        makeRecorder(store).appDidOpen()
+
+        // Then
+        assertEquals(listOf<CameraRecord>(recent), store.cameraRecords().map { it.record })
     }
 }

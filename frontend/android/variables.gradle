@@ -25,8 +25,10 @@ ext {
     androidxBrowserVersion = '1.10.0'
     // 位置の受け取り。Capacitor の現在地のプラグインも、ここで決めた版を使う
     playServicesLocationVersion = '21.3.0'
-    // 時刻合わせ用の QR コードを作る
+    // 時刻合わせ用の QR コードを作る・読み取る
     zxingVersion = '3.5.4'
+    // 写真の撮影日時・カメラの名前を読む。OS の ExifInterface では、カメラの製造番号を読めない
+    androidxExifInterfaceVersion = '1.4.2'
     junitJupiterVersion = '5.14.5'
     // 位置の記録の保存を、Mac の上でテストするためだけに使う。アプリには入らない
     sqliteJdbcVersion = '3.54.1.0'

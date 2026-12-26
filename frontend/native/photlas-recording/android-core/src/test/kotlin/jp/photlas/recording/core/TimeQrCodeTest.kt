@@ -8,6 +8,7 @@ import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /** Spec#165: 時刻合わせ用の QR コードのテスト */
 class TimeQrCodeTest {
@@ -19,6 +20,20 @@ class TimeQrCodeTest {
             assertEquals("photlas-time:1:${1_798_275_600 + start}", code.content)
             assertEquals(Duration.ofMillis(remaining), code.remaining)
         }
+    }
+
+    @Test
+    fun startTimeFrom_ownContent_returnsStart() {
+        assertEquals(at(30), TimeQrCode.startTimeFrom(TimeQrCode(at(59)).content))
+    }
+
+    @Test
+    fun startTimeFrom_otherContent_returnsNull() {
+        val contents = listOf(
+            "https://example.com", "photlas-time:2:1798279200", "photlas-time:1:", "photlas-time:1:+179827920",
+            "photlas-time:1:-179827920", "photlas-time:1:１７９８２７９２００", "photlas-time:1:1798279200000", "photlas-time:1:1798279200 ",
+        )
+        for (content in contents) assertNull(TimeQrCode.startTimeFrom(content), content)
     }
 
     @Test

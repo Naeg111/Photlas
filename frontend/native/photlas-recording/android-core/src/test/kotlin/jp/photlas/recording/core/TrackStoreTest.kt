@@ -2,6 +2,8 @@ package jp.photlas.recording.core
 
 import java.io.File
 import jp.photlas.recording.core.TrackStoreException.Reason
+import jp.photlas.recording.core.matching.CameraRecord
+import jp.photlas.recording.core.matching.CameraTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -302,5 +304,86 @@ class TrackStoreTest {
         // Then
         assertNull(keys.current)
         assertFalse(makeStore().hasLeftovers)
+    }
+
+    // カメラの記録（Spec#165）
+
+    @Test
+    fun saveCameraRecord_reopened_returnsInSavedOrder() {
+        // Given
+        val first = confirmedRecord(phone = 9, camera = 9)
+        val second = CameraRecord.ClockGap(camera("A"), CameraTime(100), qrTime = at(60), usedAt = at(1))
+
+        // When
+        for (record in listOf(first, second)) makeStore().save(record, replacing = emptyList())
+
+        // Then
+        assertEquals(listOf(first, second), makeStore().cameraRecords().map { it.record })
+    }
+
+    @Test
+    fun saveCameraRecord_replacing_removesOldRecordAndItsKey() {
+        // Given
+        val store = makeStore()
+        val oldId = store.save(confirmedRecord(phone = 8, camera = 9), replacing = emptyList())
+        val oldKey = store.wrappedCameraKey(oldId)
+        assertTrue(oldKey in folder.allBytes)
+
+        // When
+        val new = confirmedRecord(phone = 8, camera = 8, usedAt = at(1))
+        store.save(new, replacing = listOf(oldId))
+
+        // Then
+        assertEquals(listOf<CameraRecord>(new), store.cameraRecords().map { it.record })
+        assertFalse(oldKey in folder.allBytes, "消した記録の鍵が残っている")
+    }
+
+    @Test
+    fun saveCameraRecord_always_leavesNoPlainTextInFiles() {
+        makeStore().save(confirmedRecord(phone = 8, camera = 9), replacing = emptyList())
+
+        for (word in listOf("Maker", "phoneOffset", "confirmed")) {
+            assertFalse(word.encodeToByteArray() in folder.allBytes, "$word が平文で残っている")
+        }
+    }
+
+    @Test
+    fun cameraRecords_noFileYet_returnsEmptyWithoutMakingFiles() {
+        assertEquals(emptyList(), makeStore().cameraRecords())
+        makeStore().deleteCameraRecords(usedBefore = at(100))
+        assertFalse(folder.exists())
+    }
+
+    @Test
+    fun eraseRecords_withCameraRecords_erasesThem() {
+        // Given
+        val store = makeStore()
+        store.save(confirmedRecord(phone = 9, camera = 9), replacing = emptyList())
+
+        // When
+        store.eraseRecords()
+
+        // Then
+        assertEquals(emptyList(), store.cameraRecords())
+    }
+
+    @Test
+    fun open_madeByFirstVersion_keepsSessionsAndAddsCameraRecords() {
+        // Given: カメラの記録がなかった頃（形式1）のファイル
+        val store = makeStore()
+        val id = store.createSession(sessionStartedAt())
+        store.append(pointAt(1), id)
+        store.close()
+        runSql("DROP TABLE camera_records")
+        runSql("PRAGMA user_version = 1")
+
+        // When
+        val reopened = makeStore()
+
+        // Then
+        assertEquals(listOf(pointAt(1)), reopened.points(id))
+        assertEquals(emptyList(), reopened.cameraRecords())
+        reopened.save(confirmedRecord(phone = 9, camera = 9), replacing = emptyList())
+        assertEquals(1, makeStore().cameraRecords().size)
     }
 }
