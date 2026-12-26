@@ -1,8 +1,11 @@
 package jp.photlas.auth.core
 
 import java.io.IOException
+import java.security.ProviderException
 import java.time.Duration
 import java.time.Instant
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.Json
 
@@ -67,6 +70,22 @@ class FakeStore<T>(var current: T? = null) : SecureStore<T> {
     private fun <R> perform(operation: Operation, work: () -> R): R {
         if (operation in brokenOperations) throw StoreException("broken for test")
         return work()
+    }
+}
+
+/** 端末の安全な鍵の置き場所の代わり */
+class FakeKeyVault : KeyVault {
+    private var key: SecretKey? = null
+    var isBroken = false
+    val hasKey: Boolean get() = key != null
+
+    override fun getOrCreateKey(): SecretKey {
+        if (isBroken) throw ProviderException("Keystore operation failed")
+        return key ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also { key = it }
+    }
+
+    override fun deleteKey() {
+        key = null
     }
 }
 

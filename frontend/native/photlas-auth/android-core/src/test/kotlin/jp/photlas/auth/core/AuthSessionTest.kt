@@ -1,5 +1,6 @@
 package jp.photlas.auth.core
 
+import java.nio.file.Path
 import jp.photlas.auth.core.FakeStore.Operation
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.io.TempDir
 
 /** Spec#163: ログイン・取り直し・ログアウトのテスト */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -28,7 +30,7 @@ class AuthSessionTest {
     private val invalidAnswer = jsonResponse(401, """{"code":"REFRESH_TOKEN_INVALID"}""")
 
     private fun TestScope.makeSession(
-        store: FakeStore<StoredSession>,
+        store: SecureStore<StoredSession>,
         marker: FakeInstallMarker = FakeInstallMarker(hasMark = true),
     ): AuthSession {
         val endpoint = checkNotNull(ApiEndpoint.create("https://photlas.jp", allowsLocalHttp = false))
@@ -334,6 +336,22 @@ class AuthSessionTest {
 
         assertNull(restored)
         assertEquals(saved, store.current)
+    }
+
+    @Test
+    fun login_brokenFileLeft_startsLoggedOutAndCanLogInAgain(@TempDir folder: Path) = runTest {
+        // Given: 保存したファイルが壊れている。落ちずに、ログインしていない状態で始まる
+        val file = folder.resolve("session").toFile().apply { writeText("broken content") }
+        val store = EncryptedFileStore(file, StoredSession.serializer(), FakeKeyVault())
+        assertNull(makeSession(store).restore())
+
+        // When: ログインし直してから、次に起動する
+        server.prepare(loginAnswer)
+        makeSession(store).login("a@example.com", "Password1")
+        val restored = makeSession(store).restore()
+
+        // Then: 壊れたファイルは置き換わっていて、ログインが続く
+        assertEquals("access-1", restored?.accessToken)
     }
 
     @Test

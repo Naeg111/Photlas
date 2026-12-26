@@ -2,9 +2,6 @@ package jp.photlas.auth.core
 
 import java.io.File
 import java.nio.file.Path
-import java.security.ProviderException
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -108,20 +105,5 @@ class EncryptedFileStoreTest {
         makeStore().clear()
 
         assertNull(makeStore().load())
-    }
-
-    private class FakeKeyVault : KeyVault {
-        private var key: SecretKey? = null
-        var isBroken = false
-        val hasKey: Boolean get() = key != null
-
-        override fun getOrCreateKey(): SecretKey {
-            if (isBroken) throw ProviderException("Keystore operation failed")
-            return key ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also { key = it }
-        }
-
-        override fun deleteKey() {
-            key = null
-        }
     }
 }
