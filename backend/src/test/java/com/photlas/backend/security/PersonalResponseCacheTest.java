@@ -10,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -22,6 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,9 +50,28 @@ class PersonalResponseCacheTest {
     private RequestMappingHandlerMapping handlerMapping;
 
     @Test
+    @DisplayName("Spec#182 - キャッシュの対象になる GET の API は、誰が見ても同じ内容だと確かめたものだけ")
+    void onlyKnownPublicEndpointsAreCacheable() {
+        // ここに足すのは、ログイン中の人によって応答が変わらないことを確かめてから
+        assertThat(getPaths(handler -> true).filter(path -> cacheControlOf(path) != null))
+                .containsExactlyInAnyOrder(
+                        "/api/v1/spots",
+                        "/api/v1/categories",
+                        "/api/v1/ogp/photo/1",
+                        "/api/v1/sitemap.xml",
+                        "/api/v1/sitemap-static.xml",
+                        "/api/v1/sitemap-photos-1.xml",
+                        "/api/v1/sitemap-tags.xml",
+                        "/api/v1/users/1",
+                        "/api/v1/users/1/photos",
+                        "/tags/1",
+                        "/photo-viewer/1");
+    }
+
+    @Test
     @DisplayName("Spec#182 - ログイン中の人を受け取る GET の API は、どれもキャッシュの対象にならない")
     void personalGetEndpointsAreNeverCacheable() {
-        List<String> personalPaths = personalGetPaths();
+        List<String> personalPaths = getPaths(PersonalResponseCacheTest::receivesLoginUser).toList();
 
         // 調べ方が壊れて1件も見つからないまま、テストが通るのを防ぐ
         assertThat(personalPaths).contains("/api/v1/users/me", "/api/v1/photos/1");
@@ -64,11 +85,10 @@ class PersonalResponseCacheTest {
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")));
     }
 
-    private List<String> personalGetPaths() {
+    private Stream<String> getPaths(Predicate<HandlerMethod> condition) {
         return handlerMapping.getHandlerMethods().entrySet().stream()
-                .filter(entry -> acceptsGet(entry.getKey()) && receivesLoginUser(entry.getValue()))
-                .flatMap(PersonalResponseCacheTest::samplePaths)
-                .toList();
+                .filter(entry -> acceptsGet(entry.getKey()) && condition.test(entry.getValue()))
+                .flatMap(PersonalResponseCacheTest::samplePaths);
     }
 
     private static boolean acceptsGet(RequestMappingInfo mapping) {
@@ -78,10 +98,14 @@ class PersonalResponseCacheTest {
 
     private static boolean receivesLoginUser(HandlerMethod handler) {
         return Arrays.stream(handler.getMethodParameters())
-                .anyMatch(parameter -> Principal.class.isAssignableFrom(parameter.getParameterType()));
+                .anyMatch(parameter -> Principal.class.isAssignableFrom(parameter.getParameterType())
+                        || parameter.hasParameterAnnotation(AuthenticationPrincipal.class));
     }
 
-    /** {@code /photos/{photoId}} のような書き方を、{@code /photos/1} のような実際の URL にする */
+    /**
+     * {@code /photos/{photoId}} のような書き方を、{@code /photos/1} のような実際の URL にする。
+     * 1 にするのは、キャッシュの対象を決める {@code \d+} と {@code [^/]+} の、どちらにも当てはまるため。
+     */
     private static Stream<String> samplePaths(Map.Entry<RequestMappingInfo, HandlerMethod> entry) {
         return entry.getKey().getPatternValues().stream().map(pattern -> pattern.replaceAll("\\{[^/]+}", "1"));
     }

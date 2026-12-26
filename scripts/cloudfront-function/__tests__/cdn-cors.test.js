@@ -39,8 +39,12 @@ test('cdn-cors: 先に Web が読んでためられた応答でも、アプリ�
 
 for (const origin of ['https://evil.example', 'https://photlas.jp.evil.example', 'null', '']) {
   test(`cdn-cors: 知らない相手（${origin || '送信元なし'}）には、ためた応答に付いていた印も外す`, () => {
-    const headers = respondTo(origin, { 'access-control-allow-origin': WEB });
+    const headers = respondTo(origin, {
+      'access-control-allow-origin': WEB,
+      'access-control-expose-headers': 'Content-Length',
+    });
     assert.equal(headers['access-control-allow-origin'], undefined);
+    assert.equal(headers['access-control-expose-headers'], undefined);
   });
 }
 

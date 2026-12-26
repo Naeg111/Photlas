@@ -18,8 +18,8 @@ import java.util.regex.Pattern;
  * <p>対象 8 系統の公開 GET / HEAD エンドポイントは
  * {@code Cache-Control: public, max-age=<TTL>} を返し、それ以外は従来の
  * Spring Security デフォルトに任せる。これにより CloudFront `/api/*` Behavior
- * （{@code Managed-CachingOptimized}）と組み合わせて対象 API のみを CDN キャッシュ
- * 可能化する。</p>
+ * （ためる時間を、この {@code Cache-Control} に従って決める。Spec#182）と組み合わせて
+ * 対象 API のみを CDN キャッシュ可能化する。</p>
  *
  * <p>登録方法（{@code SecurityConfig}）:</p>
  * <pre>{@code

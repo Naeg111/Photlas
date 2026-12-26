@@ -15,6 +15,7 @@ function handler(event) {
 
   delete headers['access-control-allow-origin'];
   delete headers['access-control-allow-credentials'];
+  delete headers['access-control-expose-headers'];
   if (ALLOWED_ORIGINS.includes(origin)) {
     headers['access-control-allow-origin'] = { value: origin };
     headers['access-control-expose-headers'] = { value: 'Content-Length' };
