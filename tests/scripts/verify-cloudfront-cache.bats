@@ -193,6 +193,7 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   hides "good-token"
 }
 
+# 途中に置くと、NG のときに後ろの確認が動かない。手順を足すときは、この確認より前に足す
 @test "deploy.yml: 本番のデプロイの最後に、通行証なしで、キャッシュを確かめる" {
   local last_step
   last_step="$(awk '/^    - name: /{ step = "" } { step = step $0 "\n" } END { printf "%s", step }' "$DEPLOY_WORKFLOW")"
@@ -217,7 +218,8 @@ uncached_paths_of() {
   local path paths
   paths="$(uncached_paths_of prod)"
   [ -n "$paths" ]
+  run bash "$SCRIPT" prod
   while read -r path; do
-    grep -qF "{SITE}${path%\*}" "$SCRIPT" || { echo "$path の確認がない"; return 1; }
+    grep -qF "https://photlas.jp${path%\*}" "$FAKE_DIR/calls" || { echo "$path の確認がない"; return 1; }
   done <<< "$paths"
 }
