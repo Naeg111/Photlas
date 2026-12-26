@@ -1,11 +1,8 @@
-import { getAppPlatform } from '../utils/nativeApp'
-import { isRecordingAvailable } from './photlasRecording'
-
 /**
  * Spec#165: 投稿する写真の選択と、撮影場所の推定（ネイティブ側の `native/photlas-recording`）でやり取りする形。
  *
  * 推定はネイティブ側だけで行う。画面側からは、ネイティブ側が出した番号だけを渡し、時刻やファイルの場所は渡さない。
- * 変えるときは、`PhotlasRecordingPlugin+Photos.swift` も直す。
+ * 変えるときは、iOS の `PhotlasRecordingPlugin+Photos.swift` と、Android の `PhotoResults.kt` も直す。
  */
 
 /** OS の画面で選んだ写真1枚。中身はネイティブ側の一時ファイルにあり、画面側は読むだけ */
@@ -27,6 +24,8 @@ export interface PickedPhotos {
   timeQrCount: number
   /** カメラの日付が大きくずれていて、使えない QR があったか */
   hasLargeClockGap: boolean
+  /** 選んだ枚数が多すぎて、1枚も受け取らなかったか。Android の画面では、選べる枚数を絞れないため */
+  isOverLimit?: boolean
 }
 
 export type MatchConfidence = 'high' | 'medium' | 'low'
@@ -78,6 +77,7 @@ export interface MatchResult {
 export type MatchStep = { status: 'question'; question: ClockQuestion } | MatchResult
 
 export interface PhotoMatchingPlugin {
+  /** limit は、あと何枚選べるか。Android では使わない */
   pickPhotos: (options: { limit: number }) => Promise<PickedPhotos>
   /** ids が空なら、足した QR で直せる写真だけを推定し直す */
   matchPhotos: (options: { ids: string[]; language: string }) => Promise<MatchStep>
@@ -88,9 +88,4 @@ export interface PhotoMatchingPlugin {
   removePhotos: (options: { ids: string[] }) => Promise<void>
   /** すべての写真を忘れ、一時ファイルも消す */
   closePhotos: () => Promise<void>
-}
-
-/** 位置の記録から撮影場所を推定できるか。Android 版は、まだ作っていない */
-export function isPhotoMatchingAvailable(): boolean {
-  return isRecordingAvailable() && getAppPlatform() === 'ios'
 }

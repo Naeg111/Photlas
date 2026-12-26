@@ -9,7 +9,6 @@ import { fakePlugin, recordingState, resetFakeRecording } from '../test/fakeReco
 import { nativePhoto, photoMatch, postQuota } from '../test/photoBatch'
 import { createPhotoThumbnail } from '../utils/createPhotoThumbnail'
 import { extractExif, type ExifReadResult } from '../utils/extractExif'
-import { getAppPlatform } from '../utils/nativeApp'
 import { fetchPostQuota } from '../utils/photoPostingApi'
 import { fetchTags } from '../utils/tagsApi'
 import { PhotoContributionDialog } from './PhotoContributionDialog'
@@ -95,7 +94,6 @@ describe('Spec#165 - アプリの写真の選択と撮影場所の確認', () =>
     vi.stubGlobal('gtag', gtag)
     vi.stubGlobal('fetch', vi.fn(async () => new Response('photo')))
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:map'), revokeObjectURL: vi.fn() }))
-    vi.mocked(getAppPlatform).mockReturnValue('ios')
     vi.mocked(fetchPostQuota).mockResolvedValue(postQuota())
     vi.mocked(fetchTags).mockResolvedValue({ tags: [] } as never)
     vi.mocked(createPhotoThumbnail).mockResolvedValue({ url: 'blob:thumb', width: 400, height: 300 })
@@ -119,8 +117,8 @@ describe('Spec#165 - アプリの写真の選択と撮影場所の確認', () =>
       expect(fakePlugin.pickPhotos.mock.calls).toEqual([[{ limit: 5 }], [{ limit: 4 }]])
     })
 
-    it.each(['web', 'android'])('照合をまだ使えない %s では、今までどおりファイルを選ぶ', async (platform) => {
-      vi.mocked(getAppPlatform).mockReturnValue(platform)
+    it('Web では、今までどおりファイルを選ぶ', async () => {
+      recordingState.isAvailable = false
       await openDialog()
       expect(document.querySelector('input[type="file"]')).not.toBeNull()
       expect(fakePlugin.closePhotos).not.toHaveBeenCalled()
@@ -159,6 +157,23 @@ describe('Spec#165 - アプリの写真の選択と撮影場所の確認', () =>
       await openDialog()
       await pick([], [], { unreadableCount: 2 })
       expect(errors()).toEqual(['読み取れない写真2枚を外しました。別の写真を選んでください。'])
+    })
+
+    it('OS の画面で多く選びすぎて受け取れなかったら、選べる枚数を知らせる', async () => {
+      await openDialog()
+      await pick([], [], { isOverLimit: true })
+      expect(errors()).toEqual(['一度に投稿できるのは20枚までです'])
+      expect(fakePlugin.matchPhotos).not.toHaveBeenCalled()
+    })
+
+    it('選べる枚数を超えたら1枚も一覧に入れず、一時ファイルも消す', async () => {
+      const ids = Array.from({ length: 21 }, (_, index) => `photo${index}`)
+      await openDialog()
+      await pick(ids, [])
+      expect(errors()).toEqual(['一度に投稿できるのは20枚までです'])
+      expect(listCards()).toHaveLength(0)
+      expect(removedIds()).toEqual(ids)
+      expect(fakePlugin.matchPhotos).not.toHaveBeenCalled()
     })
 
     it('推定できなかった写真は一覧に入れず、枚数を知らせる。全部外れても計測する', async () => {

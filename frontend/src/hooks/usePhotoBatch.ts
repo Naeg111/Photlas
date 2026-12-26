@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { KeywordTag } from '../components/KeywordSection'
-import { isPhotoMatchingAvailable, type NativePhoto, type PickedPhotos } from '../native/photoMatching'
-import { PhotlasRecording } from '../native/photlasRecording'
+import type { NativePhoto, PickedPhotos } from '../native/photoMatching'
+import { isRecordingAvailable, PhotlasRecording } from '../native/photlasRecording'
 import { analyzeDraft } from '../utils/analyzeDraft'
 import type { ApiError } from '../utils/apiClient'
 import { PHOTO_BATCH, UPLOAD_STATUS } from '../utils/constants'
@@ -98,7 +98,8 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
   const [isReading, setIsReading] = useState(false)
   const { remaining, loadQuota, notifyDailyLimit, notifyDailyLimitError } = usePostQuota()
   const matching = usePhotoMatching({ draftsRef, updateDrafts })
-  const canPickFromDevice = isPhotoMatchingAvailable()
+  // 位置の記録が使えるアプリでは、ネイティブ側で写真を選び、撮影場所を推定する（Spec#165）
+  const canPickFromDevice = isRecordingAvailable()
 
   // 時間のかかる処理の途中で変わっても、今の値を使う
   const latest = useLatest({ t, allTags, onFinished, onUnauthorized, onPhotosPosted })
@@ -249,8 +250,9 @@ export function usePhotoBatch({ allTags, onFinished, onUnauthorized, onPhotosPos
     if (targets.length > 0 || picked.timeQrCount > 0) await matching.match(targets)
   }
 
-  const notifyPicked = ({ unreadableCount, timeQrCount, hasLargeClockGap }: Omit<PickedPhotos, 'photos'>) => {
+  const notifyPicked = ({ unreadableCount, timeQrCount, hasLargeClockGap, isOverLimit }: Omit<PickedPhotos, 'photos'>) => {
     const { t } = latest.current
+    if (isOverLimit) notifyOverLimit()
     if (timeQrCount > 0) toast.success(t('photoMatch.message.timeQrRead'))
     if (hasLargeClockGap) toast.error(t('photoMatch.message.largeClockGap'))
     if (unreadableCount > 0) toast.error(t('photoBatch.message.brokenFile', { count: unreadableCount }))
