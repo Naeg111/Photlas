@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { useRecording } from '../../hooks/useRecording'
-import { fakePlugin, notifyRecordingChanged, recordingState, resetFakeRecording } from '../../test/fakeRecording'
+import {
+  fakePlugin, notifyRecordingChanged, recordingState, requestRecordingProgress, resetFakeRecording,
+} from '../../test/fakeRecording'
 import { RecordingButton } from './RecordingButton'
 import { RecordingDialogs } from './RecordingDialogs'
 
@@ -95,12 +97,14 @@ describe('Spec#164 - 位置の記録の画面', () => {
     })
 
     it.each([
-      ['locationDenied', '位置情報の利用が許可されていません。', true],
-      ['preciseLocationOff', '正確な位置情報の利用が許可されていません。', true],
-      ['batteryLow', '電池の残量が20%以下です。', false],
-      ['storageLow', '空き容量が不足しています。', false],
-      ['cannotSave', '記録を保存できませんでした。', false],
-    ] as const)('始められないとき（%s）は、理由を出す', async (refusal, message, hasSettingsButton) => {
+      ['locationDenied', '位置情報の利用が許可されていません。', 'app'],
+      ['preciseLocationOff', '正確な位置情報の利用が許可されていません。', 'app'],
+      ['locationOff', 'スマートフォンの位置情報がオフになっています。設定で、位置情報をオンにしてください。', 'location'],
+      ['notificationsOff', '記録するには、通知の許可が必要です。設定で、通知を許可してください。', 'app'],
+      ['batteryLow', '電池の残量が20%以下です。', null],
+      ['storageLow', '空き容量が不足しています。', null],
+      ['cannotSave', '記録を保存できませんでした。', null],
+    ] as const)('始められないとき（%s）は、理由と、開くとよい設定のボタンを出す', async (refusal, message, page) => {
       recordingState.refusal = refusal
       render(<Harness />)
 
@@ -110,9 +114,8 @@ describe('Spec#164 - 位置の記録の画面', () => {
       expect(dialog).toHaveTextContent(message)
       expect(screen.queryByRole('dialog', { name: timeQrTitle })).not.toBeInTheDocument()
       const settingsButton = within(dialog).queryByRole('button', { name: '設定を開く' })
-      expect(settingsButton !== null).toBe(hasSettingsButton)
       if (settingsButton) await userEvent.click(settingsButton)
-      expect(fakePlugin.openSettings).toHaveBeenCalledTimes(hasSettingsButton ? 1 : 0)
+      expect(fakePlugin.openSettings.mock.calls).toEqual(page === null ? [] : [[{ page }]])
     })
 
     it('ネイティブ側が失敗しても、理由を出す', async () => {
@@ -122,6 +125,27 @@ describe('Spec#164 - 位置の記録の画面', () => {
       await userEvent.click(await recordButton())
 
       expect(await screen.findByRole('dialog', { name: '記録を開始できません' })).toHaveTextContent('記録を保存できませんでした。')
+    })
+  })
+
+  describe('Android の、記録中の通知を押したとき', () => {
+    it('記録中の画面を開く', async () => {
+      recordingState.status = { ...recordingState.status, isRecording: true }
+      render(<Harness />)
+      await screen.findByRole('button', { name: /^記録中/ })
+
+      act(requestRecordingProgress)
+
+      expect(await screen.findByRole('dialog', { name: '位置を記録しています' })).toBeInTheDocument()
+    })
+
+    it('押す前に記録が止まっていたら、開かない', async () => {
+      render(<Harness />)
+      await recordButton()
+
+      act(requestRecordingProgress)
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
   })
 

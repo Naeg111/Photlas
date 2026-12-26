@@ -54,6 +54,15 @@ export function useRecording({ isLoggedIn, isLoginFlowOpen, onLoginRequired }: U
   const [refusal, setRefusal] = useState<RecordingRefusal | null>(null)
   const { status, notices, revision, refresh, closeNotices } = useNativeRecording(isAvailable, view === 'progress')
 
+  // Android で、記録中の通知を押したとき
+  useEffect(() => {
+    if (!isAvailable) return
+    const listener = PhotlasRecording.addListener('progressRequested', () => setView('progress'))
+    return () => {
+      void listener.then((handle) => handle.remove())
+    }
+  }, [isAvailable])
+
   const start = async () => {
     const reason = await requestStart()
     await refresh()

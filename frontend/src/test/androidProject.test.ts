@@ -120,13 +120,17 @@ describe('Spec#163 - Android のプロジェクトの設定', () => {
     expect(readAttribute(exported[0], 'launchMode')).toBe('singleTask')
   })
 
-  it('使う権限は、通信と現在地だけ', () => {
+  it('使う権限は、通信・位置情報・記録中の通知だけ', () => {
     const permissions = [...manifest.querySelectorAll('uses-permission')].map((element) => readAttribute(element, 'name'))
 
     expect(permissions.sort()).toEqual([
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_FINE_LOCATION',
+      // Spec#164: 裏に回しても位置の記録を続けるためのもの。ACCESS_BACKGROUND_LOCATION は求めない
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_LOCATION',
       'android.permission.INTERNET',
+      'android.permission.POST_NOTIFICATIONS',
     ])
   })
 
@@ -155,6 +159,49 @@ describe('Spec#163 - Android のプロジェクトの設定', () => {
 
   it('ビルドの道具（Gradle）を、中身を照合してから使う', () => {
     expect(readAndroidFile('gradle/wrapper/gradle-wrapper.properties')).toMatch(/^distributionSha256Sum=[0-9a-f]{64}$/m)
+  })
+})
+
+describe('Spec#164 - 位置の記録の Android の設定', () => {
+  const RECORDING_DIR = '../native/photlas-recording'
+  const recordingManifest = readXml(`${RECORDING_DIR}/android/src/main/AndroidManifest.xml`)
+
+  it('記録のサービスは、位置情報の種類で、アプリを「最近使ったアプリ」から消したら止まる', () => {
+    const service = recordingManifest.querySelector('service')
+
+    expect(readAttribute(service, 'foregroundServiceType')).toBe('location')
+    expect(readAttribute(service, 'stopWithTask')).toBe('true')
+  })
+
+  it('記録のサービスと「停止」ボタンの受け口を、ほかのアプリから呼べない', () => {
+    const parts = [...recordingManifest.querySelectorAll('service, receiver')]
+
+    expect(parts.map((part) => readAttribute(part, 'exported'))).toEqual(['false', 'false'])
+  })
+
+  it.each([
+    ['values', 'en', 'en'],
+    ['values-ja', 'ja', 'ja'],
+    ['values-ko', 'ko', 'ko'],
+    ['values-b+zh+Hans', 'zh-Hans', 'zh-CN'],
+    ['values-b+zh+Hant', 'zh-Hant', 'zh-TW'],
+  ])('記録が止まったときの通知の文が、画面・iOS とそろっている（%s）', (folder, iosLanguage, webLanguage) => {
+    // Given
+    const strings = readXml(`${RECORDING_DIR}/android/src/main/res/${folder}/strings.xml`)
+    const readString = (name: string) =>
+      strings.querySelector(`string[name="recording_${name}"]`)?.textContent?.replace(/\\'/g, "'")
+    const iosTexts = JSON.parse(readAndroidFile(`${RECORDING_DIR}/ios/Sources/PhotlasRecording/Resources/Localizable.xcstrings`)).strings
+    const webTexts = JSON.parse(readAndroidFile(`../src/i18n/locales/${webLanguage}.json`)).recording.notice
+    const notices = ['timeLimit', 'battery', 'cannotSave', 'locationSettingsChanged', 'simulatedLocation', 'loginExpired']
+
+    // When / Then
+    for (const notice of notices) {
+      const text = readString(`stopped_${notice.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`)
+      expect(text, notice).toBe(iosTexts[notice].localizations[iosLanguage].stringUnit.value)
+      expect(text, notice).toBe(webTexts[notice])
+    }
+    expect(readString('stopped_title')).toBe(iosTexts.title.localizations[iosLanguage].stringUnit.value)
+    for (const name of ['ongoing', 'stop', 'channel_ongoing', 'channel_stopped']) expect(readString(name), name).toBeTruthy()
   })
 })
 
