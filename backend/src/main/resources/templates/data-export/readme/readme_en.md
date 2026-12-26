@@ -34,6 +34,10 @@ fulfillment of the right to data portability under Article 20 of the GDPR.
 - `1003` = QUARANTINED
 - `1004` = REMOVED — the image file itself is intentionally not included
 
+### `photos.json` — `locationSource` and `locationConfidence`
+- `locationSource` shows how the photo location was determined (`1501` = GPS in the EXIF data of the photo, `1502` = location record kept in the mobile app, `1503` = chosen on the map).
+- `locationConfidence` shows how accurate a location determined from the location record is expected to be (`1801` = high, `1802` = medium, `1803` = low). It is `null` for all other photos.
+
 ### Date format
 - All timestamps in the JSON files are **UTC** ISO 8601 (ending with `Z`, e.g. `2026-03-10T05:30:00Z`).
 - Exception: `shotAt` (date taken) in `photos.json` is not converted to UTC. It is the time shown on the camera's clock when the photo was taken, as is (for photos posted from the mobile app, the local time at the place where the photo was taken). It has no `Z`, e.g. `2026-11-11T14:30:00`.

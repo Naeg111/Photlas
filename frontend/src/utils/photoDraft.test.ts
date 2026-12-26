@@ -323,7 +323,7 @@ describe('toCreatePhotoRequest', () => {
       cropCenterX: 0.25,
       cropCenterY: 0.75,
       cropZoom: 2,
-      locationFromExif: true,
+      locationSource: 1501,
       tagIds: [1, 2, 3],
       aiOriginatedTagIds: [1],
       analyzeToken: 'token-1',
@@ -336,7 +336,7 @@ describe('toCreatePhotoRequest', () => {
     for (const key of ['placeName', 'weather', 'tagIds', 'aiOriginatedTagIds', 'analyzeToken', 'takenAtOffsetMinutes', 'takenAtOffsetSource'] as const) {
       expect(request[key]).toBeUndefined()
     }
-    expect(request.locationFromExif).toBe(false)
+    expect(request.locationSource).toBe(1503)
     expect(request).toMatchObject({ cropCenterX: 0.5, cropCenterY: 0.5, cropZoom: 1 })
   })
 })

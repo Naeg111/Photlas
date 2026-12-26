@@ -19,7 +19,10 @@ package com.photlas.backend.entity;
  * 1100番台: Report.target_type / Violation.target_type / ModerationDetail.target_type
  * 1200番台: LocationSuggestion.status
  * 1300番台: Violation.action_taken
+ * 1500番台: Photo.location_source
  * 1600番台: Photo.shot_at_offset_source
+ * 1700番台: UploadFileTask.task_type
+ * 1800番台: Photo.location_confidence
  */
 public final class CodeConstants {
 
@@ -123,6 +126,25 @@ public final class CodeConstants {
     // ========== 1300番台: Violation.action_taken ==========
     public static final int ACTION_TAKEN_REMOVED = 1301;
 
+    // ========== 1500番台: Photo.location_source（Spec#165） ==========
+    /** 写真の EXIF の GPS */
+    public static final int LOCATION_SOURCE_EXIF_GPS = 1501;
+    /** スマホアプリの照合（撮影中の位置の記録と、撮影時刻から計算した場所） */
+    public static final int LOCATION_SOURCE_APP_MATCHING = 1502;
+    /** 投稿する人が地図で指定した場所 */
+    public static final int LOCATION_SOURCE_MANUAL = 1503;
+
+    /**
+     * 撮影場所の指摘を、元の場所から 1km までにする写真かどうかを判定する。
+     *
+     * <p>GPS と照合の場所は、おおむね正しいため。出どころは投稿する側が決めて送る値なので、
+     * 位置が正しい証拠としては使わないこと。</p>
+     */
+    public static boolean hasSuggestionDistanceLimit(Integer locationSource) {
+        return Integer.valueOf(LOCATION_SOURCE_EXIF_GPS).equals(locationSource)
+                || Integer.valueOf(LOCATION_SOURCE_APP_MATCHING).equals(locationSource);
+    }
+
     // ========== 1600番台: Photo.shot_at_offset_source（Spec#161） ==========
     /** 写真の EXIF の OffsetTimeOriginal */
     public static final int SHOT_AT_OFFSET_SOURCE_EXIF = 1601;
@@ -134,6 +156,12 @@ public final class CodeConstants {
     public static final int UPLOAD_FILE_TASK_QUARANTINE = 1701;
     /** 使わなくなったファイルを消す */
     public static final int UPLOAD_FILE_TASK_DELETE = 1702;
+
+    // ========== 1800番台: Photo.location_confidence（Spec#165） ==========
+    /** 照合で決めた場所が、どのくらい当たっていそうか。決め方はアプリの側にある */
+    public static final int LOCATION_CONFIDENCE_HIGH = 1801;
+    public static final int LOCATION_CONFIDENCE_MEDIUM = 1802;
+    public static final int LOCATION_CONFIDENCE_LOW = 1803;
 
     // ========== JWT用role文字列変換 ==========
 

@@ -185,6 +185,19 @@ describe('FilterPanel', () => {
       expect(lastSixDeviceButtons[5]).toHaveTextContent('その他')
     })
 
+    it('Spec#165 - 機材種別の「フィルム」は、表示するが押せない', async () => {
+      const user = userEvent.setup()
+      render(<FilterPanel open={true} onOpenChange={mockOnOpenChange} />)
+      await user.click(screen.getByRole('button', { name: /上級者向け/ }))
+
+      const filmButton = screen.getByRole('button', { name: 'フィルム' })
+      expect(filmButton).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'ミラーレス' })).toBeEnabled()
+
+      fireEvent.pointerDown(filmButton)
+      expect(screen.getByRole('button', { name: '適用' })).toBeDisabled()
+    })
+
     it('上級者向けフィルターに投稿の新しさが含まれない', async () => {
       const user = userEvent.setup()
       render(<FilterPanel open={true} onOpenChange={mockOnOpenChange} />)

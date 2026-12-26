@@ -146,8 +146,8 @@ interface PhotoApiResponse {
   cropCenterY?: number | null
   cropZoom?: number | null
   moderationStatus?: number | null
-  /** Spec#146: 撮影場所が EXIF GPS 由来か。指摘ダイアログの上限 1km 判定に使う */
-  locationFromExif?: boolean | null
+  /** Spec#165: 指摘できる距離に上限（1km）がある写真か */
+  hasSuggestionDistanceLimit?: boolean | null
   categories?: string[]
   user: {
     userId: number
@@ -191,8 +191,8 @@ interface PhotoDetail {
   cropCenterY?: number | null
   cropZoom?: number | null
   moderationStatus?: number | null
-  /** Spec#146: 撮影場所が EXIF GPS 由来か。指摘ダイアログの上限 1km 判定に使う */
-  locationFromExif?: boolean | null
+  /** Spec#165: 指摘できる距離に上限（1km）がある写真か */
+  hasSuggestionDistanceLimit?: boolean | null
   categories?: string[]
   user: {
     userId: number
@@ -243,7 +243,7 @@ function transformApiResponse(response: PhotoApiResponse): PhotoDetail {
     cropCenterY: response.cropCenterY,
     cropZoom: response.cropZoom,
     moderationStatus: response.moderationStatus,
-    locationFromExif: response.locationFromExif,
+    hasSuggestionDistanceLimit: response.hasSuggestionDistanceLimit,
     categories: response.categories,
     user: {
       userId: response.user.userId,
@@ -1623,7 +1623,7 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
                       photoId={currentPhoto.photoId}
                       currentLatitude={currentPhoto.spot.latitude}
                       currentLongitude={currentPhoto.spot.longitude}
-                      locationFromExif={currentPhoto.locationFromExif ?? false}
+                      hasSuggestionDistanceLimit={currentPhoto.hasSuggestionDistanceLimit ?? false}
                       onSubmit={handleLocationSuggestion}
                     />
                   )}

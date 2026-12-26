@@ -29,7 +29,8 @@ const PHOTO_CATEGORIES = [
   '自然風景', '街並み', '建造物', '夜景', 'グルメ', '植物',
   '動物', '野鳥', '自動車', 'バイク', '鉄道', '飛行機', '星', 'レジャー・施設', 'その他',
 ]
-const DEVICE_TYPES = ['一眼レフ', 'ミラーレス', 'コンパクトデジカメ', 'スマートフォン', 'フィルム', 'その他']
+// Spec#165: 「フィルム」は、フィルムの写真に対応するまで出さない
+const DEVICE_TYPES = ['一眼レフ', 'ミラーレス', 'コンパクトデジカメ', 'スマートフォン', 'その他']
 const WEATHERS = ['晴れ', '曇り', '雨', '雪']
 
 /** 選べる写真の大きさの上限（Spec#119 9.2） */
@@ -219,7 +220,7 @@ test.describe('写真投稿機能', () => {
       await openEditor(page)
     })
 
-    test('トリミングの枠・地図と、15種類のカテゴリー・6種類の機材種別・4種類の天気が出る', async ({ page }) => {
+    test('トリミングの枠・地図と、15種類のカテゴリー・5種類の機材種別・4種類の天気が出る', async ({ page }) => {
       await expect(page.getByTestId('photo-crop-area')).toBeVisible()
       await expect(page.getByTestId('inline-map-picker')).toBeVisible()
       for (const category of PHOTO_CATEGORIES) {

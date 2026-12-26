@@ -1,6 +1,7 @@
 package com.photlas.backend.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.photlas.backend.validation.ValidLocationSource;
 import com.photlas.backend.validation.ValidTakenAt;
 import com.photlas.backend.validation.ValidTakenAtOffset;
 import jakarta.validation.constraints.*;
@@ -13,6 +14,7 @@ import java.util.List;
  * 写真の投稿に必要な情報を格納します。
  */
 @ValidTakenAtOffset
+@ValidLocationSource
 public class CreatePhotoRequest {
 
     /**
@@ -84,10 +86,15 @@ public class CreatePhotoRequest {
 
     private Double cropZoom;
 
+    /** Spec#165: 撮影場所の出どころ（1501: EXIF の GPS、1502: アプリの照合、1503: 手動）。 */
+    private Integer locationSource;
+
+    /** Spec#165: 照合で決めた場所の信頼度（1801: 高、1802: 中、1803: 低）。照合で決めた写真だけ、必ず送る。 */
+    private Integer locationConfidence;
+
     /**
      * Spec#146: 撮影場所が写真の EXIF GPS 由来かどうか（任意・既定 false）。
-     * フロントは EXIF に GPS があり、その座標を初期配置に使った場合に true を送る。
-     * バックエンドはこの値を {@code Photo.location_from_exif} に保存し、指摘の距離上限判定に使う。
+     * Spec#165 からは {@code locationSource} を送る。これは、更新前の画面から投稿されたときにだけ使う。
      */
     private Boolean locationFromExif;
 
@@ -281,6 +288,22 @@ public class CreatePhotoRequest {
 
     public void setCropZoom(Double cropZoom) {
         this.cropZoom = cropZoom;
+    }
+
+    public Integer getLocationSource() {
+        return locationSource;
+    }
+
+    public void setLocationSource(Integer locationSource) {
+        this.locationSource = locationSource;
+    }
+
+    public Integer getLocationConfidence() {
+        return locationConfidence;
+    }
+
+    public void setLocationConfidence(Integer locationConfidence) {
+        this.locationConfidence = locationConfidence;
     }
 
     public Boolean getLocationFromExif() {

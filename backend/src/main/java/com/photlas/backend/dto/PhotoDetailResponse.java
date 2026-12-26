@@ -54,11 +54,11 @@ public class PhotoDetailResponse {
     private Integer moderationStatus;
 
     /**
-     * Spec#146: 撮影場所が写真の EXIF GPS 由来かどうか。
-     * 指摘ダイアログがこの値で「上限 1km」を適用するか判定する。
+     * Spec#146: 撮影場所の指摘を、元の場所から 1km までにする写真かどうか。
+     * Spec#165: 場所をどう決めたか（GPS・照合）は、見る人に伝えない。
      */
-    @JsonProperty("locationFromExif")
-    private Boolean locationFromExif;
+    @JsonProperty("hasSuggestionDistanceLimit")
+    private Boolean hasSuggestionDistanceLimit;
 
     @JsonProperty("categories")
     private List<String> categories;
@@ -288,8 +288,8 @@ public class PhotoDetailResponse {
     public void setCropZoom(Double cropZoom) { this.cropZoom = cropZoom; }
     public Integer getModerationStatus() { return moderationStatus; }
     public void setModerationStatus(Integer moderationStatus) { this.moderationStatus = moderationStatus; }
-    public Boolean getLocationFromExif() { return locationFromExif; }
-    public void setLocationFromExif(Boolean locationFromExif) { this.locationFromExif = locationFromExif; }
+    public Boolean getHasSuggestionDistanceLimit() { return hasSuggestionDistanceLimit; }
+    public void setHasSuggestionDistanceLimit(Boolean hasSuggestionDistanceLimit) { this.hasSuggestionDistanceLimit = hasSuggestionDistanceLimit; }
     public List<String> getCategories() { return categories; }
     public void setCategories(List<String> categories) { this.categories = categories; }
     public Integer getTimeOfDay() { return timeOfDay; }

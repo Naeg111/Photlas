@@ -107,6 +107,19 @@ class DataExportTemplateServiceTest {
                 .contains("`1602`");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ja", "en", "ko", "zh-CN", "zh-TW", "th"})
+    @DisplayName("Spec#165 - README.md に、撮影場所の出どころと信頼度の意味とコードの説明がある")
+    void readmeExplainsLocationSource(String language) {
+        String readme = dataExportTemplateService.renderReadme(language, "naegi", EXPORTED_AT_UTC);
+
+        assertThat(readme)
+                .contains("`locationSource`")
+                .contains("`1501`", "`1502`", "`1503`")
+                .contains("`locationConfidence`")
+                .contains("`1801`", "`1802`", "`1803`");
+    }
+
     @Test
     @DisplayName("Spec#161 - 繁体字の README.md は、簡体字ではなく繁体字で書かれている")
     void traditionalChineseReadmeIsNotSimplified() {

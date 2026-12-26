@@ -240,6 +240,8 @@ public class LocationSuggestionServiceTest {
         // Arrange
         LocationSuggestion suggestion = createMockSuggestion();
         Photo photo = createMockPhoto(PHOTO_ID, OWNER_ID, SPOT_ID);
+        photo.setLocationSource(CodeConstants.LOCATION_SOURCE_APP_MATCHING);
+        photo.setLocationConfidence(CodeConstants.LOCATION_CONFIDENCE_HIGH);
         User owner = createMockUser(OWNER_ID, OWNER_EMAIL, "投稿者");
         Spot newSpot = createMockSpot(200L, SUGGESTED_LAT, SUGGESTED_LNG);
 
@@ -260,6 +262,9 @@ public class LocationSuggestionServiceTest {
         // レポート#32 #2: 写真自体の座標も指摘された座標に更新されること
         assertThat(photo.getLatitude()).isEqualByComparingTo(SUGGESTED_LAT);
         assertThat(photo.getLongitude()).isEqualByComparingTo(SUGGESTED_LNG);
+        // Spec#165: 場所が変わっても、はじめに場所を何で決めたかと、その信頼度は変えない
+        assertThat(photo.getLocationSource()).isEqualTo(CodeConstants.LOCATION_SOURCE_APP_MATCHING);
+        assertThat(photo.getLocationConfidence()).isEqualTo(CodeConstants.LOCATION_CONFIDENCE_HIGH);
         verify(photoRepository).save(photo);
     }
 
@@ -722,7 +727,7 @@ public class LocationSuggestionServiceTest {
     @DisplayName("Spec#146 - 指摘作成: 境界値 31m は成功（30m以上）")
     void testCreateSuggestion_31m_Success() {
         BigDecimal lat31 = latOffsetMeters(ORIGINAL_LAT, 31.0);
-        mockSuccessfulSuggestion(false);
+        mockSuccessfulSuggestion(CodeConstants.LOCATION_SOURCE_MANUAL);
 
         LocationSuggestion result = service.createSuggestion(PHOTO_ID, SUGGESTER_EMAIL, lat31, ORIGINAL_LNG);
 
@@ -735,7 +740,7 @@ public class LocationSuggestionServiceTest {
     void testCreateSuggestion_ExifPhoto_TooFar_ThrowsException() {
         User suggester = createMockUser(SUGGESTER_ID, SUGGESTER_EMAIL, "指摘ユーザー");
         Photo photo = createMockPhoto(PHOTO_ID, OWNER_ID, SPOT_ID);
-        photo.setLocationFromExif(true);
+        photo.setLocationSource(CodeConstants.LOCATION_SOURCE_EXIF_GPS);
         Spot spot = createMockSpot(SPOT_ID, ORIGINAL_LAT, ORIGINAL_LNG);
         // 元の場所から約1500m（1km超）
         BigDecimal farLat = latOffsetMeters(ORIGINAL_LAT, 1500.0);
@@ -756,7 +761,7 @@ public class LocationSuggestionServiceTest {
     void testCreateSuggestion_ExifPhoto_1001m_ThrowsException() {
         User suggester = createMockUser(SUGGESTER_ID, SUGGESTER_EMAIL, "指摘ユーザー");
         Photo photo = createMockPhoto(PHOTO_ID, OWNER_ID, SPOT_ID);
-        photo.setLocationFromExif(true);
+        photo.setLocationSource(CodeConstants.LOCATION_SOURCE_EXIF_GPS);
         Spot spot = createMockSpot(SPOT_ID, ORIGINAL_LAT, ORIGINAL_LNG);
         BigDecimal lat1001 = latOffsetMeters(ORIGINAL_LAT, 1001.0);
 
@@ -775,7 +780,7 @@ public class LocationSuggestionServiceTest {
     @DisplayName("Spec#146 - 指摘作成: GPS写真の境界値 999m は成功（1km以内）")
     void testCreateSuggestion_ExifPhoto_999m_Success() {
         BigDecimal lat999 = latOffsetMeters(ORIGINAL_LAT, 999.0);
-        mockSuccessfulSuggestion(true);
+        mockSuccessfulSuggestion(CodeConstants.LOCATION_SOURCE_EXIF_GPS);
 
         LocationSuggestion result = service.createSuggestion(PHOTO_ID, SUGGESTER_EMAIL, lat999, ORIGINAL_LNG);
 
@@ -784,11 +789,41 @@ public class LocationSuggestionServiceTest {
     }
 
     @Test
+    @DisplayName("Spec#165 - 指摘作成: 照合で場所を決めた写真も、1km超はエラー")
+    void testCreateSuggestion_MatchedPhoto_1001m_ThrowsException() {
+        User suggester = createMockUser(SUGGESTER_ID, SUGGESTER_EMAIL, "指摘ユーザー");
+        Photo photo = createMockPhoto(PHOTO_ID, OWNER_ID, SPOT_ID);
+        photo.setLocationSource(CodeConstants.LOCATION_SOURCE_APP_MATCHING);
+        Spot spot = createMockSpot(SPOT_ID, ORIGINAL_LAT, ORIGINAL_LNG);
+        BigDecimal lat1001 = latOffsetMeters(ORIGINAL_LAT, 1001.0);
+
+        when(userRepository.findByEmail(SUGGESTER_EMAIL)).thenReturn(Optional.of(suggester));
+        when(photoRepository.findById(PHOTO_ID)).thenReturn(Optional.of(photo));
+        when(locationSuggestionRepository.existsByPhotoIdAndSuggesterId(PHOTO_ID, SUGGESTER_ID)).thenReturn(false);
+        when(spotRepository.findById(SPOT_ID)).thenReturn(Optional.of(spot));
+
+        assertThatThrownBy(() -> service.createSuggestion(PHOTO_ID, SUGGESTER_EMAIL, lat1001, ORIGINAL_LNG))
+                .isInstanceOf(IllegalStateException.class)
+                .extracting("code").isEqualTo(ErrorCodes.SUGGESTION_TOO_FAR);
+    }
+
+    @Test
+    @DisplayName("Spec#165 - 指摘作成: 照合で場所を決めた写真は、1km以内なら成功")
+    void testCreateSuggestion_MatchedPhoto_999m_Success() {
+        BigDecimal lat999 = latOffsetMeters(ORIGINAL_LAT, 999.0);
+        mockSuccessfulSuggestion(CodeConstants.LOCATION_SOURCE_APP_MATCHING);
+
+        LocationSuggestion result = service.createSuggestion(PHOTO_ID, SUGGESTER_EMAIL, lat999, ORIGINAL_LNG);
+
+        assertThat(result.getStatus()).isEqualTo(CodeConstants.SUGGESTION_STATUS_PENDING);
+    }
+
+    @Test
     @DisplayName("Spec#146 - 指摘作成: GPSなし写真は1km超でも成功（上限なし）")
     void testCreateSuggestion_NonExifPhoto_FarAway_Success() {
         // 元の場所から約5000m（GPSなし写真なので上限なし）
         BigDecimal farLat = latOffsetMeters(ORIGINAL_LAT, 5000.0);
-        mockSuccessfulSuggestion(false);
+        mockSuccessfulSuggestion(CodeConstants.LOCATION_SOURCE_MANUAL);
 
         LocationSuggestion result = service.createSuggestion(PHOTO_ID, SUGGESTER_EMAIL, farLat, ORIGINAL_LNG);
 
@@ -799,13 +834,13 @@ public class LocationSuggestionServiceTest {
     /**
      * 距離ガードを通過する正常な指摘作成のモック設定（メール送信まで実行される）。
      *
-     * @param locationFromExif 対象写真が GPS 由来かどうか
+     * @param locationSource 対象写真の撮影場所の出どころ
      */
-    private void mockSuccessfulSuggestion(boolean locationFromExif) {
+    private void mockSuccessfulSuggestion(int locationSource) {
         User suggester = createMockUser(SUGGESTER_ID, SUGGESTER_EMAIL, "指摘ユーザー");
         User owner = createMockUser(OWNER_ID, OWNER_EMAIL, "投稿者");
         Photo photo = createMockPhoto(PHOTO_ID, OWNER_ID, SPOT_ID);
-        photo.setLocationFromExif(locationFromExif);
+        photo.setLocationSource(locationSource);
         Spot spot = createMockSpot(SPOT_ID, ORIGINAL_LAT, ORIGINAL_LNG);
 
         when(userRepository.findByEmail(SUGGESTER_EMAIL)).thenReturn(Optional.of(suggester));

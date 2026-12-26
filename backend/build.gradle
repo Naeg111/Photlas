@@ -48,6 +48,8 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 既定の 512MB では、テストが増えて使い切る寸前になり、ときどきメモリ不足で止まっていたため。
+	maxHeapSize = '1g'
 	// Spec#120: 全テストを test プロファイル(PostgreSQL+PostGIS / application-test.properties)で実行する。
 	// @ActiveProfiles("test") を付けていないテスト(コンテキストロード等)が、既定プロファイルの
 	// 旧 H2 設定や開発用 DB(photlas_dev)に流れないようにするための明示指定。

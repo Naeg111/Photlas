@@ -18,7 +18,7 @@ import {
 /**
  * Spec#65: 位置情報修正の指摘ダイアログ
  * Spec#76: 固定ピン方式に変更
- * Spec#146: 距離バリデーション（30m 下限・GPS 写真は 1km 上限）を追加
+ * Spec#146: 距離バリデーション（30m 下限・写真によっては 1km 上限）を追加
  */
 
 interface LocationSuggestionDialogProps {
@@ -27,8 +27,8 @@ interface LocationSuggestionDialogProps {
   photoId: number
   currentLatitude: number
   currentLongitude: number
-  /** Spec#146: 写真が GPS 由来かどうか。true の場合は上限 1km を適用する */
-  locationFromExif?: boolean
+  /** Spec#165: 指摘できる距離に上限（1km）がある写真か */
+  hasSuggestionDistanceLimit?: boolean
   onSubmit?: (latitude: number, longitude: number) => void | Promise<void>
 }
 
@@ -37,7 +37,7 @@ export function LocationSuggestionDialog({
   onOpenChange,
   currentLatitude,
   currentLongitude,
-  locationFromExif = false,
+  hasSuggestionDistanceLimit = false,
   onSubmit,
 }: Readonly<LocationSuggestionDialogProps>) {
   const { t } = useTranslation()
@@ -55,7 +55,7 @@ export function LocationSuggestionDialog({
     ? geoDistance(currentLatitude, currentLongitude, suggestedLat, suggestedLng)
     : null
   const tooClose = distance !== null && distance < MIN_SUGGESTION_DISTANCE_METERS
-  const tooFar = locationFromExif && distance !== null && distance > MAX_GPS_DISTANCE_METERS
+  const tooFar = hasSuggestionDistanceLimit && distance !== null && distance > MAX_GPS_DISTANCE_METERS
   const distanceError = tooClose
     ? t('location.suggestionTooClose')
     : tooFar

@@ -129,6 +129,24 @@ class UserDataCollectorServiceTest {
     }
 
     @Test
+    @DisplayName("Spec#165 - 撮影場所の出どころと信頼度を返す（照合していない写真の信頼度は null）")
+    void locationSourceIsReturned() {
+        Spot spot = newSpot();
+        Photo matched = newPhoto(spot, "key-matched.jpg", LocalDateTime.of(2026, 11, 11, 14, 30, 0));
+        matched.setLocationSource(1502);
+        matched.setLocationConfidence(1802);
+        photoRepository.save(matched);
+        Photo manual = newPhoto(spot, "key-manual.jpg", LocalDateTime.of(2026, 11, 10, 14, 30, 0));
+        manual.setLocationSource(1503);
+        photoRepository.save(manual);
+
+        UserExportData data = userDataCollectorService.collectFor(user.getId());
+
+        assertThat(data.photos()).extracting(PhotoInfo::locationSource).containsExactly(1502, 1503);
+        assertThat(data.photos()).extracting(PhotoInfo::locationConfidence).containsExactly(1802, null);
+    }
+
+    @Test
     @DisplayName("Spec#108 - LocationSuggestion は本人が出したもののみ含まれる")
     void locationSuggestionsOnlyOwnSuggestions() {
         Spot spot = newSpot();

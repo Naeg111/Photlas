@@ -35,6 +35,8 @@ public record PhotoInfo(
         Integer shotAtOffsetSource,
         BigDecimal latitude,
         BigDecimal longitude,
+        Integer locationSource,
+        Integer locationConfidence,
         Integer weather,
         Integer timeOfDay,
         Integer deviceType,

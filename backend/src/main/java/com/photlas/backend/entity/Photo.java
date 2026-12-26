@@ -113,9 +113,19 @@ public class Photo {
     private boolean publishedByAi = false;
 
     /**
-     * Spec#146: 撮影場所が写真の EXIF GPS 由来かどうか。
-     * true の場合、撮影場所指摘は元の場所から 1km 以内に制限される（GPS 写真は位置がおおむね正しいため）。
-     * false（既定値・GPS なし写真）の場合は指摘の距離上限なし。
+     * Spec#165: 撮影場所の出どころ（CodeConstants.LOCATION_SOURCE_*）。
+     * 投稿したあとに、撮影場所の指摘を受け入れて場所が変わっても、変えない。
+     */
+    @Column(name = "location_source", nullable = false)
+    private Integer locationSource = CodeConstants.LOCATION_SOURCE_MANUAL;
+
+    /** Spec#165: 照合で決めた場所の信頼度（CodeConstants.LOCATION_CONFIDENCE_*）。照合していない写真は null。 */
+    @Column(name = "location_confidence")
+    private Integer locationConfidence;
+
+    /**
+     * Spec#146: 撮影場所が写真の EXIF GPS 由来かどうか。locationSource が EXIF の GPS のときだけ true。
+     * 指摘の距離の上限は、照合の写真にも付けるため、この値ではなく locationSource で決める（Spec#165）。
      */
     @Column(name = "location_from_exif", nullable = false)
     private Boolean locationFromExif = false;
@@ -383,6 +393,22 @@ public class Photo {
 
     public void setLqipDataUrl(String lqipDataUrl) {
         this.lqipDataUrl = lqipDataUrl;
+    }
+
+    public Integer getLocationSource() {
+        return locationSource;
+    }
+
+    public void setLocationSource(Integer locationSource) {
+        this.locationSource = locationSource;
+    }
+
+    public Integer getLocationConfidence() {
+        return locationConfidence;
+    }
+
+    public void setLocationConfidence(Integer locationConfidence) {
+        this.locationConfidence = locationConfidence;
     }
 
     public Boolean getLocationFromExif() {

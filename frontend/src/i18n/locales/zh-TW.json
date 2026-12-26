@@ -448,7 +448,7 @@
     "languageSwitch": "切換語言",
     "languageSwitchText": "從選單下方的語言切換器,可在日文、英文、韓文、中文(簡體、繁體)5 種語言之間切換。",
     "suggestLocation": "拍攝地點修正建議",
-    "suggestLocationText": "拍攝地點有誤的照片，可指出距原地點 30m 以上的正確位置。帶有 GPS 位置資訊的照片，只能在距原地點 1km 以內的範圍內指出。",
+    "suggestLocationText": "拍攝地點有誤的照片，可指出距原地點 30m 以上的正確位置。部分照片只能在距原地點 1km 以內的範圍內指出。",
     "report": "檢舉不當貼文",
     "reportText1": "從照片詳細畫面,可檢舉不當內容或有問題的貼文。檢舉內容將由營運方進行確認。",
     "reportText2": "另外,我們在發布時會進行自動偵測,可能不當的照片會事先封鎖,但仍可能有遺漏。"
@@ -566,7 +566,7 @@
     "SUGGESTION_OWN_PHOTO": "無法對自己的照片提出位置建議。",
     "SUGGESTION_ALREADY_SENT": "您已對這張照片提出過位置建議。",
     "SUGGESTION_TOO_CLOSE": "請指定距原拍攝地點 30 公尺以上的位置。",
-    "SUGGESTION_TOO_FAR": "這張照片帶有 GPS 位置資訊，請指定距原拍攝地點 1 公里以內的位置。",
+    "SUGGESTION_TOO_FAR": "這張照片的拍攝地點，請指定在距原地點 1km 以內。",
     "SUGGESTION_ALREADY_RESOLVED": "此位置建議已處理。",
     "PHOTO_UNDER_REVIEW": "這張照片正在審核中，無法操作。",
     "PHOTO_DELETED": "這張照片已被刪除，無法操作。",

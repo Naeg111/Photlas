@@ -8,6 +8,8 @@ import type { KeywordTag } from '../components/KeywordSection'
 import {
   CATEGORY_LABELS,
   DEVICE_TYPE_SMARTPHONE,
+  LOCATION_SOURCE_EXIF_GPS,
+  LOCATION_SOURCE_MANUAL,
   SHOT_AT_OFFSET_SOURCE_EXIF,
 } from './codeConstants'
 import { PHOTO_BATCH } from './constants'
@@ -393,7 +395,7 @@ export function toCreatePhotoRequest(draft: PhotoDraft, s3ObjectKey: string): Cr
     cropCenterX: draft.crop.centerX,
     cropCenterY: draft.crop.centerY,
     cropZoom: draft.crop.zoom,
-    locationFromExif: isLocationFromExif(draft),
+    locationSource: isLocationFromExif(draft) ? LOCATION_SOURCE_EXIF_GPS : LOCATION_SOURCE_MANUAL,
     // Spec#135: 送らないと photo_tags に保存されない
     tagIds: tagIds.length > 0 ? tagIds : undefined,
     aiOriginatedTagIds: tagIds.length > 0 ? aiTagIds : undefined,
