@@ -1,5 +1,5 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "./ui/sheet";
-import { User, Settings, FileText, Shield, LogOut, /* Heart, */ LogIn, CircleHelp, UserX, BookOpen, Bell, Mail, Compass } from "lucide-react";
+import { User, Settings, FileText, Shield, LogOut, /* Heart, */ LogIn, CircleHelp, UserX, BookOpen, Bell, Mail, Compass, Footprints, QrCode } from "lucide-react";
 import { Button } from "./ui/button";
 import { Separator } from "./ui/separator";
 import { Switch } from "./ui/switch";
@@ -23,6 +23,10 @@ interface TopMenuPanelProps {
   onAboutClick: () => void;
   onHowToUseClick: () => void;
   onContactClick: () => void;
+  /** Spec#164: 位置の記録の一覧を開く。記録を使えない環境では渡さない（項目を出さない） */
+  onRecordedTracksClick?: () => void;
+  /** Spec#165: 時刻合わせ QR を開く。記録を使えない環境では渡さない（項目を出さない） */
+  onTimeQrClick?: () => void;
   /** Spec#115: 方角インジケーター ON/OFF 状態 */
   headingIndicatorEnabled: boolean;
   /** Spec#115: 方角インジケーター ON/OFF 切替（OS 許可リクエストを含む） */
@@ -47,6 +51,8 @@ export function TopMenuPanel({
   onAboutClick,
   onHowToUseClick,
   onContactClick,
+  onRecordedTracksClick,
+  onTimeQrClick,
   headingIndicatorEnabled,
   onHeadingIndicatorChange,
   headingIndicatorAvailable = true,
@@ -100,6 +106,23 @@ export function TopMenuPanel({
                   {t('menu.accountSettings')}
                 </Button>
                 <Separator />
+                {onRecordedTracksClick && (
+                  <>
+                    <Button
+                      data-recording
+                      variant="ghost"
+                      className="justify-start gap-3"
+                      onClick={() => {
+                        onRecordedTracksClick();
+                        onOpenChange(false);
+                      }}
+                    >
+                      <Footprints className="w-5 h-5" />
+                      {t('recording.tracks.title')}
+                    </Button>
+                    <Separator />
+                  </>
+                )}
                 {isAdmin && onModerationClick && (
                   <>
                     <Button
@@ -156,6 +179,23 @@ export function TopMenuPanel({
                 >
                   <LogIn className="w-5 h-5" />
                   {t('common.login')}
+                </Button>
+                <Separator />
+              </>
+            )}
+            {onTimeQrClick && (
+              <>
+                <Button
+                  data-recording
+                  variant="ghost"
+                  className="justify-start gap-3"
+                  onClick={() => {
+                    onTimeQrClick();
+                    onOpenChange(false);
+                  }}
+                >
+                  <QrCode className="w-5 h-5" />
+                  {t('recording.timeQr.title')}
                 </Button>
                 <Separator />
               </>

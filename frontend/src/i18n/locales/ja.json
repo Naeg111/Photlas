@@ -825,5 +825,87 @@
     "actionTaken": {
       "removed": "削除"
     }
+  },
+  "recording": {
+    "button": "位置を記録する",
+    "buttonRecording": "記録中",
+    "buttonRecordingLabel": "記録中 {{time}}",
+    "intro": {
+      "title": "撮影中の位置を記録します",
+      "stored": "記録はこのスマートフォンの中だけに保存され、運営には送られません。",
+      "sent": "投稿すると、写真の撮影場所、撮影時刻の時差などが送られます。",
+      "expires": "記録は、終了後30日を過ぎると、次回本アプリを開いた際に削除されます。",
+      "erased": "ログアウトした際、ログインが切れた際、退会した際にも、全て削除されます。",
+      "cancel": "やめる",
+      "start": "記録を始める"
+    },
+    "screen": {
+      "title": "位置を記録しています",
+      "description": "記録の経過時間と、停止のボタンがあります。",
+      "elapsed": "経過時間",
+      "points": "記録した地点の数",
+      "openTimeQr": "時刻合わせ用の QR コードを表示",
+      "stop": "記録を停止する"
+    },
+    "stopConfirm": {
+      "title": "記録を止めますか？",
+      "description": "止めた記録を再開することはできません。",
+      "confirm": "止める"
+    },
+    "timeQr": {
+      "title": "時刻合わせ用の QR コード",
+      "instruction": "お使いのカメラで、この QR コードを1枚撮影してください。カメラの時計のずれを補正するために使います。",
+      "alt": "時刻合わせ用の QR コード",
+      "failed": "QR コードを表示できませんでした。",
+      "later": "あとで"
+    },
+    "refusal": {
+      "title": "記録を開始できません",
+      "locationDenied": "位置情報の利用が許可されていません。設定で、位置情報の利用を許可してください。",
+      "preciseLocationOff": "正確な位置情報の利用が許可されていません。設定で、「正確な位置情報」をオンにしてください。",
+      "batteryLow": "電池の残量が20%以下です。充電しながらであれば、開始できます。",
+      "storageLow": "スマートフォンの空き容量が不足しています。",
+      "cannotSave": "記録を保存できませんでした。時間をおいて、もう一度お試しください。",
+      "openSettings": "設定を開く"
+    },
+    "notice": {
+      "title": "位置の記録についてのお知らせ",
+      "timeLimit": "開始から12時間が経過したため、記録を停止しました。",
+      "battery": "電池の残量が少なくなったため、記録を停止しました。",
+      "interrupted": "アプリが終了したため、記録が途中で停止しました。",
+      "cannotSave": "記録を保存できなくなったため、記録を停止しました。スマートフォンの空き容量をご確認ください。",
+      "locationSettingsChanged": "位置情報の設定が変更されたため、記録を停止しました。",
+      "simulatedLocation": "不正な位置が検出されたため、記録を停止しました。",
+      "loginExpired": "ログインが切れたため、記録を停止し、保存されていた記録を全て削除しました。",
+      "unreadable": "保存されていた記録を読み込めなくなったため、全て削除しました。"
+    },
+    "tracks": {
+      "title": "位置の記録",
+      "description": "保存されている位置の記録の一覧です。",
+      "empty": "位置の記録はありません。",
+      "failed": "位置の記録を読み込めませんでした。",
+      "summary": "記録時間 {{time}}・{{points}}地点",
+      "recording": "記録中",
+      "endReason": "停止の理由: {{reason}}",
+      "delete": "{{date}} の記録を削除",
+      "deleteAll": "全て削除",
+      "deleteConfirmTitle": "この記録を削除しますか？",
+      "deleteAllConfirmTitle": "全ての記録を削除しますか？",
+      "deleteConfirmDescription": "まだ投稿していない写真の撮影地点を入力できず、投稿できなくなる場合があります。",
+      "deleteFailed": "位置の記録を削除できませんでした。"
+    },
+    "endReason": {
+      "timeLimit": "12時間の経過",
+      "battery": "電池の残量の低下",
+      "interrupted": "アプリの終了",
+      "cannotSave": "保存の失敗",
+      "locationSettingsChanged": "位置情報の設定の変更",
+      "simulatedLocation": "不正な位置"
+    },
+    "lossConfirm": {
+      "title": "位置の記録も削除されます",
+      "description": "このまま続けると、スマートフォンに保存されている位置の記録が全て削除されます。まだ投稿していない写真の撮影地点を入力できず、投稿できなくなる場合があります。",
+      "confirm": "続ける"
+    }
   }
 }

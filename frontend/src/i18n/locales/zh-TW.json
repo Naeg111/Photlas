@@ -825,5 +825,87 @@
     "actionTaken": {
       "removed": "刪除"
     }
+  },
+  "recording": {
+    "button": "記錄位置",
+    "buttonRecording": "記錄中",
+    "buttonRecordingLabel": "記錄中 {{time}}",
+    "intro": {
+      "title": "記錄拍攝過程中的位置",
+      "stored": "記錄僅保存在此智慧型手機中，不會傳送給營運方。",
+      "sent": "發布時，會傳送照片的拍攝地點、拍攝時間的時差等資訊。",
+      "expires": "記錄結束超過30天後，將在您下次開啟本應用程式時刪除。",
+      "erased": "登出、登入失效以及刪除帳號時，記錄也會全部刪除。",
+      "cancel": "取消",
+      "start": "開始記錄"
+    },
+    "screen": {
+      "title": "正在記錄位置",
+      "description": "顯示已記錄的時間和停止按鈕。",
+      "elapsed": "經過時間",
+      "points": "已記錄的地點數",
+      "openTimeQr": "顯示用於校準時間的 QR 碼",
+      "stop": "停止記錄"
+    },
+    "stopConfirm": {
+      "title": "要停止記錄嗎？",
+      "description": "停止後無法繼續此次記錄。",
+      "confirm": "停止"
+    },
+    "timeQr": {
+      "title": "用於校準時間的 QR 碼",
+      "instruction": "請用您的相機拍攝一張此 QR 碼的照片。它用於校正相機時鐘的誤差。",
+      "alt": "用於校準時間的 QR 碼",
+      "failed": "無法顯示 QR 碼。",
+      "later": "稍後"
+    },
+    "refusal": {
+      "title": "無法開始記錄",
+      "locationDenied": "未允許使用位置資訊。請在設定中允許使用位置資訊。",
+      "preciseLocationOff": "未允許使用精確位置。請在設定中開啟「精確位置」。",
+      "batteryLow": "電池電量在20%以下。充電時可以開始記錄。",
+      "storageLow": "智慧型手機的可用空間不足。",
+      "cannotSave": "無法儲存記錄。請稍後再試。",
+      "openSettings": "開啟設定"
+    },
+    "notice": {
+      "title": "關於位置記錄的通知",
+      "timeLimit": "自開始已過12小時，記錄已停止。",
+      "battery": "電池電量不足，記錄已停止。",
+      "interrupted": "由於應用程式已關閉，記錄中途停止。",
+      "cannotSave": "無法繼續儲存記錄，記錄已停止。請確認智慧型手機的可用空間。",
+      "locationSettingsChanged": "位置資訊的設定已變更，記錄已停止。",
+      "simulatedLocation": "偵測到無效的位置，記錄已停止。",
+      "loginExpired": "登入已失效，記錄已停止，已儲存的記錄已全部刪除。",
+      "unreadable": "無法讀取已儲存的記錄，已全部刪除。"
+    },
+    "tracks": {
+      "title": "位置記錄",
+      "description": "已儲存的位置記錄清單。",
+      "empty": "沒有位置記錄。",
+      "failed": "無法載入位置記錄。",
+      "summary": "記錄時間 {{time}}・{{points}}個地點",
+      "recording": "記錄中",
+      "endReason": "停止原因：{{reason}}",
+      "delete": "刪除 {{date}} 的記錄",
+      "deleteAll": "全部刪除",
+      "deleteConfirmTitle": "要刪除此記錄嗎？",
+      "deleteAllConfirmTitle": "要刪除全部記錄嗎？",
+      "deleteConfirmDescription": "尚未發布的照片可能會因無法輸入拍攝地點而無法發布。",
+      "deleteFailed": "無法刪除位置記錄。"
+    },
+    "endReason": {
+      "timeLimit": "已過12小時",
+      "battery": "電池電量不足",
+      "interrupted": "應用程式已關閉",
+      "cannotSave": "儲存失敗",
+      "locationSettingsChanged": "位置資訊設定已變更",
+      "simulatedLocation": "無效的位置"
+    },
+    "lossConfirm": {
+      "title": "位置記錄也會被刪除",
+      "description": "如果繼續，儲存在智慧型手機中的位置記錄將全部刪除。尚未發布的照片可能會因無法輸入拍攝地點而無法發布。",
+      "confirm": "繼續"
+    }
   }
 }
