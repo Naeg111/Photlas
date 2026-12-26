@@ -5,17 +5,24 @@
  */
 
 import type { KeywordTag } from '../components/KeywordSection'
+import type { MatchConfidence, PhotoMatch } from '../native/photoMatching'
 import {
   CATEGORY_LABELS,
   DEVICE_TYPE_SMARTPHONE,
+  LOCATION_CONFIDENCE_HIGH,
+  LOCATION_CONFIDENCE_LOW,
+  LOCATION_CONFIDENCE_MEDIUM,
   LOCATION_SOURCE_EXIF_GPS,
   LOCATION_SOURCE_MANUAL,
+  LOCATION_SOURCE_RECORDING,
+  SHOT_AT_OFFSET_SOURCE_CAMERA_CLOCK,
   SHOT_AT_OFFSET_SOURCE_EXIF,
 } from './codeConstants'
 import { PHOTO_BATCH } from './constants'
 import type { ExifData } from './extractExif'
 import { geoDistance, MAX_GPS_DISTANCE_METERS } from './geoDistance'
 import type { PhotoAnalyzeResponse, SuggestedTag } from './photoAnalyzeApi'
+import type { PhotoFile } from './photoFile'
 import type { CreatePhotoRequest } from './photoPostingApi'
 
 export interface LatLng {
@@ -78,8 +85,10 @@ export interface AiFilledValues {
 
 export interface PhotoDraft {
   id: string
-  file: File
+  file: PhotoFile
   exif: ExifData
+  /** 位置の記録から推定した結果（アプリだけ。Spec#165）。GPS のある写真などは null */
+  match: PhotoMatch | null
   thumbnail: PhotoThumbnail
   position: LatLng | null
   placeName: string
@@ -131,7 +140,7 @@ const KEYWORD_PRIORITY: readonly KeywordSource[] = ['user', 'common', 'ai']
 
 interface NewPhoto {
   id: string
-  file: File
+  file: PhotoFile
   exif: ExifData
   thumbnail: PhotoThumbnail
 }
@@ -141,6 +150,7 @@ export function createPhotoDraft({ id, file, exif, thumbnail }: NewPhoto): Photo
     id,
     file,
     exif,
+    match: null,
     thumbnail,
     position: getGpsPosition(exif),
     placeName: '',
@@ -164,6 +174,21 @@ function getGpsPosition(exif: ExifData): LatLng | null {
   return { lat: exif.latitude, lng: exif.longitude }
 }
 
+/** 自動で入れた撮影場所（写真の GPS か、位置の記録から推定した場所）。ここから1km まで動かせる */
+function getOriginPosition(draft: PhotoDraft): LatLng | null {
+  return draft.match ? { lat: draft.match.latitude, lng: draft.match.longitude } : getGpsPosition(draft.exif)
+}
+
+/** 推定した撮影場所を入れる。推定し直したときは、動かしたピンも新しい場所に戻す */
+export function applyPhotoMatch(draft: PhotoDraft, match: PhotoMatch): PhotoDraft {
+  return { ...draft, match, position: { lat: match.latitude, lng: match.longitude } }
+}
+
+/** 撮影日時。推定した写真は、カメラの時計のずれを直した、撮影した場所の時刻 */
+export function getTakenAt(draft: PhotoDraft): string {
+  return draft.match?.takenAt ?? draft.exif.takenAt
+}
+
 /** 撮影場所の初めの値が、写真の GPS から入ったか（Spec#146） */
 export function isLocationFromExif(draft: PhotoDraft): boolean {
   return getGpsPosition(draft.exif) !== null
@@ -172,12 +197,13 @@ export function isLocationFromExif(draft: PhotoDraft): boolean {
 /** 撮影日時の古い順に並べる。takenAt は桁のそろった文字列なので、文字列のまま比べられる */
 export function sortByTakenAt(drafts: readonly PhotoDraft[]): PhotoDraft[] {
   return [...drafts].sort((a, b) => {
-    if (a.exif.takenAt === b.exif.takenAt) return 0
-    return a.exif.takenAt < b.exif.takenAt ? -1 : 1
+    const [takenAt, other] = [getTakenAt(a), getTakenAt(b)]
+    if (takenAt === other) return 0
+    return takenAt < other ? -1 : 1
   })
 }
 
-export function isSamePhoto(draft: Pick<PhotoDraft, 'file' | 'exif'>, file: File, takenAt: string): boolean {
+export function isSamePhoto(draft: Pick<PhotoDraft, 'file' | 'exif'>, file: PhotoFile, takenAt: string): boolean {
   return draft.file.name === file.name && draft.file.size === file.size && draft.exif.takenAt === takenAt
 }
 
@@ -189,11 +215,11 @@ export function getMissingFields(draft: PhotoDraft): MissingFields {
   }
 }
 
-/** Spec#146: GPS のある写真で、指定した場所が GPS から1km を超えているか */
-export function isTooFarFromGps(draft: PhotoDraft): boolean {
-  const gps = getGpsPosition(draft.exif)
-  if (!gps || !draft.position) return false
-  return geoDistance(gps.lat, gps.lng, draft.position.lat, draft.position.lng) > MAX_GPS_DISTANCE_METERS
+/** Spec#146・Spec#165: 指定した場所が、写真の GPS か推定した場所から1km を超えているか */
+export function isTooFarFromOrigin(draft: PhotoDraft): boolean {
+  const origin = getOriginPosition(draft)
+  if (!origin || !draft.position) return false
+  return geoDistance(origin.lat, origin.lng, draft.position.lat, draft.position.lng) > MAX_GPS_DISTANCE_METERS
 }
 
 /** AI が埋める項目（カテゴリー・天気・詳細カテゴリー）に、空のものがあるか */
@@ -213,7 +239,7 @@ export function isLockedDraft(draft: PhotoDraft): boolean {
 /** 「投稿する」（解析）へ進める写真か。カテゴリーは、空でも AI が埋める */
 export function isReadyToAnalyze(draft: PhotoDraft): boolean {
   const missing = getMissingFields(draft)
-  return !missing.location && !missing.deviceType && !isTooFarFromGps(draft)
+  return !missing.location && !missing.deviceType && !isTooFarFromOrigin(draft)
 }
 
 /** 必須の項目がそろい、送れる写真か */
@@ -365,6 +391,42 @@ function pickSuggestedTags(suggested: SuggestedTag[], allTags: readonly KeywordT
     .slice(0, PHOTO_BATCH.MAX_KEYWORDS)
 }
 
+const LOCATION_CONFIDENCE_CODES: Readonly<Record<MatchConfidence, number>> = {
+  high: LOCATION_CONFIDENCE_HIGH,
+  medium: LOCATION_CONFIDENCE_MEDIUM,
+  low: LOCATION_CONFIDENCE_LOW,
+}
+
+type LocationFields = Pick<CreatePhotoRequest, 'locationSource' | 'locationConfidence'>
+type TakenAtFields = Pick<CreatePhotoRequest, 'takenAt' | 'takenAtOffsetMinutes' | 'takenAtOffsetSource'>
+
+/** 場所をどう決めたか。ピンを動かしても変えない */
+function toLocationFields(draft: PhotoDraft): LocationFields {
+  if (draft.match) {
+    return {
+      locationSource: LOCATION_SOURCE_RECORDING,
+      locationConfidence: LOCATION_CONFIDENCE_CODES[draft.match.confidence],
+    }
+  }
+  return { locationSource: isLocationFromExif(draft) ? LOCATION_SOURCE_EXIF_GPS : LOCATION_SOURCE_MANUAL }
+}
+
+function toTakenAtFields({ exif, match }: PhotoDraft): TakenAtFields {
+  if (match) {
+    return {
+      takenAt: match.takenAt,
+      takenAtOffsetMinutes: match.offsetMinutes,
+      takenAtOffsetSource: match.isOffsetFromPhoto ? SHOT_AT_OFFSET_SOURCE_EXIF : SHOT_AT_OFFSET_SOURCE_CAMERA_CLOCK,
+    }
+  }
+  const hasOffset = exif.takenAtOffsetMinutes !== undefined
+  return {
+    takenAt: exif.takenAt,
+    takenAtOffsetMinutes: exif.takenAtOffsetMinutes,
+    takenAtOffsetSource: hasOffset ? SHOT_AT_OFFSET_SOURCE_EXIF : undefined,
+  }
+}
+
 /** 投稿 API に送る形にする。場所のない写真は送れない（呼ぶ前に isReadyToSend で確かめる） */
 export function toCreatePhotoRequest(draft: PhotoDraft, s3ObjectKey: string): CreatePhotoRequest {
   const { exif, position, category } = draft
@@ -372,13 +434,10 @@ export function toCreatePhotoRequest(draft: PhotoDraft, s3ObjectKey: string): Cr
 
   const tagIds = draft.keywords.map((keyword) => keyword.tagId)
   const aiTagIds = draft.keywords.filter(({ source }) => source === 'ai').map(({ tagId }) => tagId)
-  const hasOffset = exif.takenAtOffsetMinutes !== undefined
   return {
     s3ObjectKey,
     placeName: draft.placeName || undefined,
-    takenAt: exif.takenAt,
-    takenAtOffsetMinutes: exif.takenAtOffsetMinutes,
-    takenAtOffsetSource: hasOffset ? SHOT_AT_OFFSET_SOURCE_EXIF : undefined,
+    ...toTakenAtFields(draft),
     latitude: position.lat,
     longitude: position.lng,
     categories: [category],
@@ -395,7 +454,7 @@ export function toCreatePhotoRequest(draft: PhotoDraft, s3ObjectKey: string): Cr
     cropCenterX: draft.crop.centerX,
     cropCenterY: draft.crop.centerY,
     cropZoom: draft.crop.zoom,
-    locationSource: isLocationFromExif(draft) ? LOCATION_SOURCE_EXIF_GPS : LOCATION_SOURCE_MANUAL,
+    ...toLocationFields(draft),
     // Spec#135: 送らないと photo_tags に保存されない
     tagIds: tagIds.length > 0 ? tagIds : undefined,
     aiOriginatedTagIds: tagIds.length > 0 ? aiTagIds : undefined,

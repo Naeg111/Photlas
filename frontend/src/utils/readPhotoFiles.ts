@@ -6,6 +6,7 @@ import { PHOTO_BATCH, PHOTO_UPLOAD } from './constants'
 import { createPhotoThumbnail } from './createPhotoThumbnail'
 import { extractExif, type ExifData, type PhotoRejectReason } from './extractExif'
 import { createPhotoDraft, isSamePhoto, type PhotoDraft } from './photoDraft'
+import { openPhotoFile, type PhotoFile } from './photoFile'
 import { runWithConcurrency } from './runWithConcurrency'
 
 let lastDraftId = 0
@@ -20,7 +21,7 @@ function createDraftId(): string {
 export type PhotoFileRejectReason = PhotoRejectReason | 'file_size' | 'file_format' | 'duplicate'
 
 export interface RejectedPhotoFile {
-  file: File
+  file: PhotoFile
   reason: PhotoFileRejectReason
 }
 
@@ -37,7 +38,7 @@ export interface ReadPhotoFilesResult {
  * @param maxCount あと何枚まで追加できるか
  */
 export async function readPhotoFiles(
-  files: readonly File[],
+  files: readonly PhotoFile[],
   existing: readonly PhotoDraft[],
   maxCount: number
 ): Promise<ReadPhotoFilesResult> {
@@ -46,7 +47,7 @@ export async function readPhotoFiles(
   const known: Pick<PhotoDraft, 'file' | 'exif'>[] = [...existing]
   const isOverLimit = () => drafts.length > maxCount
 
-  const read = async (file: File) => {
+  const read = async (file: PhotoFile) => {
     const result = await readPhotoFile(file, known)
     if (typeof result === 'string') rejected.push({ file, reason: result })
     else drafts.push(result)
@@ -60,24 +61,30 @@ export async function readPhotoFiles(
 
 /** @param known 重複を確かめる相手。使えると分かった写真を、ここに足していく */
 async function readPhotoFile(
-  file: File,
+  file: PhotoFile,
   known: Pick<PhotoDraft, 'file' | 'exif'>[]
 ): Promise<PhotoDraft | PhotoFileRejectReason> {
   if (file.size > PHOTO_UPLOAD.MAX_FILE_SIZE) return 'file_size'
   if (!(PHOTO_UPLOAD.ALLOWED_FILE_TYPES as readonly string[]).includes(file.type)) return 'file_format'
 
-  const result = await extractExif(file)
+  const content = await openPhotoFile(file).catch(() => null)
+  if (!content) return 'broken_file'
+  const result = await extractExif(content)
   if (result.status === 'rejected') return result.reason
   if (known.some((photo) => isSamePhoto(photo, file, result.exif.takenAt))) return 'duplicate'
   // 縮小画像ができるのを待たずに足す。待つと、同時に読み取っている同じ写真を見逃すため
   known.push({ file, exif: result.exif })
 
-  return createDraft(file, result.exif)
+  return createDraft(file, content, result.exif)
 }
 
-async function createDraft(file: File, exif: ExifData): Promise<PhotoDraft | PhotoFileRejectReason> {
+async function createDraft(
+  file: PhotoFile,
+  content: File,
+  exif: ExifData
+): Promise<PhotoDraft | PhotoFileRejectReason> {
   try {
-    const thumbnail = await createPhotoThumbnail(file)
+    const thumbnail = await createPhotoThumbnail(content)
     return createPhotoDraft({ id: createDraftId(), file, exif, thumbnail })
   } catch {
     // 表示できない写真は、送る前の描き直しも必ず失敗する

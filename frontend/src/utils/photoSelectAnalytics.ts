@@ -6,11 +6,12 @@
  * 写真・ファイル名・撮影日時の値は送らない。
  */
 import type { PhotoRejectReason } from './extractExif'
+import type { PhotoFile } from './photoFile'
 
 /**
  * Spec#162: まとめて何枚も弾いたときは、理由とファイルの形式が同じ写真を1件にまとめ、枚数を入れて送る。
  */
-export function trackPhotoSelectRejected(rejected: readonly { reason: PhotoRejectReason; file: File }[]): void {
+export function trackPhotoSelectRejected(rejected: readonly { reason: PhotoRejectReason; file: PhotoFile }[]): void {
   // 広告ブロッカーなどで gtag がない場合は何もしない（aiPrefillAnalytics と同じ）
   if (typeof gtag !== 'function') return
 

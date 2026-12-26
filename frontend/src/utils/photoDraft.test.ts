@@ -4,18 +4,20 @@ import type { PhotoAnalyzeResponse } from './photoAnalyzeApi'
 import {
   applyAiValues,
   applyCommonValues,
+  applyPhotoMatch,
   createPhotoDraft,
   editPhotoDraft,
   getMissingFields,
   hasAiFilledField,
   isSamePhoto,
-  isTooFarFromGps,
+  isTooFarFromOrigin,
   needsAnalysis,
   sortByTakenAt,
   toCreatePhotoRequest,
   type CommonValues,
   type PhotoDraft,
 } from './photoDraft'
+import { filledDraft, photoMatch, readyDraft } from '../test/photoBatch'
 import { DEVICE_TYPE_SLR, DEVICE_TYPE_SMARTPHONE, WEATHER_RAIN, WEATHER_SUNNY } from './codeConstants'
 import type { ExifData } from './extractExif'
 
@@ -93,17 +95,17 @@ describe('並び順と同じ写真の判定', () => {
   })
 })
 
-describe('isTooFarFromGps', () => {
+describe('isTooFarFromOrigin', () => {
   const gps = { latitude: TOKYO_STATION.lat, longitude: TOKYO_STATION.lng }
 
   it('GPS から1km を超えた場所だけを、遠すぎるとする', () => {
-    expect(isTooFarFromGps(draft({}, gps))).toBe(false)
-    expect(isTooFarFromGps(draft({ position: { lat: 35.689, lng: TOKYO_STATION.lng } }, gps))).toBe(false)
-    expect(isTooFarFromGps(draft({ position: { lat: 35.691, lng: TOKYO_STATION.lng } }, gps))).toBe(true)
+    expect(isTooFarFromOrigin(draft({}, gps))).toBe(false)
+    expect(isTooFarFromOrigin(draft({ position: { lat: 35.689, lng: TOKYO_STATION.lng } }, gps))).toBe(false)
+    expect(isTooFarFromOrigin(draft({ position: { lat: 35.691, lng: TOKYO_STATION.lng } }, gps))).toBe(true)
   })
 
   it('GPS のない写真には、距離の制限がない', () => {
-    expect(isTooFarFromGps(draft({ position: { lat: 0, lng: 0 } }))).toBe(false)
+    expect(isTooFarFromOrigin(draft({ position: { lat: 0, lng: 0 } }))).toBe(false)
   })
 })
 
@@ -290,6 +292,52 @@ describe('AI が埋めた値の記録（計測用）', () => {
       { category: '動物' }
     )
     expect(photo.aiValues).toEqual({ category: '夜景', weather: null, tagIds: [2, 3, 1] })
+  })
+})
+
+describe('Spec#165 - 位置の記録から撮影場所を推定した写真', () => {
+  const matched = (overrides = {}) => applyPhotoMatch(filledDraft('a', { position: null }), photoMatch('p1', overrides))
+
+  it('推定した場所を撮影場所にし、1km まで動かせる', () => {
+    const draft = matched()
+    expect(draft.position).toEqual({ lat: 25.033, lng: 121.5654 })
+    expect(isTooFarFromOrigin(draft)).toBe(false)
+    expect(isTooFarFromOrigin({ ...draft, position: { lat: 25.041, lng: 121.5654 } })).toBe(false)
+    expect(isTooFarFromOrigin({ ...draft, position: { lat: 25.043, lng: 121.5654 } })).toBe(true)
+  })
+
+  it('推定し直したら、動かしたピンも新しい場所に戻す。入力した内容は残す', () => {
+    const moved = editPhotoDraft(matched(), { position: { lat: 25.034, lng: 121.5654 }, placeName: '台北101' })
+    const again = applyPhotoMatch(moved, photoMatch('p1', { latitude: 25.05 }))
+    expect(again.position).toEqual({ lat: 25.05, lng: 121.5654 })
+    expect(again.placeName).toBe('台北101')
+  })
+
+  it('撮影日時は、カメラの時計ではなく、現地の時刻で並べる', () => {
+    // カメラの時計では14:30（日本時間）だが、現地では13:30
+    const camera = matched()
+    const phone = readyDraft('b', {}, { takenAt: '2025-11-11T14:00:00' })
+    expect(sortByTakenAt([phone, camera]).map(({ id }) => id)).toEqual(['a', 'b'])
+  })
+
+  it('出どころと信頼度、現地の撮影日時と時差を送る。動かしても、出どころは変えない', () => {
+    const draft = editPhotoDraft(matched(), { position: { lat: 25.034, lng: 121.5654 } })
+    expect(toCreatePhotoRequest(draft, 'uploads/1/a.jpg')).toMatchObject({
+      latitude: 25.034,
+      takenAt: '2025-11-11T13:30:00',
+      takenAtOffsetMinutes: 480,
+      takenAtOffsetSource: 1602,
+      locationSource: 1502,
+      locationConfidence: 1801,
+    })
+  })
+
+  it.each([['high', 1801], ['medium', 1802], ['low', 1803]] as const)('信頼度 %s は %i で送る', (confidence, code) => {
+    expect(toCreatePhotoRequest(matched({ confidence }), 'key').locationConfidence).toBe(code)
+  })
+
+  it('実際の時刻を写真の時差の記録で決めたときは、出どころを 1601 にする', () => {
+    expect(toCreatePhotoRequest(matched({ isOffsetFromPhoto: true }), 'key').takenAtOffsetSource).toBe(1601)
   })
 })
 

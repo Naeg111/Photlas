@@ -17,7 +17,9 @@
  * 1100番台: Report.target_type
  * 1200番台: LocationSuggestion.status
  * 1300番台: Violation.action_taken
+ * 1500番台: Photo.location_source
  * 1600番台: Photo.shot_at_offset_source
+ * 1800番台: Photo.location_confidence
  */
 
 // ========== 100番台: User.role ==========
@@ -102,12 +104,21 @@ export const ACTION_TAKEN_REMOVED = 1301
 // ========== 1500番台: Photo.location_source（Spec#165） ==========
 /** 写真の EXIF の GPS */
 export const LOCATION_SOURCE_EXIF_GPS = 1501
+/** 位置の記録から推定した（アプリだけ） */
+export const LOCATION_SOURCE_RECORDING = 1502
 /** 投稿者が地図で選んだ */
 export const LOCATION_SOURCE_MANUAL = 1503
 
 // ========== 1600番台: Photo.shot_at_offset_source（Spec#161） ==========
 /** 写真の EXIF の OffsetTimeOriginal */
 export const SHOT_AT_OFFSET_SOURCE_EXIF = 1601
+/** 時刻合わせ QR・利用者の答え・カメラごとのいつもの時刻（Spec#165） */
+export const SHOT_AT_OFFSET_SOURCE_CAMERA_CLOCK = 1602
+
+// ========== 1800番台: Photo.location_confidence（Spec#165） ==========
+export const LOCATION_CONFIDENCE_HIGH = 1801
+export const LOCATION_CONFIDENCE_MEDIUM = 1802
+export const LOCATION_CONFIDENCE_LOW = 1803
 
 // ========== 表示文字列マッピング ==========
 

@@ -4,9 +4,14 @@ import { Camera } from 'lucide-react'
 import { useTapUndo } from '../hooks/useTapUndo'
 import { CATEGORY_NAME_TO_ID } from '../utils/codeConstants'
 import { PHOTO_BATCH } from '../utils/constants'
-import type { ExifData } from '../utils/extractExif'
 import { formatShotAt } from '../utils/formatShotAt'
-import { isLocationFromExif, isTooFarFromGps, type PhotoDraft, type PhotoDraftEdit } from '../utils/photoDraft'
+import {
+  getTakenAt,
+  isLocationFromExif,
+  isTooFarFromOrigin,
+  type PhotoDraft,
+  type PhotoDraftEdit,
+} from '../utils/photoDraft'
 import { AiMark } from './AiMark'
 import { DialogScrollArea } from './DialogScrollArea'
 import { KeywordSection, type KeywordTag } from './KeywordSection'
@@ -40,7 +45,7 @@ export function PhotoDraftEditor({ draft, allTags, onEdit, onRestore }: Readonly
       <div className="space-y-6">
         <PhotoCropEditor file={draft.file} crop={draft.crop} onChange={(crop) => onEdit({ crop })} />
         <Field label={t('photo.cameraInfo')} icon={<Camera className="h-4 w-4" />}>
-          <PhotoExifInfo exif={draft.exif} />
+          <PhotoExifInfo draft={draft} />
         </Field>
         <Field label={t('photo.locationRequired')}>
           <LocationHints draft={draft} />
@@ -110,19 +115,27 @@ function LocationHints({ draft }: Readonly<{ draft: PhotoDraft }>) {
   return (
     <div className="space-y-1 text-sm text-gray-500">
       <p>{t('photo.locationInstruction')}</p>
-      <p>{t(isLocationFromExif(draft) ? 'photo.gpsLocationHint' : 'photo.locationAutoHint')}</p>
+      <p>{t(getLocationHintKey(draft))}</p>
       {draft.position === null && <p className="text-red-600">{t('photoBatch.notice.location')}</p>}
-      {isTooFarFromGps(draft) && <p className="text-red-600">{t('photo.gpsTooFarError')}</p>}
+      {isTooFarFromOrigin(draft) && (
+        <p className="text-red-600">{t(draft.match ? 'photoMatch.tooFar' : 'photo.gpsTooFarError')}</p>
+      )}
     </div>
   )
 }
 
+function getLocationHintKey(draft: PhotoDraft): string {
+  if (draft.match) return 'photoMatch.locationHint'
+  return isLocationFromExif(draft) ? 'photo.gpsLocationHint' : 'photo.locationAutoHint'
+}
+
 /** 写真から読み取った情報。撮影日時はあとから直せないので、カメラの時計の狂いに投稿の前に気づけるように見せる（Spec#161） */
-function PhotoExifInfo({ exif }: Readonly<{ exif: ExifData }>) {
+function PhotoExifInfo({ draft }: Readonly<{ draft: PhotoDraft }>) {
   const { t, i18n } = useTranslation()
+  const { exif } = draft
   const hasResolution = exif.imageWidth != null && exif.imageHeight != null
   const items: [label: string, value: string | false | undefined][] = [
-    [t('photo.takenAt'), formatShotAt(exif.takenAt, i18n.language)],
+    [t('photo.takenAt'), formatShotAt(getTakenAt(draft), i18n.language)],
     [t('photo.camera'), exif.cameraBody],
     [t('photo.lens'), exif.cameraLens],
     [t('photo.focalLength'), exif.focalLength35mm != null && `${exif.focalLength35mm}mm`],

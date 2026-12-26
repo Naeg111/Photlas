@@ -1,8 +1,10 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import type { PhotoMatchingPlugin } from './photoMatching'
 
 /**
  * Spec#164: ネイティブ側の位置の記録（`native/photlas-recording`）。
  * 記録・保存・削除はネイティブ側だけで行い、位置はここに渡ってこない。
+ * 投稿する写真の撮影場所を推定する部分（Spec#165）は `photoMatching.ts` にある。
  */
 
 /** 記録を始められない理由 */
@@ -63,7 +65,7 @@ export interface RecordedTrack {
   endReason?: RecordingEndReason
 }
 
-interface PhotlasRecordingPlugin {
+interface PhotlasRecordingPlugin extends PhotoMatchingPlugin {
   getStatus: () => Promise<RecordingStatus>
   markExplained: () => Promise<void>
   /** 要る許可を OS の画面で求めてから、記録を始める */

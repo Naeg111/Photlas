@@ -321,6 +321,43 @@
       "quarantined_other": "{{count}}张照片可能违反内容政策，已设为不公开"
     }
   },
+  "photoMatch": {
+    "clock": {
+      "title": "确认相机的时钟",
+      "question": "拍摄时，这台相机的时钟设置为哪个时间？",
+      "photos_other": "{{date}}拍摄的照片（{{count}}张）",
+      "option": "{{place}}（{{offset}}）",
+      "optionWithSeason": "{{place}}（{{season}}・{{offset}}）",
+      "summer": "夏令时",
+      "winter": "冬令时",
+      "photoCount_other": "与位置记录相符的照片：{{count}}张",
+      "unknown": "不清楚",
+      "unknownCamera": "未知相机"
+    },
+    "review": {
+      "title": "确认拍摄地点",
+      "needsCheck_other": "需要确认（{{count}}张）",
+      "estimated_other": "已推定（{{count}}张）",
+      "edit": "修改",
+      "confirm": "确定",
+      "confirmAll": "全部确定",
+      "reselectClock": "重新选择相机的时钟",
+      "mapAlt": "推定拍摄地点的地图"
+    },
+    "discard": {
+      "title_other": "要移除未确定的{{count}}张照片吗？",
+      "action": "移除"
+    },
+    "message": {
+      "timeQrRead": "已读取用于校准时间的二维码。二维码的照片不会被发布。",
+      "largeClockGap": "相机的日期和时间偏差很大。请校准相机的时钟。",
+      "unmatched_other": "已移除{{count}}张拍摄时没有位置记录的照片。请选择在记录位置期间拍摄的照片。",
+      "unanswered_other": "已移除{{count}}张不清楚相机时钟设置的照片。",
+      "failed": "无法推定拍摄地点。请稍后再试。"
+    },
+    "tooFar": "请将拍摄地点设置在推定位置的1km以内",
+    "locationHint": "拍摄地点已根据位置记录自动设置。可在1km以内进行微调"
+  },
   "profile": {
     "posts": "发布",
     "favorites": "收藏",
@@ -836,6 +873,7 @@
       "sent": "发布时，会发送照片的拍摄地点、拍摄时间的时差等信息。",
       "expires": "记录结束超过30天后，将在您下次打开本应用时删除。",
       "erased": "退出登录、登录失效以及注销账号时，记录也会全部删除。",
+      "timeQr": "从交通工具上拍摄时、更改相机时钟后，以及使用两台同型号的相机时，请用每台相机拍摄开始记录后显示的用于校准时间的二维码。",
       "cancel": "取消",
       "start": "开始记录"
     },

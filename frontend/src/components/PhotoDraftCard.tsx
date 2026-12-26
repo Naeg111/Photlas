@@ -9,11 +9,12 @@ import {
   isLockedDraft,
   isReadyToSend,
   isSendTarget,
-  isTooFarFromGps,
+  isTooFarFromOrigin,
   type PhotoDraft,
 } from '../utils/photoDraft'
 import { AiMark } from './AiMark'
 import type { KeywordTag } from './KeywordSection'
+import { PhotoDraftThumbnail } from './PhotoDraftThumbnail'
 import { Button } from './ui/button'
 
 /** カテゴリーが空だと送れない段階 */
@@ -48,7 +49,7 @@ export function PhotoDraftCard({
   const { t } = useTranslation()
   const isEditable = !isLocked && !isLockedDraft(draft)
   const isRemovable = !isLocked && draft.status !== 'completed'
-  const needsLocation = getMissingFields(draft).location || isTooFarFromGps(draft)
+  const needsLocation = getMissingFields(draft).location || isTooFarFromOrigin(draft)
   const isResendShown = draft.status === 'failed' || (phase === 'leftover' && isSendTarget(draft))
 
   return (
@@ -96,28 +97,6 @@ export function PhotoDraftCard({
   )
 }
 
-/** トリミングした範囲（短い辺 ÷ 拡大 を一辺とする正方形）だけを見せる */
-function PhotoDraftThumbnail({ draft: { thumbnail, crop } }: Readonly<{ draft: PhotoDraft }>) {
-  const side = Math.min(thumbnail.width, thumbnail.height) / crop.zoom
-  const toPercent = (length: number) => `${(length / side) * 100}%`
-  return (
-    <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded bg-gray-100">
-      <img
-        data-testid="photo-thumbnail"
-        src={thumbnail.url}
-        alt=""
-        className="absolute max-w-none"
-        style={{
-          width: toPercent(thumbnail.width),
-          height: toPercent(thumbnail.height),
-          left: toPercent(side / 2 - crop.centerX * thumbnail.width),
-          top: toPercent(side / 2 - crop.centerY * thumbnail.height),
-        }}
-      />
-    </div>
-  )
-}
-
 function StatusLabel({ draft }: Readonly<{ draft: PhotoDraft }>) {
   const { t } = useTranslation()
   const status = draft.postBlock ? 'blocked' : draft.status
@@ -139,7 +118,7 @@ function Notices({ draft, isCategoryRequired }: Readonly<{ draft: PhotoDraft; is
   const missing = getMissingFields(draft)
   const notices = [
     missing.location && t('photoBatch.notice.location'),
-    isTooFarFromGps(draft) && t('photo.gpsTooFarError'),
+    isTooFarFromOrigin(draft) && t(draft.match ? 'photoMatch.tooFar' : 'photo.gpsTooFarError'),
     missing.deviceType && t('photoBatch.notice.deviceType'),
     missing.category && isCategoryRequired && t('photoBatch.notice.category'),
     draft.hasKeywordOverflow && t('photoBatch.notice.keywordOverflow'),

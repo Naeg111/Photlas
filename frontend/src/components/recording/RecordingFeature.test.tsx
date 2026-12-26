@@ -76,6 +76,9 @@ describe('Spec#164 - 位置の記録の画面', () => {
       expect(intro).toHaveTextContent('投稿すると、写真の撮影場所、撮影時刻の時差などが送られます。')
       expect(intro).toHaveTextContent('記録は、終了後30日を過ぎると、次回本アプリを開いた際に削除されます。')
       expect(intro).toHaveTextContent('ログアウトした際、ログインが切れた際、退会した際にも、全て削除されます。')
+      expect(intro).toHaveTextContent(
+        '乗り物から撮影する際、カメラの時計を変更した際、同じ機種のカメラを2台使用する際は、記録の開始後に表示される時刻合わせ用の QR コードを、それぞれのカメラで撮影してください。'
+      )
       expect(fakePlugin.start).not.toHaveBeenCalled()
 
       await userEvent.click(within(intro).getByRole('button', { name: '記録を始める' }))

@@ -46,6 +46,7 @@ export function PhotoBatchList({ batch, allTags, scrollTopRef, onEdit, onOpenMap
             isDisabled={!batch.canSelect}
             remaining={batch.remaining}
             onSelect={(files) => void batch.selectFiles(files)}
+            onPick={batch.canPickFromDevice ? () => void batch.pickPhotos() : undefined}
           />
         )}
         {drafts.length > 0 && (

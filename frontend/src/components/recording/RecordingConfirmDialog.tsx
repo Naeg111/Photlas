@@ -12,13 +12,13 @@ import {
 
 interface RecordingConfirmDialogProps {
   title: string
-  description: string
+  description?: string
   confirmLabel: string
   onCancel: () => void
   onConfirm: () => void
 }
 
-/** Spec#164: 記録を止める・消す前の確認 */
+/** Spec#164: 記録を止める・消す前などの確認。押したことは、エラーの記録に残さない */
 export function RecordingConfirmDialog({
   title,
   description,
@@ -29,10 +29,10 @@ export function RecordingConfirmDialog({
   const { t } = useTranslation()
   return (
     <AlertDialog open onOpenChange={(isOpen) => !isOpen && onCancel()}>
-      <AlertDialogContent data-recording>
+      <AlertDialogContent data-recording {...(!description && { 'aria-describedby': undefined })}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+          {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
