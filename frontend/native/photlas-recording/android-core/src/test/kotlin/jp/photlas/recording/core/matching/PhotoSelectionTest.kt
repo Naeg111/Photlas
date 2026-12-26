@@ -125,11 +125,14 @@ class PhotoSelectionTest {
     /** 特殊な写真1枚のために、アプリが落ちたり、ほかの写真まで受け取れなくなったりしないようにする */
     @Test
     fun receive_detailsReadingCrashes_countsAsUnreadableAndReceivesOthers() = runTest {
+        // Given: 読み取りの途中でエラーになる写真と、EXIF が壊れていて、大量のメモリを使おうとする写真
+        val broken = FakePhotoReader.failures.keys.map { incoming(it) }
+
         // When
-        val picked = selection.receive(listOf(incoming("crash"), photo))
+        val picked = selection.receive(broken + photo)
 
         // Then
-        assertEquals(1, picked.unreadableCount)
+        assertEquals(broken.size, picked.unreadableCount)
         assertEquals(listOf(picked.photos.single().file.name), fileNames, "読めなかった写真のファイルが残っている")
     }
 

@@ -94,7 +94,7 @@ class PhotoSelection(private val inbox: PhotoInbox, private val reader: PhotoRea
 
     private fun receiveOne(photo: IncomingPhoto): Received {
         val file = inbox.accept(photo) ?: return Received.Unreadable
-        val details = readDetails(file)
+        val details = readOrNull { reader.details(file) }
         if (details == null) {
             inbox.remove(file)
             return Received.Unreadable
@@ -105,31 +105,25 @@ class PhotoSelection(private val inbox: PhotoInbox, private val reader: PhotoRea
     }
 
     /** @return 読めなければ null。1枚のために、アプリが落ちたり、ほかの写真まで受け取れなくなったりしないようにする */
-    private fun readDetails(file: File): PhotoDetails? = try {
-        reader.details(file)
+    private fun <T> readOrNull(read: () -> T?): T? = try {
+        read()
     } catch (_: RuntimeException) {
+        null
+    } catch (_: OutOfMemoryError) {
+        // 大きな写真を広げるときや、EXIF が壊れていて、項目の長さがとても大きいときに起きる
         null
     }
 
     /** @return 使える QR コードか。写っていないか、読み取れず、ふつうの写真として扱うなら null */
     private fun learnTimeQr(file: File, details: PhotoDetails): Boolean? {
         val takenAt = details.takenAt ?: return null
-        val qrTime = readTimeQr(file) ?: return null
+        // QR コードを探せなくても、写真そのものは投稿できるので、写っていないものとして扱う
+        val qrTime = readOrNull { reader.timeQrTime(file) } ?: return null
         return try {
             matcher.learn(TimeQrReading(details.camera, takenAt, qrTime))
         } catch (_: TrackStoreException) {
             null
         }
-    }
-
-    /** QR コードを探せなくても、写真そのものは投稿できるので、写っていないものとして扱う */
-    private fun readTimeQr(file: File): Instant? = try {
-        reader.timeQrTime(file)
-    } catch (_: RuntimeException) {
-        null
-    } catch (_: OutOfMemoryError) {
-        // QR コードを探すには写真を広げるので、メモリが足りないことがある
-        null
     }
 
     private fun register(received: List<Received.Photo>): List<PickedPhoto> {
