@@ -75,6 +75,14 @@ test('cdn-cors: Vary が複数の行に分かれていても、全部残す', ()
   assert.equal(vary.multiValue, undefined);
 });
 
+test('cdn-cors: 写真がないとき (403) も、ステータスを変えずに印を付ける', () => {
+  const event = buildViewerResponseEvent({ requestHeaders: { origin: WEB } });
+  event.response.statusCode = 403;
+  const response = handler(event);
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.headers['access-control-allow-origin'].value, WEB);
+});
+
 test('cdn-cors: ほかのヘッダーとステータスは変えない', () => {
   const event = buildViewerResponseEvent({ responseHeaders: { 'cache-control': 'public, max-age=31536000, immutable' } });
   const response = handler(event);

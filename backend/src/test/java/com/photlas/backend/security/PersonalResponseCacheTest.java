@@ -1,5 +1,9 @@
 package com.photlas.backend.security;
 
+import com.photlas.backend.entity.CodeConstants;
+import com.photlas.backend.entity.User;
+import com.photlas.backend.repository.UserRepository;
+import com.photlas.backend.service.JwtService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +17,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -30,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Spec#182: 見る人によって変わる応答を、配信の仕組み（CloudFront）にためさせないことを確かめる。
@@ -46,6 +52,12 @@ class PersonalResponseCacheTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping handlerMapping;
 
@@ -56,6 +68,7 @@ class PersonalResponseCacheTest {
         // ここに足すのは、URL だけで応答が決まる (ログイン中の人・ヘッダー・Cookie で変わらない) と確かめてから。
         // 例: /users/{id}/photos は、見ている人を渡さずに getUserPhotos を呼ぶので、本人が見ても審査中の写真は入らない
         assertThat(getPaths(handler -> true).filter(path -> cacheControlOf(path) != null))
+                .as("キャッシュの対象の API。増やすときは、URL だけで応答が決まることを確かめる")
                 .containsExactlyInAnyOrder(
                         "/api/v1/spots",
                         "/api/v1/categories",
@@ -82,8 +95,14 @@ class PersonalResponseCacheTest {
 
     @Test
     @DisplayName("Spec#182 - 個人の情報を返す API の応答には、ためてはいけない印（no-store）が付く")
+    @Transactional
     void personalResponseHasNoStore() throws Exception {
-        mockMvc.perform(get("/api/v1/users/me"))
+        User user = new User("cacheuser", "cache-user@example.com", "unused-password-hash", CodeConstants.ROLE_USER);
+        userRepository.save(user);
+        String token = jwtService.generateToken(user.getEmail());
+
+        mockMvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")));
     }
 
