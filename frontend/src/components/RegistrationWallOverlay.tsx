@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useBackHandler } from '../hooks/useBackHandler'
 import { trackRegistrationWallEvent } from '../utils/registrationWallAnalytics'
 
 interface RegistrationWallOverlayProps {
@@ -33,6 +34,9 @@ export function RegistrationWallOverlay({
     trackRegistrationWallEvent('registration_wall_shown')
     signUpButtonRef.current?.focus()
   }, [isOpen])
+
+  // Spec#163: 閉じられない画面なので、Android の「戻る」も効かせない
+  useBackHandler(null, isOpen)
 
   if (!isOpen) return null
 
