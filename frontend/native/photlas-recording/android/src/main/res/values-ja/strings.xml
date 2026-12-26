@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_ongoing">位置を記録中</string>
+    <string name="recording_stop">停止</string>
+    <string name="recording_channel_ongoing">記録中の表示</string>
+    <string name="recording_channel_stopped">記録の停止のお知らせ</string>
+
+    <string name="recording_stopped_title">位置の記録が止まりました</string>
+    <string name="recording_stopped_time_limit">開始から12時間が経過したため、記録を停止しました。</string>
+    <string name="recording_stopped_battery">電池の残量が少なくなったため、記録を停止しました。</string>
+    <string name="recording_stopped_cannot_save">記録を保存できなくなったため、記録を停止しました。スマートフォンの空き容量をご確認ください。</string>
+    <string name="recording_stopped_location_settings_changed">位置情報の設定が変更されたため、記録を停止しました。</string>
+    <string name="recording_stopped_simulated_location">不正な位置が検出されたため、記録を停止しました。</string>
+    <string name="recording_stopped_login_expired">ログインが切れたため、記録を停止し、保存されていた記録を全て削除しました。</string>
+</resources>

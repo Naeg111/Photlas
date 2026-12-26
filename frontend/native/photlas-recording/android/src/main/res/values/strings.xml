@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通知の文言。端末の言語で出す。下の「止まった」の文は、iOS 版（Localizable.xcstrings）と同じにする -->
+    <string name="recording_ongoing">Recording location</string>
+    <string name="recording_stop">Stop</string>
+    <string name="recording_channel_ongoing">Recording in progress</string>
+    <string name="recording_channel_stopped">Recording stopped notices</string>
+
+    <string name="recording_stopped_title">Location recording stopped</string>
+    <string name="recording_stopped_time_limit">Recording stopped because 12 hours have passed since it started.</string>
+    <string name="recording_stopped_battery">Recording stopped because the battery is low.</string>
+    <string name="recording_stopped_cannot_save">Recording stopped because it could no longer be saved. Please check the free space on your smartphone.</string>
+    <string name="recording_stopped_location_settings_changed">Recording stopped because the location settings were changed.</string>
+    <string name="recording_stopped_simulated_location">Recording stopped because an invalid location was detected.</string>
+    <string name="recording_stopped_login_expired">Your login expired, so recording stopped and all saved records were deleted.</string>
+</resources>

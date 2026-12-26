@@ -1,0 +1,35 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace = "jp.photlas.recording"
+    compileSdk = rootProject.ext.compileSdkVersion
+    resourcePrefix "recording_"
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation project(':photlas-recording-core')
+    // 記録を始める前のログインの確認と、ログインが終わるときの記録の削除に使う
+    implementation project(':photlas-auth')
+    implementation project(':photlas-auth-core')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.lifecycle:lifecycle-runtime-ktx:$androidxLifecycleVersion"
+    implementation "com.google.android.gms:play-services-location:$playServicesLocationVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$kotlinxCoroutinesVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:$kotlinxCoroutinesVersion"
+}
