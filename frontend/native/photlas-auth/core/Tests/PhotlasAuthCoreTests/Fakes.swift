@@ -225,3 +225,20 @@ final class FakeClock: @unchecked Sendable {
         lock.withLock { time += seconds }
     }
 }
+
+/// ログインが終わる前の知らせと、そのときに保管場所に残っていたログイン
+final class EndedLogins: @unchecked Sendable {
+    struct Entry: Equatable {
+        let end: LoginEnd
+        let saved: StoredSession?
+    }
+
+    private let lock = NSLock()
+    private var entries: [Entry] = []
+
+    var all: [Entry] { lock.withLock { entries } }
+
+    func append(_ end: LoginEnd, whileSaved saved: StoredSession?) {
+        lock.withLock { entries.append(Entry(end: end, saved: saved)) }
+    }
+}

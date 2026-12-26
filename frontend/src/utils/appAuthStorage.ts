@@ -8,6 +8,7 @@
 import {
   AUTH_CHANGED_EVENT,
   type AuthStorage,
+  type LogoutOptions,
   type RenewableSession,
   type RenewalStatus,
 } from './authStorage'
@@ -36,7 +37,7 @@ export interface NativeAuth {
   /** 次に起動したときに出すユーザー情報を保存する */
   saveUser: (userJson: string) => Promise<void>
   /** 更新用トークンを、端末からもサーバーからも消す */
-  logout: () => Promise<void>
+  logout: (options: Required<LogoutOptions>) => Promise<void>
 }
 
 /** 有効期間のうち、この割合が過ぎたら先回りで取り直す（1時間なら、残り6分） */
@@ -82,10 +83,10 @@ export function createAppAuthStorage(nativeAuth: NativeAuth): AuthStorage {
       saveUserJson(userJson)
     },
     saveUserJson,
-    clear: () => {
+    clear: ({ isExpired = false } = {}) => {
       closeSession()
       // 端末からの削除はネイティブ側が必ず行う。サーバーに届かなくても、画面のログアウトは止めない
-      nativeAuth.logout().catch(() => {})
+      nativeAuth.logout({ isExpired }).catch(() => {})
     },
     restore: async () => {
       const login = await nativeAuth.restore().catch(() => null)

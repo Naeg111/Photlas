@@ -66,5 +66,5 @@ export const nativeAuth: NativeAuth = {
     return answer
   },
   saveUser: (userJson) => PhotlasAuth.saveUser({ userJson }),
-  logout: () => PhotlasAuth.logout(),
+  logout: (options) => PhotlasAuth.logout(options),
 }

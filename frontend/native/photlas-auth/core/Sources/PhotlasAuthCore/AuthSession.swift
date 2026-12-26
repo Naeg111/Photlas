@@ -36,6 +36,7 @@ public actor AuthSession {
     private let store: any SessionStoring
     private let installMarker: any InstallMarking
     private let onSaveFailure: @Sendable () -> Void
+    private let willEndLogin: LoginEndHandlers.Handler
 
     /// 保管場所から読んだ、または最後に書いた内容
     private var current: StoredSession?
@@ -46,17 +47,21 @@ public actor AuthSession {
     /// ログイン・ログアウトのたびに増やす。待っている間に変わっていたら、届いた答えは前のログインのもの
     private var generation = 0
 
-    /// - Parameter onSaveFailure: 保管場所に保存できなかったときに呼ぶ。起動してから1回だけ
+    /// - Parameters:
+    ///   - onSaveFailure: 保管場所に保存できなかったときに呼ぶ。起動してから1回だけ
+    ///   - willEndLogin: ログインの情報を消す直前に呼ぶ。位置の記録などを、ログインの情報より先に消すため
     public init(
         api: AuthAPI,
         store: any SessionStoring,
         installMarker: any InstallMarking,
-        onSaveFailure: @escaping @Sendable () -> Void
+        onSaveFailure: @escaping @Sendable () -> Void,
+        willEndLogin: @escaping LoginEndHandlers.Handler
     ) {
         self.api = api
         self.store = store
         self.installMarker = installMarker
         self.onSaveFailure = onSaveFailure
+        self.willEndLogin = willEndLogin
     }
 
     /// メールアドレスとパスワードでログインする。
@@ -122,9 +127,11 @@ public actor AuthSession {
     /// 取り直しと入れ違いになり、取り替える前の更新用トークンを送っても、サーバーは新しいほうも一緒に無効にする。
     /// 保管場所を読めないときは、サーバーには知らせられず、更新用トークンは期限が来るまで残る。
     /// ログイン中は `current` に入っているので、これが起きるのは、起動したときに読めなかった場合だけ。
-    public func logout() async {
+    ///
+    /// - Parameter end: メールアドレスの変更などで、利用者が選ばずにログアウトになるときは `.expired`
+    public func logout(as end: LoginEnd = .byUser) async {
         let refreshToken = (try? loadCurrent())?.refreshToken
-        forget()
+        forget(end)
         guard let refreshToken else { return }
         await api.logout(refreshToken)
     }
@@ -170,7 +177,7 @@ private extension AuthSession {
         guard rejection.status == 401, code == Self.refreshTokenInvalidCode else {
             return .unavailable(code: code)
         }
-        forget()
+        forget(.expired)
         return .invalid
     }
 
@@ -199,7 +206,8 @@ private extension AuthSession {
     ///
     /// 消せなければ目印を外し、次に起動したときに「入れ直した」とみなして、もう一度消す。
     @discardableResult
-    func forget() -> Bool {
+    func forget(_ end: LoginEnd = .byUser) -> Bool {
+        willEndLogin(end)
         generation += 1
         ongoingRenewal = nil
         current = nil

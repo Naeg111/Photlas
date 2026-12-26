@@ -34,13 +34,21 @@ export interface RenewableSession {
   renew: () => Promise<RenewalStatus>
 }
 
+export interface LogoutOptions {
+  /**
+   * 利用者がログアウトを選んだのではなく、ログインが切れたのか。
+   * アプリでは、位置の記録も消えたことを、あとで知らせるのに使う（Spec#164）
+   */
+  isExpired?: boolean
+}
+
 export interface AuthStorage {
   getToken: () => string | null
   getUserJson: () => string | null
   /** @param shouldPersist ブラウザを閉じてもログインを保つか（アプリはいつも保つので使わない） */
   save: (token: string, userJson: string, shouldPersist: boolean) => void
   saveUserJson: (userJson: string) => void
-  clear: () => void
+  clear: (options?: LogoutOptions) => void
   /** アプリを起動したときに、前のログインを読み戻す。すぐに読める Web では null */
   restore: (() => Promise<void>) | null
   /** 今のログイン。取り直しをしない Web と、ログインしていないときは null */
