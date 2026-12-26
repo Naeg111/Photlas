@@ -93,6 +93,24 @@ describe('TermsAgreementDialog', () => {
     })
   })
 
+  it.each(['利用を開始する', 'キャンセル'])('Spec#163 - 「%s」で閉じたあとに別の人がログインしたら、はじめから同意してもらう', async (buttonName) => {
+    // アプリでは、ログインしてもページが読み込み直されない
+    mockFetch.mockResolvedValue({ ok: true, status: 204 })
+    const user = userEvent.setup()
+    const { rerender } = render(<TermsAgreementDialog {...defaultProps} />)
+    for (const checkbox of screen.getAllByRole('checkbox')) await user.click(checkbox)
+    await user.click(screen.getByRole('button', { name: buttonName }))
+
+    rerender(<TermsAgreementDialog {...defaultProps} open={false} />)
+    rerender(<TermsAgreementDialog {...defaultProps} />)
+
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      expect(checkbox).not.toBeChecked()
+      expect(checkbox).toBeEnabled()
+    }
+    expect(screen.getByRole('button', { name: 'キャンセル' })).toBeEnabled()
+  })
+
   it('Spec#163 - 「キャンセル」押下で、通行証を付けて登録の取り消しを送る', async () => {
     const user = userEvent.setup()
     const onCancelled = vi.fn()

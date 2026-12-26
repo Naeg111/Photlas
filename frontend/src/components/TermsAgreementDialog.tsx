@@ -32,13 +32,38 @@ interface TermsAgreementDialogProps {
   onShowPrivacyPolicy: () => void
 }
 
-export default function TermsAgreementDialog({
-  open,
+export default function TermsAgreementDialog({ open, ...formProps }: TermsAgreementDialogProps) {
+  const { t } = useTranslation()
+
+  return (
+    <Dialog open={open}>
+      <DialogContent
+        hideCloseButton={true}
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>{t('auth.termsAgreement.title')}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {t('auth.oauth.consentNotice')}
+          </DialogDescription>
+        </DialogHeader>
+        <TermsAgreementForm {...formProps} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * 同意の中身。閉じるたびに作り直されるので、前の人のチェックや「処理中」が、次の人に残らない
+ * （アプリでは、ログインしてもページが読み込み直されない）。
+ */
+function TermsAgreementForm({
   onAgreed,
   onCancelled,
   onShowTerms,
   onShowPrivacyPolicy,
-}: TermsAgreementDialogProps) {
+}: Omit<TermsAgreementDialogProps, 'open'>) {
   const { t } = useTranslation()
   const { logout } = useAuth()
   const [agreedTerms, setAgreedTerms] = useState(false)
@@ -81,114 +106,101 @@ export default function TermsAgreementDialog({
   }
 
   return (
-    <Dialog open={open}>
-      <DialogContent
-        hideCloseButton={true}
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onEscapeKeyDown={(e) => e.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>{t('auth.termsAgreement.title')}</DialogTitle>
-          <DialogDescription className="sr-only">
-            {t('auth.oauth.consentNotice')}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-5 py-2">
-          {/* 行全体を <label> でラップしてクリック範囲を行全体に拡大。
-              内部の <button>（利用規約等のリンク）を押した場合は HTML 仕様上 label 連動が
-              発動しないため、それ以外（チェックボックス本体・余白・「に同意する」テキスト）
-              のどこを押してもチェックボックスがトグルする。
-              p-2 -mx-2 で見た目を維持しつつタッチ領域を上下8px拡大している。 */}
-          <label
-            htmlFor="terms-agreement-tos"
-            className="flex items-center space-x-3 cursor-pointer p-2 -mx-2 select-none"
-          >
-            <Checkbox
-              id="terms-agreement-tos"
-              checked={agreedTerms}
-              onCheckedChange={(checked) => setAgreedTerms(checked === true)}
-              disabled={isSubmitting}
-            />
-            <span className="text-sm">
-              <button
-                type="button"
-                className="text-blue-600 underline hover:text-blue-800"
-                onClick={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  onShowTerms()
-                }}
-              >
-                {t('auth.termsOfService')}
-              </button>
-              {t('auth.agreeToTerms')}
-            </span>
-          </label>
-
-          <label
-            htmlFor="terms-agreement-pp"
-            className="flex items-center space-x-3 cursor-pointer p-2 -mx-2 select-none"
-          >
-            <Checkbox
-              id="terms-agreement-pp"
-              checked={agreedPrivacy}
-              onCheckedChange={(checked) => setAgreedPrivacy(checked === true)}
-              disabled={isSubmitting}
-            />
-            <span className="text-sm">
-              <button
-                type="button"
-                className="text-blue-600 underline hover:text-blue-800"
-                onClick={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  onShowPrivacyPolicy()
-                }}
-              >
-                {t('auth.privacyPolicy')}
-              </button>
-              {t('auth.termsAgreement.agreeToPrivacyPolicySuffix')}
-            </span>
-          </label>
-
-          {/* Spec#109: 13 歳以上であることの自己申告 */}
-          <label
-            htmlFor="terms-agreement-age"
-            className="flex items-center space-x-3 cursor-pointer p-2 -mx-2 select-none"
-          >
-            <Checkbox
-              id="terms-agreement-age"
-              checked={ageConfirmed}
-              onCheckedChange={(checked) => setAgeConfirmed(checked === true)}
-              disabled={isSubmitting}
-            />
-            <span className="text-sm">
-              {t('auth.ageConfirmation')}
-            </span>
-          </label>
-        </div>
-
-        <div className="flex flex-col gap-2 pt-4">
-          <Button
-            type="button"
-            className="w-full h-11"
-            onClick={handleStart}
-            disabled={!canStart}
-          >
-            {t('auth.termsAgreement.start')}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full h-11"
-            onClick={handleCancel}
+    <>
+      <div className="space-y-5 py-2">
+        {/* 行全体を <label> でラップしてクリック範囲を行全体に拡大。
+            内部の <button>（利用規約等のリンク）を押した場合は HTML 仕様上 label 連動が
+            発動しないため、それ以外（チェックボックス本体・余白・「に同意する」テキスト）
+            のどこを押してもチェックボックスがトグルする。
+            p-2 -mx-2 で見た目を維持しつつタッチ領域を上下8px拡大している。 */}
+        <label
+          htmlFor="terms-agreement-tos"
+          className="flex items-center space-x-3 cursor-pointer p-2 -mx-2 select-none"
+        >
+          <Checkbox
+            id="terms-agreement-tos"
+            checked={agreedTerms}
+            onCheckedChange={(checked) => setAgreedTerms(checked === true)}
             disabled={isSubmitting}
-          >
-            {t('auth.termsAgreement.cancel')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+          />
+          <span className="text-sm">
+            <button
+              type="button"
+              className="text-blue-600 underline hover:text-blue-800"
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                onShowTerms()
+              }}
+            >
+              {t('auth.termsOfService')}
+            </button>
+            {t('auth.agreeToTerms')}
+          </span>
+        </label>
+
+        <label
+          htmlFor="terms-agreement-pp"
+          className="flex items-center space-x-3 cursor-pointer p-2 -mx-2 select-none"
+        >
+          <Checkbox
+            id="terms-agreement-pp"
+            checked={agreedPrivacy}
+            onCheckedChange={(checked) => setAgreedPrivacy(checked === true)}
+            disabled={isSubmitting}
+          />
+          <span className="text-sm">
+            <button
+              type="button"
+              className="text-blue-600 underline hover:text-blue-800"
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                onShowPrivacyPolicy()
+              }}
+            >
+              {t('auth.privacyPolicy')}
+            </button>
+            {t('auth.termsAgreement.agreeToPrivacyPolicySuffix')}
+          </span>
+        </label>
+
+        {/* Spec#109: 13 歳以上であることの自己申告 */}
+        <label
+          htmlFor="terms-agreement-age"
+          className="flex items-center space-x-3 cursor-pointer p-2 -mx-2 select-none"
+        >
+          <Checkbox
+            id="terms-agreement-age"
+            checked={ageConfirmed}
+            onCheckedChange={(checked) => setAgeConfirmed(checked === true)}
+            disabled={isSubmitting}
+          />
+          <span className="text-sm">
+            {t('auth.ageConfirmation')}
+          </span>
+        </label>
+      </div>
+
+      <div className="flex flex-col gap-2 pt-4">
+        <Button
+          type="button"
+          className="w-full h-11"
+          onClick={handleStart}
+          disabled={!canStart}
+        >
+          {t('auth.termsAgreement.start')}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full h-11"
+          onClick={handleCancel}
+          disabled={isSubmitting}
+        >
+          {t('auth.termsAgreement.cancel')}
+        </Button>
+      </div>
+    </>
   )
 }
