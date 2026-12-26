@@ -460,7 +460,7 @@
     "languageSwitch": "Switch Language",
     "languageSwitchText": "From the language switcher at the bottom of the menu, you can switch between 5 languages: Japanese, English, Korean, and Chinese (Simplified and Traditional).",
     "suggestLocation": "Suggest a Shooting Location",
-    "suggestLocationText": "For a photo with a wrong shooting location, you can suggest a correct spot at least 30m away from the original. For photos with GPS location data, suggestions must be within 1km of the original location.",
+    "suggestLocationText": "For a photo with a wrong shooting location, you can suggest a correct spot at least 30m away from the original. For some photos, suggestions are limited to within 1km of the original location.",
     "report": "Report Inappropriate Posts",
     "reportText1": "From the photo detail screen, you can report inappropriate content or problematic posts. Reports are reviewed by our team.",
     "reportText2": "Note that we automatically detect inappropriate content at the time of posting and block likely violations in advance, though some may slip through."
@@ -578,7 +578,7 @@
     "SUGGESTION_OWN_PHOTO": "You cannot suggest a location for your own photo.",
     "SUGGESTION_ALREADY_SENT": "You have already suggested a location for this photo.",
     "SUGGESTION_TOO_CLOSE": "Please choose a location at least 30 m away from the original location.",
-    "SUGGESTION_TOO_FAR": "This photo has GPS location data, so please choose a location within 1 km of the original location.",
+    "SUGGESTION_TOO_FAR": "For this photo, please choose a location within 1km of the original location.",
     "SUGGESTION_ALREADY_RESOLVED": "This location suggestion has already been resolved.",
     "PHOTO_UNDER_REVIEW": "This photo is currently under review, so this action is unavailable.",
     "PHOTO_DELETED": "This photo has been deleted, so this action is unavailable.",

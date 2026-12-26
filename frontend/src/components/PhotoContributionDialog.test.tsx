@@ -199,13 +199,20 @@ describe('PhotoContributionDialog', () => {
       await openWith(readyDraft('a'), readyDraft('b', { deviceType: null }))
       await click('まとめて入力')
       await userEvent.click(screen.getByText('植物'))
-      await userEvent.click(screen.getByText('フィルム'))
+      await userEvent.click(screen.getByText('ミラーレス'))
       await click('全体に当てはめる')
 
       expect(cards().map((card) => within(card).getAllByTestId('photo-value').map((v) => v.textContent))).toEqual([
         ['植物', '一眼レフ'],
-        ['植物', 'フィルム'],
+        ['植物', 'ミラーレス'],
       ])
+    })
+
+    it('Spec#165 - 機材種別に「フィルム」を出さない', async () => {
+      await openWith(readyDraft('a'))
+      await click('まとめて入力')
+      expect(screen.getByText('コンパクトデジカメ')).toBeInTheDocument()
+      expect(screen.queryByText('フィルム')).not.toBeInTheDocument()
     })
 
     it('写真を選ぶ前は、「まとめて入力」を出さない', async () => {
@@ -253,7 +260,7 @@ describe('PhotoContributionDialog', () => {
       await click('投稿する')
       await screen.findByText('AI が入力した項目を確かめてください')
       await click('まとめて入力')
-      expect(screen.queryByText('フィルム')).not.toBeInTheDocument()
+      expect(screen.queryByText('ミラーレス')).not.toBeInTheDocument()
       await userEvent.click(screen.getByText('植物'))
       await click('全体に当てはめる')
       expect(within(cards()[0]).getByText('植物')).toBeInTheDocument()

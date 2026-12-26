@@ -6,7 +6,7 @@ import { LocationSuggestionDialog } from './LocationSuggestionDialog'
  * Spec#146: 撮影場所指摘の距離バリデーション
  *
  * - 下限: 元の撮影場所から 30m 未満は「近すぎ」エラー（全写真共通）
- * - 上限: GPS 写真（locationFromExif=true）は 1km 超で「離れすぎ」エラー
+ * - 上限: 上限のある写真（hasSuggestionDistanceLimit=true。Spec#165）は 1km 超で「離れすぎ」エラー
  * - GPS なし写真は上限なし（下限 30m のみ）
  */
 
@@ -56,23 +56,23 @@ describe('LocationSuggestionDialog 距離バリデーション (Spec#146)', () =
   })
 
   it('30m 未満の指摘は「近すぎ」エラーが表示され送信ボタンが非活性', () => {
-    render(<LocationSuggestionDialog {...baseProps} locationFromExif={false} />)
+    render(<LocationSuggestionDialog {...baseProps} hasSuggestionDistanceLimit={false} />)
     fireEvent.click(screen.getByText('move-near'))
 
     expect(screen.getByText(/近すぎ/)).toBeInTheDocument()
     expect(submitButton()).toBeDisabled()
   })
 
-  it('GPS写真は 1km 超の指摘で「離れすぎ」エラーが表示され送信ボタンが非活性', () => {
-    render(<LocationSuggestionDialog {...baseProps} locationFromExif={true} />)
+  it('上限のある写真は 1km 超の指摘で「離れすぎ」エラーが表示され送信ボタンが非活性', () => {
+    render(<LocationSuggestionDialog {...baseProps} hasSuggestionDistanceLimit={true} />)
     fireEvent.click(screen.getByText('move-far'))
 
     expect(screen.getByText(/離れすぎ/)).toBeInTheDocument()
     expect(submitButton()).toBeDisabled()
   })
 
-  it('GPS写真でも 30m〜1km の指摘は送信ボタンが活性', () => {
-    render(<LocationSuggestionDialog {...baseProps} locationFromExif={true} />)
+  it('上限のある写真でも 30m〜1km の指摘は送信ボタンが活性', () => {
+    render(<LocationSuggestionDialog {...baseProps} hasSuggestionDistanceLimit={true} />)
     fireEvent.click(screen.getByText('move-valid'))
 
     expect(screen.queryByText(/近すぎ/)).not.toBeInTheDocument()
@@ -80,16 +80,16 @@ describe('LocationSuggestionDialog 距離バリデーション (Spec#146)', () =
     expect(submitButton()).not.toBeDisabled()
   })
 
-  it('GPSなし写真は 1km 超でも「離れすぎ」エラーが出ず送信できる（上限なし）', () => {
-    render(<LocationSuggestionDialog {...baseProps} locationFromExif={false} />)
+  it('上限のない写真は 1km 超でも「離れすぎ」エラーが出ず送信できる', () => {
+    render(<LocationSuggestionDialog {...baseProps} hasSuggestionDistanceLimit={false} />)
     fireEvent.click(screen.getByText('move-far'))
 
     expect(screen.queryByText(/離れすぎ/)).not.toBeInTheDocument()
     expect(submitButton()).not.toBeDisabled()
   })
 
-  it('GPSなし写真でも 30m 未満は「近すぎ」エラーで送信不可（下限は全写真共通）', () => {
-    render(<LocationSuggestionDialog {...baseProps} locationFromExif={false} />)
+  it('上限のない写真でも 30m 未満は「近すぎ」エラーで送信不可（下限は全写真共通）', () => {
+    render(<LocationSuggestionDialog {...baseProps} hasSuggestionDistanceLimit={false} />)
     fireEvent.click(screen.getByText('move-near'))
 
     expect(screen.getByText(/近すぎ/)).toBeInTheDocument()

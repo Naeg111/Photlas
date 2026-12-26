@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import {
   categoryNameI18nKey,
   DEVICE_TYPE_COMPACT,
-  DEVICE_TYPE_FILM,
   DEVICE_TYPE_I18N_KEYS,
   DEVICE_TYPE_MIRRORLESS,
   DEVICE_TYPE_OTHER,
@@ -24,13 +23,15 @@ import { Label } from './ui/label'
  * 押した選択肢を onSelect で伝えるだけで、選び直し・取り消しの決まりは使う側で決める。
  */
 
-/** Spec#67: 機材種別は、投稿数の多い順に並べる */
+/**
+ * Spec#67: 機材種別は、投稿数の多い順に並べる。
+ * Spec#165: 「フィルム」は、フィルムの写真に対応するまで出さない（スキャンした画像には、撮影日時がないため）
+ */
 const DEVICE_TYPES = [
   DEVICE_TYPE_SMARTPHONE,
   DEVICE_TYPE_MIRRORLESS,
   DEVICE_TYPE_SLR,
   DEVICE_TYPE_COMPACT,
-  DEVICE_TYPE_FILM,
   DEVICE_TYPE_OTHER,
 ] as const
 

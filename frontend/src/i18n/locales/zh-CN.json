@@ -448,7 +448,7 @@
     "languageSwitch": "切换语言",
     "languageSwitchText": "通过菜单底部的语言切换器,可在日语、英语、韩语、中文(简体、繁体)5种语言之间切换。",
     "suggestLocation": "拍摄位置纠正",
-    "suggestLocationText": "拍摄地点有误的照片，可指出距原位置30m以上的正确地点。带有GPS位置信息的照片，只能在距原位置1km以内的范围内指出。",
+    "suggestLocationText": "拍摄地点有误的照片，可指出距原位置30m以上的正确地点。部分照片只能在距原位置1km以内的范围内指出。",
     "report": "举报不当内容",
     "reportText1": "可通过照片详情页面举报不当内容或有问题的发布。举报内容将由运营方审核。",
     "reportText2": "另外,我们在发布时会自动检测,提前屏蔽可能不当的照片,但仍可能有遗漏。"
@@ -566,7 +566,7 @@
     "SUGGESTION_OWN_PHOTO": "不能对自己的照片提出位置建议。",
     "SUGGESTION_ALREADY_SENT": "您已对这张照片提出过位置建议。",
     "SUGGESTION_TOO_CLOSE": "请指定距原拍摄地点 30 米以上的位置。",
-    "SUGGESTION_TOO_FAR": "这张照片带有 GPS 位置信息，请指定距原拍摄地点 1 公里以内的位置。",
+    "SUGGESTION_TOO_FAR": "这张照片的拍摄地点，请指定在距原位置1km以内。",
     "SUGGESTION_ALREADY_RESOLVED": "该位置建议已处理。",
     "PHOTO_UNDER_REVIEW": "这张照片正在审核中，无法操作。",
     "PHOTO_DELETED": "这张照片已被删除，无法操作。",

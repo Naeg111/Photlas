@@ -31,7 +31,8 @@ const DEVICE_TYPE_OPTION_VALUES = [
   { key: "deviceType.mirrorless", value: "MIRRORLESS" },
   { key: "deviceType.slr", value: "SLR" },
   { key: "deviceType.compact", value: "COMPACT" },
-  { key: "deviceType.film", value: "FILM" },
+  // Spec#165: フィルムの写真に対応するまで、表示だけして押せなくする
+  { key: "deviceType.film", value: "FILM", disabled: true },
   { key: "deviceType.other", value: "OTHER" },
 ]
 
@@ -115,22 +116,26 @@ interface FilterPanelProps {
 }
 
 // フィルターボタン共通スタイル（モバイルタッチ対応: onPointerDownで即座に反応）
-const FILTER_BTN_BASE = "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors [&_svg]:shrink-0 [&_svg]:w-5 [&_svg]:h-5"
+const FILTER_BTN_BASE = "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0 [&_svg]:w-5 [&_svg]:h-5"
 const FILTER_BTN_BORDER = { border: '1px solid #d1d5db' } as const
 
-function FilterButton({ selected, onPointerDown, className, children }: Readonly<{
+function FilterButton({ selected, onPointerDown, disabled = false, className, children }: Readonly<{
   selected: boolean
   onPointerDown: () => void
+  disabled?: boolean
   className?: string
   children: React.ReactNode
 }>) {
   return (
     <button
       type="button"
+      disabled={disabled}
       className={`${FILTER_BTN_BASE} h-9 gap-2 ${selected ? "bg-primary text-primary-foreground" : "bg-background text-foreground"} ${className || ""}`}
       style={FILTER_BTN_BORDER}
       onPointerDown={(e) => {
         e.preventDefault()
+        // disabled のボタンでも pointerdown は届くため、ここでも止める
+        if (disabled) return
         onPointerDown()
       }}
     >
@@ -475,6 +480,7 @@ export function FilterPanel({ open, onOpenChange, onApply }: Readonly<FilterPane
                       <FilterButton
                         key={option.key}
                         selected={isSelected}
+                        disabled={option.disabled}
                         onPointerDown={() => toggleSelection(option.value, selectedDeviceTypes, setSelectedDeviceTypes)}
                       >
                         {t(option.key)}

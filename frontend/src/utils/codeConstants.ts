@@ -99,6 +99,12 @@ export const TARGET_TYPE_PROFILE = 1102
 // ========== 1300番台: Violation.action_taken ==========
 export const ACTION_TAKEN_REMOVED = 1301
 
+// ========== 1500番台: Photo.location_source（Spec#165） ==========
+/** 写真の EXIF の GPS */
+export const LOCATION_SOURCE_EXIF_GPS = 1501
+/** 投稿者が地図で選んだ */
+export const LOCATION_SOURCE_MANUAL = 1503
+
 // ========== 1600番台: Photo.shot_at_offset_source（Spec#161） ==========
 /** 写真の EXIF の OffsetTimeOriginal */
 export const SHOT_AT_OFFSET_SOURCE_EXIF = 1601

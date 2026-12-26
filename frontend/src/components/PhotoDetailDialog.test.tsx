@@ -44,15 +44,15 @@ vi.mock('sonner', () => ({
 // Spec#65: LocationSuggestionDialogのモック
 const TEST_SUGGESTED_LAT = 35.68
 const TEST_SUGGESTED_LNG = 139.76
-// Spec#146: locationFromExif の受け渡しを検証するためプロパティを記録する
+// Spec#165: hasSuggestionDistanceLimit の受け渡しを検証するためプロパティを記録する
 const { MockLocationSuggestionDialog, locationSuggestionProps } = vi.hoisted(() => {
-  const locationSuggestionProps: { current: { locationFromExif?: boolean } } = { current: {} }
-  const MockLocationSuggestionDialog = ({ open, onSubmit, locationFromExif }: {
+  const locationSuggestionProps: { current: { hasSuggestionDistanceLimit?: boolean } } = { current: {} }
+  const MockLocationSuggestionDialog = ({ open, onSubmit, hasSuggestionDistanceLimit }: {
     open: boolean
     onSubmit?: (lat: number, lng: number) => void
-    locationFromExif?: boolean
+    hasSuggestionDistanceLimit?: boolean
   }) => {
-    locationSuggestionProps.current = { locationFromExif }
+    locationSuggestionProps.current = { hasSuggestionDistanceLimit }
     if (!open) return null
     return (
       <div data-testid="location-suggestion-dialog">
@@ -2244,8 +2244,8 @@ describe('PhotoDetailDialog Component - Spec#14', () => {
       return user
     }
 
-    it('Spec#146 - locationFromExif=true が指摘ダイアログに渡される', async () => {
-      const photoDetail = { ...createMockApiResponse({ userId: 999, username: 'otheruser' }), locationFromExif: true }
+    it('Spec#165 - 指摘に1kmの上限がある写真では、そのことが指摘ダイアログに渡される', async () => {
+      const photoDetail = { ...createMockApiResponse({ userId: 999, username: 'otheruser' }), hasSuggestionDistanceLimit: true }
       const mockFetch = vi.fn().mockImplementation((url: string) => {
         if (url.includes('/spots/') && url.includes('/photos')) {
           return Promise.resolve({ ok: true, json: async () => ({ ids: [TEST_PHOTO_ID_1], total: 1 }) })
@@ -2257,7 +2257,7 @@ describe('PhotoDetailDialog Component - Spec#14', () => {
       })
       await renderAndOpenSuggestionDialog(mockFetch)
 
-      expect(locationSuggestionProps.current.locationFromExif).toBe(true)
+      expect(locationSuggestionProps.current.hasSuggestionDistanceLimit).toBe(true)
     })
 
     it('指摘送信時にAPIにPOSTリクエストが送信される', async () => {
