@@ -75,6 +75,75 @@ test('maintenance.js: handler works for any URI (subpath fallthrough)', () => {
   }
 });
 
+// --- Spec#163: アプリからの通信 -------------------------------------------------
+
+const API_URI = '/api/v1/app/version-requirements';
+
+for (const origin of ['capacitor://localhost', 'https://localhost']) {
+  test(`maintenance.js: API call from the app (${origin}) gets JSON that the app can read`, () => {
+    const handler = loadHandler('maintenance.js');
+    const response = handler(buildViewerRequestEvent({ uri: API_URI, headers: { origin } }));
+    assert.equal(response.statusCode, 503);
+    assert.equal(JSON.parse(response.body).code, 'MAINTENANCE');
+    assert.equal(response.headers['content-type'].value, 'application/json');
+    assert.match(response.headers['cache-control'].value, /no-store/);
+    assert.equal(response.headers['retry-after'].value, '10800');
+    assert.equal(response.headers['access-control-allow-origin'].value, origin);
+  });
+
+  test(`maintenance.js: preflight from the app (${origin}) is allowed`, () => {
+    const handler = loadHandler('maintenance.js');
+    const response = handler(buildViewerRequestEvent({ uri: API_URI, method: 'OPTIONS', headers: { origin } }));
+    assert.equal(response.statusCode, 204);
+    assert.equal(response.body, undefined);
+    assert.equal(response.headers['access-control-allow-origin'].value, origin);
+    for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+      assert.ok(response.headers['access-control-allow-methods'].value.split(', ').includes(method), method);
+    }
+    // `*` だけでは Authorization が許されない（CORS の決まり）
+    assert.equal(response.headers['access-control-allow-headers'].value, 'Authorization, *');
+  });
+}
+
+test('maintenance.js: API call from other sites gets JSON without CORS headers', () => {
+  const handler = loadHandler('maintenance.js');
+  for (const method of ['GET', 'OPTIONS']) {
+    for (const headers of [{}, { origin: 'https://photlas.jp' }, { origin: 'https://localhost.example.com' }]) {
+      const response = handler(buildViewerRequestEvent({ uri: API_URI, method, headers }));
+      assert.equal(response.statusCode, 503);
+      assert.equal(JSON.parse(response.body).code, 'MAINTENANCE');
+      assert.equal(response.headers['access-control-allow-origin'], undefined);
+    }
+  }
+});
+
+test('maintenance.js: API URL opened as a page (social login) still gets the HTML', () => {
+  const handler = loadHandler('maintenance.js');
+  const response = handler(buildViewerRequestEvent({
+    uri: '/api/v1/auth/oauth2/authorization/google',
+    headers: { 'sec-fetch-mode': 'navigate' },
+  }));
+  assert.equal(response.statusCode, 503);
+  assert.equal(response.headers['content-type'].value, 'text/html; charset=utf-8');
+});
+
+test('maintenance.js: web pages get the HTML even from the app', () => {
+  const handler = loadHandler('maintenance.js');
+  for (const uri of ['/', '/tags/sky', '/photo-viewer/1', '/apis', '/.well-known/other']) {
+    const response = handler(buildViewerRequestEvent({ uri, headers: { origin: 'capacitor://localhost' } }));
+    assert.equal(response.statusCode, 503, uri);
+    assert.equal(response.headers['content-type'].value, 'text/html; charset=utf-8', uri);
+  }
+});
+
+test('maintenance.js: files that link the app and photlas.jp are served as usual', () => {
+  const handler = loadHandler('maintenance.js');
+  for (const uri of ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json']) {
+    const event = buildViewerRequestEvent({ uri });
+    assert.equal(handler(event), event.request, uri);
+  }
+});
+
 test('maintenance.js: total file size stays under 10KB CloudFront Function limit', () => {
   const stat = fs.statSync(MAINTENANCE_JS);
   // CloudFront Function のコードサイズ上限は 10KB (10240 bytes)。

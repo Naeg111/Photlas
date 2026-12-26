@@ -27,11 +27,16 @@ function loadHandler(fileName) {
   return context.handler;
 }
 
+/** `{ 名前: 値 }` を、CloudFront Function での形（`{ 名前: { value: 値 } }`）に直す */
+function toHeaderObjects(headers) {
+  return Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, { value }]));
+}
+
 /**
  * CloudFront viewer-request イベントの最小モック。
  * 実際の構造は AWS ドキュメント参照だが、テストでは request だけあれば足りる。
  */
-function buildViewerRequestEvent({ uri = '/', method = 'GET' } = {}) {
+function buildViewerRequestEvent({ uri = '/', method = 'GET', headers = {} } = {}) {
   return {
     version: '1.0',
     context: { distributionId: 'EDFDVBD6EXAMPLE' },
@@ -40,7 +45,7 @@ function buildViewerRequestEvent({ uri = '/', method = 'GET' } = {}) {
       method,
       uri,
       querystring: {},
-      headers: { host: { value: 'photlas.jp' } },
+      headers: { host: { value: 'photlas.jp' }, ...toHeaderObjects(headers) },
       cookies: {},
     },
   };

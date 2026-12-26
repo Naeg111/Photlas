@@ -5,15 +5,65 @@
 //
 // 503 + メンテナンス HTML を viewer-request 段階で返すため、リクエストは
 // オリジンに到達しない。Retry-After は 3 時間 (10800 秒)。
+//
+// Spec#163: /api/ への通信には、アプリが読める JSON を返す。
+
+// アプリの画面のオリジン (iOS・Android)。バックエンドの cors.allowed-origins と合わせる
+const APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
+
+// OS が、アプリとリンクの対応を確かめに来るファイル。塞ぐと、リンクからアプリが開かなくなる
+const APP_LINK_FILES = ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json'];
+
 function handler(event) {
+  const request = event.request;
+  if (APP_LINK_FILES.includes(request.uri)) return request;
+  if (isApiCall(request)) return buildApiResponse(request);
+  return buildUnavailableResponse('text/html; charset=utf-8', '__MAINTENANCE_HTML__');
+}
+
+// Google・LINE のログインは /api/ の URL を画面として開くので、通信とは分けて、読める HTML を返す
+function isApiCall(request) {
+  return request.uri.startsWith('/api/') && readHeader(request, 'sec-fetch-mode') !== 'navigate';
+}
+
+function buildApiResponse(request) {
+  const origin = readHeader(request, 'origin');
+  const isFromApp = APP_ORIGINS.includes(origin);
+  if (isFromApp && request.method === 'OPTIONS') return buildPreflightResponse(origin);
+
+  const response = buildUnavailableResponse('application/json', '{"code":"MAINTENANCE","message":"メンテナンス中です"}');
+  if (isFromApp) response.headers['access-control-allow-origin'] = { value: origin };
+  return response;
+}
+
+// アプリは API と別のオリジンなので、先に OPTIONS で許可を確かめてくる。断ると、続く通信が送られない
+function buildPreflightResponse(origin) {
+  return {
+    statusCode: 204,
+    statusDescription: 'No Content',
+    headers: {
+      'access-control-allow-origin': { value: origin },
+      'access-control-allow-methods': { value: 'GET, POST, PUT, PATCH, DELETE' },
+      // Authorization は `*` に含まれないので、名前でも書く
+      'access-control-allow-headers': { value: 'Authorization, *' }
+    }
+  };
+}
+
+function buildUnavailableResponse(contentType, body) {
   return {
     statusCode: 503,
     statusDescription: 'Service Unavailable',
     headers: {
-      'content-type': { value: 'text/html; charset=utf-8' },
+      'content-type': { value: contentType },
       'cache-control': { value: 'no-cache, no-store, must-revalidate' },
       'retry-after': { value: '10800' }
     },
-    body: '__MAINTENANCE_HTML__'
+    body: body
   };
+}
+
+function readHeader(request, name) {
+  const header = request.headers[name];
+  return header ? header.value : undefined;
 }
