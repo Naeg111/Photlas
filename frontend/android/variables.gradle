@@ -15,7 +15,7 @@ ext {
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '14.0.1'
 
-    // 自作のプラグイン（native/photlas-auth）で使うもの
+    // 自作のプラグイン（native/ の photlas-auth・photlas-recording）で使うもの
     kotlin_version = '2.2.21'
     kotlinxCoroutinesVersion = '1.10.2'
     kotlinxSerializationVersion = '1.9.0'
@@ -23,5 +23,11 @@ ext {
     okhttpVersion = '5.4.0'
     androidxLifecycleVersion = '2.6.2'
     androidxBrowserVersion = '1.10.0'
+    // 位置の受け取り。Capacitor の現在地のプラグインも、ここで決めた版を使う
+    playServicesLocationVersion = '21.3.0'
+    // 時刻合わせ用の QR コードを作る
+    zxingVersion = '3.5.4'
     junitJupiterVersion = '5.14.5'
+    // 位置の記録の保存を、Mac の上でテストするためだけに使う。アプリには入らない
+    sqliteJdbcVersion = '3.54.1.0'
 }

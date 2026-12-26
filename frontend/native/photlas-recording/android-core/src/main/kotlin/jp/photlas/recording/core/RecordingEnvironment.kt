@@ -1,0 +1,66 @@
+package jp.photlas.recording.core
+
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * 端末から届いた位置。
+ *
+ * @property isMock OS が「偽の位置」の印を付けたか
+ */
+data class LocationFix(val point: TrackPoint, val isMock: Boolean)
+
+/** @property percent 電池の残り（%）。読めないときは null */
+data class BatteryState(val percent: Int?, val isCharging: Boolean) {
+    internal fun isTooLow(limits: RecordingLimits): Boolean =
+        !isCharging && percent != null && percent <= limits.minBatteryPercent
+}
+
+/** 位置情報を使えるか */
+enum class LocationAccess {
+    PRECISE,
+
+    /** 「おおよその位置情報」しか許可されていない */
+    APPROXIMATE,
+    DENIED,
+
+    /** アプリには許可されているが、端末の位置情報そのものがオフ */
+    TURNED_OFF,
+}
+
+/** 位置を受け取り始める・やめる処理 */
+interface LocationTracking {
+    /** OS に断られて始められなければ、false を返す */
+    fun begin(): Boolean
+
+    fun end()
+}
+
+/** 端末の今の状態 */
+interface RecordingDevice {
+    /** ミリ秒まで */
+    val now: Instant
+
+    /** 端末が起動してからの時間。眠っている間も進み、端末の時計を変えても変わらないもの */
+    val uptime: Duration
+    val battery: BatteryState
+
+    /** 例: `Asia/Tokyo` */
+    val timeZoneName: String
+    val freeBytes: Long
+    val locationAccess: LocationAccess
+
+    /** 記録中の通知を出せるか。出せないと、通知から止められない */
+    val canShowNotifications: Boolean
+}
+
+interface LoginChecking {
+    /** 今だけ確かめられないときは null */
+    val isLoggedIn: Boolean?
+}
+
+/** 記録が止まったことを、通知で知らせる処理 */
+interface StopAnnouncing {
+    /** 通知を出したら true。アプリの画面が出ているときなど、出さなかったら false（画面の中で知らせる） */
+    fun announce(notice: RecordingNotice): Boolean
+}
