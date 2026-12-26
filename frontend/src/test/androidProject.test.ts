@@ -6,6 +6,7 @@ import { version } from '../../package.json'
 import { GOOGLE_PLAY_URL } from '../config/app'
 import { parseAppLink } from '../utils/appLink'
 import { isOlderVersion } from '../utils/isOlderVersion'
+import { APP_LINK_EXAMPLE_PATHS } from './appLinkPaths'
 
 /**
  * Spec#163: Android アプリの設定のテスト。
@@ -108,10 +109,7 @@ describe('Spec#163 - Android のプロジェクトの設定', () => {
       .toEqual(['photlas.jp'])
   })
 
-  it.each([
-    '/app/auth/callback', '/photo-viewer/123', '/verify-email', '/reset-password', '/confirm-email-change',
-    '/review-location', '/', '/photo-viewer/', '/photo-viewer/abc', '/photo-viewer/1/edit', '/admin', '/terms',
-  ])('OS に渡す一覧と、画面側の判定がそろっている（%s）', (path) => {
+  it.each(APP_LINK_EXAMPLE_PATHS)('OS に渡す一覧と、画面側の判定がそろっている（%s）', (path) => {
     expect(isOpenedByAndroid(path)).toBe(parseAppLink(`https://photlas.jp${path}`) !== null)
   })
 

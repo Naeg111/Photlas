@@ -1,0 +1,21 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [],
+        "components": [
+          { "/": "/app/auth/callback" },
+          { "/": "/photo-viewer/*/*", "exclude": true },
+          { "/": "/photo-viewer/$(digit)*" },
+          { "/": "/verify-email" },
+          { "/": "/reset-password" },
+          { "/": "/confirm-email-change" },
+          { "/": "/review-location" }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": []
+  }
+}
