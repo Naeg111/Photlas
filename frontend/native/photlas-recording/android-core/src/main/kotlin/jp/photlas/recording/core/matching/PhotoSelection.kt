@@ -5,7 +5,7 @@ import java.time.Instant
 import jp.photlas.recording.core.TrackStoreException
 import kotlinx.coroutines.yield
 
-/** 写真のファイルから、照合に使う情報を読む。端末の中だけで行う */
+/** 写真のファイルから、照合に使う情報を読む。端末の中だけで行う。特殊な写真では、いろいろな例外で失敗する */
 interface PhotoReading {
     fun details(file: File): PhotoDetails
 
@@ -94,16 +94,31 @@ class PhotoSelection(private val inbox: PhotoInbox, private val reader: PhotoRea
 
     private fun receiveOne(photo: IncomingPhoto): Received {
         val file = inbox.accept(photo) ?: return Received.Unreadable
-        val details = reader.details(file)
+        val details = readOrNull { reader.details(file) }
+        if (details == null) {
+            inbox.remove(file)
+            return Received.Unreadable
+        }
         val isUsable = learnTimeQr(file, details) ?: return Received.Photo(photo, file, details)
         inbox.remove(file)
         return if (isUsable) Received.TimeQr else Received.LargeClockGap
     }
 
+    /** @return 読めなければ null。1枚のために、アプリが落ちたり、ほかの写真まで受け取れなくなったりしないようにする */
+    private fun <T> readOrNull(read: () -> T?): T? = try {
+        read()
+    } catch (_: RuntimeException) {
+        null
+    } catch (_: OutOfMemoryError) {
+        // 大きな写真を広げるときや、EXIF が壊れていて、項目の長さがとても大きいときに起きる
+        null
+    }
+
     /** @return 使える QR コードか。写っていないか、読み取れず、ふつうの写真として扱うなら null */
     private fun learnTimeQr(file: File, details: PhotoDetails): Boolean? {
         val takenAt = details.takenAt ?: return null
-        val qrTime = reader.timeQrTime(file) ?: return null
+        // QR コードを探せなくても、写真そのものは投稿できるので、写っていないものとして扱う
+        val qrTime = readOrNull { reader.timeQrTime(file) } ?: return null
         return try {
             matcher.learn(TimeQrReading(details.camera, takenAt, qrTime))
         } catch (_: TrackStoreException) {
