@@ -17,6 +17,7 @@ import { fetchPhotoTags, fetchTags, type PhotoTagDisplay } from '../utils/tagsAp
 import { KeywordSection, type KeywordTag } from './KeywordSection'
 import { formatTagDisplayName } from '../utils/formatTagDisplayName'
 import { getPhotoShareUrl } from '../utils/photoShareUrl'
+import { shareLink } from '../utils/shareLink'
 import { getWebPageUrl } from '../utils/webPageUrl'
 import { API_V1_URL } from '../config/api'
 import { MAPBOX_ACCESS_TOKEN, MAPBOX_STYLE } from '../config/mapbox'
@@ -968,17 +969,9 @@ export default function PhotoDetailDialog({ open, spotIds, onClose, onUserClick,
   const handleShare = useCallback(async () => {
     if (!currentPhotoId) return
 
-    const shareUrl = getPhotoShareUrl(currentPhotoId)
-
     try {
-      if (navigator.share) {
-        await navigator.share({ title: currentPhoto?.placeName || 'Photlas', url: shareUrl })
-      } else {
-        await navigator.clipboard.writeText(shareUrl)
-      }
-    } catch (error) {
-      // ユーザーが共有シートをキャンセルした場合（AbortError）は無視
-      if (error instanceof Error && error.name === 'AbortError') return
+      await shareLink({ title: currentPhoto?.placeName || 'Photlas', url: getPhotoShareUrl(currentPhotoId) })
+    } catch {
       toast.error(t('photo.shareFailed'))
     }
   }, [currentPhotoId, currentPhoto?.placeName, t])
