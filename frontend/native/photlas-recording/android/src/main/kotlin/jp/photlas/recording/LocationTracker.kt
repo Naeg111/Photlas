@@ -11,17 +11,24 @@ import com.google.android.gms.location.LocationListener
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.Tasks
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import jp.photlas.recording.core.LocationFix
 import jp.photlas.recording.core.LocationTracking
 import jp.photlas.recording.core.TrackPoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** 位置を取りに行く間隔。仮の値。実機で電池の減り方を測って見直す */
+/** 位置を取りに行く間隔。仮の値。実機で電池の減り方を測って見直す（Spec#164 の7章） */
 private const val INTERVAL_MILLIS = 1_000L
+
+/** 位置の受け取りを OS に頼んで、返事を待つ長さ。ふつうはすぐ返る */
+private const val REQUEST_TIMEOUT_SECONDS = 5L
 
 /** 点を保存するかはアプリが決めるので、距離では絞り込まずに、届いた位置を全部受け取る */
 internal val recordingLocationRequest: LocationRequest =
@@ -67,23 +74,43 @@ internal class LocationTracker(private val context: Context, private val executo
     /** 記録中の番号。始めるたびに新しくなり、記録していなければ null */
     val activeSession: StateFlow<Int?> get() = currentSession
 
-    // 許可は、記録を始める直前に Recorder が確かめている
-    @SuppressLint("MissingPermission")
     override fun begin(): Boolean {
         // サービスは別のスレッドで動き出し、すぐに番号を見るので、先に決めておく
         lastSession += 1
         currentSession.value = lastSession
-        try {
-            RecordingForegroundService.start(context, lastSession)
-        } catch (_: IllegalStateException) {
-            // アプリが裏に回っていると、OS に断られる
-            currentSession.value = null
-            return false
-        }
-        client.requestLocationUpdates(recordingLocationRequest, executor, locationListener)
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply { addAction(LocationManager.MODE_CHANGED_ACTION) }
         context.registerReceiver(deviceReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        return true
+        if (requestLocations() && startService()) return true
+        end()
+        return false
+    }
+
+    /**
+     * Google Play 開発者サービスが使えないなどで、位置を受け取れなければ false。
+     *
+     * 結果を待たずに始めると、「記録中」と出たまま、位置が1つも残らない記録になる。
+     */
+    // 許可は、記録を始める直前に Recorder が確かめている
+    @SuppressLint("MissingPermission")
+    private fun requestLocations(): Boolean = try {
+        val request = client.requestLocationUpdates(recordingLocationRequest, executor, locationListener)
+        Tasks.await(request, REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        true
+    } catch (_: ExecutionException) {
+        false
+    } catch (_: TimeoutException) {
+        false
+    } catch (_: SecurityException) {
+        // 始めるのと同時に、位置情報の許可を外された
+        false
+    }
+
+    private fun startService(): Boolean = try {
+        RecordingForegroundService.start(context, lastSession)
+        true
+    } catch (_: IllegalStateException) {
+        // アプリが裏に回っていると、OS に断られる
+        false
     }
 
     /** サービスは、番号が変わったのを見て、自分で止まる */

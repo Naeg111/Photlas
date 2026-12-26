@@ -30,8 +30,10 @@ class RecordingForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     // アプリが OS に終了させられたら、続きからは記録しない。次にアプリを開いたときに「途切れ」として知らせる
+    // startForeground が例外を投げても、OS は「呼ばれた」とみなすので、ここで止めてもアプリは落ちない（Android 16 で確かめた）
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val session = intent?.getIntExtra(EXTRA_SESSION, 0).also { session = it }
+        val session = intent?.getIntExtra(EXTRA_SESSION, 0)
+        this.session = session
         try {
             val notification = services.notifications.createOngoing()
             startForeground(RecordingNotifications.ONGOING_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
