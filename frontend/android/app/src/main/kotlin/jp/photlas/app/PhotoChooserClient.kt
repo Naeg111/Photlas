@@ -12,7 +12,7 @@ import com.getcapacitor.BridgeWebChromeClient
  * 写真を選ぶときに、OS の写真の選択画面ではなく、ファイルの選択画面を開く。
  *
  * 写真の選択画面は、アプリに渡す前に、写真から撮影場所（GPS）を消すため。
- * そのうえ WebView は、撮影場所を消した写真を読めない（WebView 133 で確かめた）。
+ * そのうえ WebView は、撮影場所を消した写真を読めない（どちらも、Android 16・WebView 133 のエミュレーターで確かめた）。
  */
 class PhotoChooserClient(bridge: Bridge) : BridgeWebChromeClient(bridge) {
     override fun onShowFileChooser(
