@@ -101,6 +101,17 @@ class EncryptedFileStoreTest {
     }
 
     @Test
+    fun clear_closedWhileSaving_deletesUnfinishedFile() {
+        // 保存の途中でアプリが閉じられると、書きかけのファイルが残る
+        makeStore().save(session)
+        val unfinished = File(file.parentFile, "session.tmp").apply { writeBytes(file.readBytes()) }
+
+        makeStore().clear()
+
+        assertFalse(unfinished.exists())
+    }
+
+    @Test
     fun clear_nothingSaved_doesNothing() {
         makeStore().clear()
 

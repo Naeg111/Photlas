@@ -28,6 +28,9 @@ class EncryptedFileStore<T : Any>(
     private val serializer: KSerializer<T>,
     private val keys: KeyVault,
 ) : SecureStore<T> {
+    /** 書いている途中の中身を置く場所。書き終えてから [file] に置き換える */
+    private val unfinishedFile = File(file.absoluteFile.parentFile, "${file.name}.tmp")
+
     override fun load(): T? = guarded {
         if (file.exists()) Json.decodeFromString(serializer, decrypt(file.readBytes())) else null
     }
@@ -37,6 +40,7 @@ class EncryptedFileStore<T : Any>(
     /** 鍵も消す。鍵が壊れていても、次に保存するときに新しい鍵で始められるようにするため */
     override fun clear() = guarded {
         Files.deleteIfExists(file.toPath())
+        Files.deleteIfExists(unfinishedFile.toPath())
         keys.deleteKey()
     }
 
@@ -57,14 +61,12 @@ class EncryptedFileStore<T : Any>(
 
     /** 書いている途中で電源が切れても前の中身が残るよう、別のファイルに書き終えてから置き換える */
     private fun replaceFile(content: ByteArray) {
-        val folder = file.absoluteFile.parentFile
-        Files.createDirectories(folder.toPath())
-        val temporary = File(folder, "${file.name}.tmp")
-        FileOutputStream(temporary).use {
+        Files.createDirectories(unfinishedFile.parentFile.toPath())
+        FileOutputStream(unfinishedFile).use {
             it.write(content)
             it.fd.sync()
         }
-        Files.move(temporary.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        Files.move(unfinishedFile.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
     }
 
     /** 端末の鍵の仕組みは、端末によっていろいろな例外を投げるので、1つの例外にまとめる */
