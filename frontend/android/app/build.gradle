@@ -49,7 +49,8 @@ apply from: 'capacitor.build.gradle'
 def checkReleaseContent = tasks.register('checkReleaseContent') {
     def config = file('src/main/assets/capacitor.config.json')
     doLast {
-        if (!config.exists() || !config.text.contains('"apiUrl": "https://photlas.jp"')) {
+        def apiUrl = config.exists() ? new JsonSlurper().parse(config).plugins?.PhotlasAuth?.apiUrl : null
+        if (apiUrl != 'https://photlas.jp') {
             throw new GradleException('アプリの中身が本番用ではありません。frontend で pnpm app:sync を実行してください')
         }
     }
