@@ -200,12 +200,24 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   ! grep -qF "PHOTLAS_ACCESS_TOKEN" "$DEPLOY_WORKFLOW"
 }
 
+# cloudfront.tf に書いた、ためない API の一覧。使い方: uncached_paths_of <prod|staging>
+uncached_paths_of() {
+  sed -n '/uncached_api_paths = \[/,/\]/p' "$REPO_ROOT/infra/terraform/envs/$1/cloudfront.tf" | grep -o '"[^"]*"' | tr -d '"'
+}
+
 @test "cloudfront.tf: ためない API の一覧が、本番とステージングでそろっている" {
-  local env paths prod_paths=""
-  for env in prod staging; do
-    paths="$(sed -n '/uncached_api_paths = \[/,/\]/p' "$REPO_ROOT/infra/terraform/envs/$env/cloudfront.tf" | grep -o '"[^"]*"')"
-    [ -n "$paths" ] || { echo "$env の一覧が見つからない"; return 1; }
-    [ "$env" = prod ] && prod_paths="$paths"
-  done
-  [ "$paths" = "$prod_paths" ] || { echo "本番: $prod_paths / ステージング: $paths"; return 1; }
+  local prod_paths staging_paths
+  prod_paths="$(uncached_paths_of prod)"
+  staging_paths="$(uncached_paths_of staging)"
+  [ -n "$prod_paths" ]
+  [ "$prod_paths" = "$staging_paths" ] || { echo "本番: $prod_paths / ステージング: $staging_paths"; return 1; }
+}
+
+@test "verify-cloudfront-cache.sh: ためない API の一覧を、どれも確かめている" {
+  local path paths
+  paths="$(uncached_paths_of prod)"
+  [ -n "$paths" ]
+  while read -r path; do
+    grep -qF "{SITE}${path%\*}" "$SCRIPT" || { echo "$path の確認がない"; return 1; }
+  done <<< "$paths"
 }

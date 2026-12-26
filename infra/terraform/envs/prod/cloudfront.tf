@@ -50,7 +50,9 @@ resource "aws_cloudfront_function" "frontend" {
 # ===== CloudFront で一切ためない API（Spec#182）=====
 # 答えが Cookie や IP アドレスで変わるが、photlas-api の決まりはそれを見分けない。
 # ふだんは API の no-store で守られるが、サーバーが止まっていると、別の人の応答が返ることがある。
+# 足すときは、本番・ステージングの両方と、確認用の scripts/verify-cloudfront-cache.sh に足す。
 locals {
+  # /api/v1/auth/* は、ためてよい API が後から増えても、まとめてためない（Spec#182 の決定）
   uncached_api_paths = [
     "/api/v1/auth/*",         # Google・LINE ログインの入口は、Cookie で人を見分ける
     "/api/v1/geo/my-country", # 今いる国は、IP アドレスで決まる
