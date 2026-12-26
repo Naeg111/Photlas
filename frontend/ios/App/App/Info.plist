@@ -28,7 +28,13 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Used to take photos for your posts and profile picture.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Used to show your current location on the map.</string>
+	<string>Used to show your current location on the map and to record your location while you shoot.</string>
+	<!-- 「正確な位置情報」がオフのとき、今回だけ使う許可を求める説明。キーは目的の名前（LocationTracker.swift） -->
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>RecordShootingLocation</key>
+		<string>Used to accurately record where your photos were taken.</string>
+	</dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -48,6 +54,11 @@
       </array>
     </dict>
 	</dict>
+	<!-- 撮影中の位置の記録を、画面をロックしている間も続ける -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

@@ -73,6 +73,7 @@
     "motion": "^12.23.26",
     "next-themes": "^0.4.6",
     "photlas-auth": "link:native/photlas-auth",
+    "photlas-recording": "link:native/photlas-recording",
     "react": "^19.1.1",
     "react-day-picker": "^9.12.0",
     "react-dom": "^19.1.1",

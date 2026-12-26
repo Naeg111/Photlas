@@ -18,7 +18,8 @@ let package = Package(
         .package(name: "CapacitorShare", path: "../../../node_modules/.pnpm/@capacitor+share@8.0.4_@capacitor+core@8.7.2/node_modules/@capacitor/share"),
         .package(name: "CapacitorSplashScreen", path: "../../../node_modules/.pnpm/@capacitor+splash-screen@8.0.3_@capacitor+core@8.7.2/node_modules/@capacitor/splash-screen"),
         .package(name: "SentryCapacitor", path: "../../../node_modules/.pnpm/@sentry+capacitor@4.6.0_@capacitor+core@8.7.2_@sentry+react@10.76.2_react@19.1.1_/node_modules/@sentry/capacitor"),
-        .package(name: "PhotlasAuth", path: "../../../native/photlas-auth")
+        .package(name: "PhotlasAuth", path: "../../../native/photlas-auth"),
+        .package(name: "PhotlasRecording", path: "../../../native/photlas-recording")
     ],
     targets: [
         .target(
@@ -32,7 +33,8 @@ let package = Package(
                 .product(name: "CapacitorShare", package: "CapacitorShare"),
                 .product(name: "CapacitorSplashScreen", package: "CapacitorSplashScreen"),
                 .product(name: "SentryCapacitor", package: "SentryCapacitor"),
-                .product(name: "PhotlasAuth", package: "PhotlasAuth")
+                .product(name: "PhotlasAuth", package: "PhotlasAuth"),
+                .product(name: "PhotlasRecording", package: "PhotlasRecording")
             ]
         )
     ]
