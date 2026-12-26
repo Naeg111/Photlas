@@ -71,8 +71,10 @@ internal class RecordingServices private constructor(context: Context) {
             store.eraseEverything()
         } catch (_: TrackStoreException) {
             // 続けて呼ぶ loginDidEnd が、もう一度消す
+        } finally {
+            // 消すのに失敗しても、記録は必ず止める
+            launch { recorder.loginDidEnd(isExpired = end == LoginEnd.EXPIRED) }
         }
-        launch { recorder.loginDidEnd(isExpired = end == LoginEnd.EXPIRED) }
     }
 
     companion object {

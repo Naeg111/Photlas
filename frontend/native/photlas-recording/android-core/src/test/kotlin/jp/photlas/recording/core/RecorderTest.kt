@@ -35,7 +35,7 @@ class RecorderTest {
 
     /** 今の時刻の位置を届ける */
     private fun Recorder.deliver(latitude: Double = 35.0, accuracyMeters: Double = 5.0, isMock: Boolean = false) =
-        receive(LocationFix(TrackPoint(device.now, latitude, longitude = 139.0, accuracyMeters), isMock))
+        receive(LocationFix(TrackPoint(device.now, latitude, longitude = 139.0, accuracyMeters), isMock, device.uptime))
 
     private fun savedTracks() = makeStore().sessions()
     private fun savedPoints() = makeStore().run { points(sessions().last().id) }
@@ -166,7 +166,34 @@ class RecorderTest {
         val recorder = makeRecording()
 
         // When: OS が前に取っておいた位置が、始めてすぐに届く
-        recorder.receive(LocationFix(pointAt(-5), isMock = false))
+        recorder.receive(LocationFix(pointAt(-5), isMock = false, device.uptime.minusSeconds(5)))
+
+        // Then
+        assertEquals(emptyList(), savedPoints())
+    }
+
+    @Test
+    fun receive_deviceClockAheadOfLocationTime_savesFirstPoint() {
+        // Given: 端末の時計が10分進んでいる。位置に付く時刻は、GPS の正しい時刻になる
+        device.now = at(600)
+        val recorder = makeRecording()
+        device.advance(5)
+
+        // When
+        recorder.receive(LocationFix(pointAt(5), isMock = false, device.uptime))
+
+        // Then
+        assertEquals(listOf(at(5)), savedPoints().map { it.time })
+    }
+
+    @Test
+    fun receive_oldLocationWhileDeviceClockIsBehind_isDiscarded() {
+        // Given: 端末の時計が10分遅れている
+        device.now = at(-600)
+        val recorder = makeRecording()
+
+        // When: 始める5秒前に測った位置が届く
+        recorder.receive(LocationFix(pointAt(-5), isMock = false, device.uptime.minusSeconds(5)))
 
         // Then
         assertEquals(emptyList(), savedPoints())
@@ -177,7 +204,7 @@ class RecorderTest {
         val recorder = makeRecording()
         device.advance(30)
 
-        recorder.receive(LocationFix(pointAt(10), isMock = false))
+        recorder.receive(LocationFix(pointAt(10), isMock = false, device.uptime.minusSeconds(20)))
 
         assertEquals(listOf(at(10)), savedPoints().map { it.time })
     }

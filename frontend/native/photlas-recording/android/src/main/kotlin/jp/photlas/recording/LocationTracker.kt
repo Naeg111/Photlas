@@ -11,6 +11,7 @@ import com.google.android.gms.location.LocationListener
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.Executor
 import jp.photlas.recording.core.LocationFix
@@ -101,4 +102,5 @@ internal class LocationTracker(private val context: Context, private val executo
 private fun Location.toFix() = LocationFix(
     point = TrackPoint(Instant.ofEpochMilli(time), latitude, longitude, accuracy.toDouble()),
     isMock = isMock,
+    measuredUptime = Duration.ofMillis(elapsedRealtimeMillis),
 )

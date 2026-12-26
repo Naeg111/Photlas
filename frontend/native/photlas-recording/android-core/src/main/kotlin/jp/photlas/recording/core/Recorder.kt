@@ -148,7 +148,7 @@ class Recorder(private val limits: RecordingLimits, private val dependencies: De
         if (ongoing == null || endIfLimitReached() || endIfOnlyMock(fix) || fix.isMock) return
         try {
             followTimeZone()
-            save(fix.point)
+            save(fix)
         } catch (exception: TrackStoreException) {
             // 見つからないのは、ログインの側が記録を消したとき。続けて loginDidEnd が呼ばれるので、後始末はそこで行う
             if (exception.reason != Reason.SESSION_NOT_FOUND) finish(EndReason.CANNOT_SAVE)
@@ -249,11 +249,11 @@ class Recorder(private val limits: RecordingLimits, private val dependencies: De
         track.info = info
     }
 
-    private fun save(point: TrackPoint) {
+    private fun save(fix: LocationFix) {
         val track = ongoing ?: return
-        if (!track.shouldSave(point, limits)) return
-        store.append(point, track.id)
-        track.didSave(point)
+        if (!track.shouldSave(fix, limits)) return
+        store.append(fix.point, track.id)
+        track.didSave(fix.point)
     }
 
     // 終わり
