@@ -89,6 +89,17 @@ class DataExportJsonFormatTest {
         assertThat(json.get("shotAtOffsetSource").isNull()).isTrue();
     }
 
+    @Test
+    @DisplayName("Spec#165 - 撮影場所の出どころを数値で出力し、信頼度がない写真も項目を省かない")
+    void locationSourceIsWrittenAsNumber() throws Exception {
+        PhotoInfo photo = photoInfo(LocalDateTime.of(2026, 11, 11, 14, 30, 0), null);
+
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(photo));
+
+        assertThat(json.get("locationSource").intValue()).isEqualTo(1503);
+        assertThat(json.get("locationConfidence").isNull()).isTrue();
+    }
+
     private static PhotoInfo photoInfo(LocalDateTime shotAt, Instant createdAt) {
         return photoInfo(shotAt, null, null, createdAt);
     }
@@ -98,7 +109,7 @@ class DataExportJsonFormatTest {
         return new PhotoInfo(
                 1L, "1.jpg", "uploads/1/a.jpg", 1001, "東京タワー",
                 shotAt, offsetMinutes, offsetSource,
-                null, null, null, null, null,
+                null, null, 1503, null, null, null, null,
                 List.of(),
                 null, null, null, null, null, null, null, null,
                 createdAt);

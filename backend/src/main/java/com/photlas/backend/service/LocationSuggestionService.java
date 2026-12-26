@@ -55,7 +55,7 @@ public class LocationSuggestionService {
     private static final ZoneId JAPAN_ZONE = ZoneId.of("Asia/Tokyo");
     /** 指摘の下限距離（これ未満は近すぎる誤差レベルの指摘として拒否）。全写真共通。 */
     private static final double SUGGESTION_MIN_DISTANCE_METERS = 30.0;
-    /** GPS 由来写真の指摘の上限距離（これ超は離れすぎとして拒否）。 */
+    /** GPS と照合（Spec#165）で場所を決めた写真の、指摘の上限距離（これ超は離れすぎとして拒否）。 */
     private static final double SUGGESTION_MAX_DISTANCE_METERS = 1000.0;
 
     private final LocationSuggestionRepository locationSuggestionRepository;
@@ -316,8 +316,9 @@ public class LocationSuggestionService {
      * Spec#146: 指摘地点の距離をバリデーションする。
      *
      * <p>基準点は写真のスポット座標（指摘ダイアログの赤マーカー＝写真の現在位置）。
-     * 元の場所から 30m 未満（近すぎ）は全写真で拒否し、GPS 由来写真は 1km 超（離れすぎ）も
-     * 拒否する。GPS なし写真は距離上限なし。スポットが見つからない場合は判定をスキップする。</p>
+     * 元の場所から 30m 未満（近すぎ）は全写真で拒否し、GPS と照合（Spec#165）で場所を決めた写真は
+     * 1km 超（離れすぎ）も拒否する。手動で場所を指定した写真は距離上限なし。
+     * スポットが見つからない場合は判定をスキップする。</p>
      *
      * @param photo 指摘対象の写真
      * @param latitude 指摘地点の緯度
@@ -336,9 +337,10 @@ public class LocationSuggestionService {
         if (meters < SUGGESTION_MIN_DISTANCE_METERS) {
             throw new InvalidStateException(ErrorCodes.SUGGESTION_TOO_CLOSE, "元の撮影場所から 30m 以上離れた場所を指定してください");
         }
-        if (Boolean.TRUE.equals(photo.getLocationFromExif()) && meters > SUGGESTION_MAX_DISTANCE_METERS) {
+        if (meters > SUGGESTION_MAX_DISTANCE_METERS
+                && CodeConstants.hasSuggestionDistanceLimit(photo.getLocationSource())) {
             throw new InvalidStateException(ErrorCodes.SUGGESTION_TOO_FAR,
-                    "この写真は GPS の位置情報が設定されているため、元の撮影場所から 1km 以内で指定してください");
+                    "この写真の撮影場所は、元の場所から 1km 以内で指定してください");
         }
     }
 

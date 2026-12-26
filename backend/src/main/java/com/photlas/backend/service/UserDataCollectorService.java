@@ -132,6 +132,8 @@ public class UserDataCollectorService {
                 p.getShotAtOffsetSource(),
                 p.getLatitude(),
                 p.getLongitude(),
+                p.getLocationSource(),
+                p.getLocationConfidence(),
                 p.getWeather(),
                 p.getTimeOfDay(),
                 p.getDeviceType(),

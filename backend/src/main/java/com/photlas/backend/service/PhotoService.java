@@ -241,13 +241,30 @@ public class PhotoService {
         photo.setTimeOfDay(calculateTimeOfDay(takenAt));
         photo.setLatitude(request.getLatitude());
         photo.setLongitude(request.getLongitude());
-        // Spec#146: 撮影場所が EXIF GPS 由来かどうか（null は false 扱い）
-        photo.setLocationFromExif(Boolean.TRUE.equals(request.getLocationFromExif()));
+        applyLocationSource(photo, request);
         photo.setCropCenterX(request.getCropCenterX());
         photo.setCropCenterY(request.getCropCenterY());
         photo.setCropZoom(request.getCropZoom());
         applyCameraInfo(photo, request);
         return photo;
+    }
+
+    /** Spec#165: 撮影場所の出どころと信頼度を入れる。組として正しいことは @ValidLocationSource で確認済み。 */
+    private static void applyLocationSource(Photo photo, CreatePhotoRequest request) {
+        int source = resolveLocationSource(request);
+        photo.setLocationSource(source);
+        photo.setLocationConfidence(request.getLocationConfidence());
+        photo.setLocationFromExif(source == CodeConstants.LOCATION_SOURCE_EXIF_GPS);
+    }
+
+    /** 更新前の画面は出どころを送らないので、GPS の写真かどうかから決める。 */
+    private static int resolveLocationSource(CreatePhotoRequest request) {
+        if (request.getLocationSource() != null) {
+            return request.getLocationSource();
+        }
+        return Boolean.TRUE.equals(request.getLocationFromExif())
+                ? CodeConstants.LOCATION_SOURCE_EXIF_GPS
+                : CodeConstants.LOCATION_SOURCE_MANUAL;
     }
 
     private void applyCameraInfo(Photo photo, CreatePhotoRequest request) {
@@ -798,8 +815,7 @@ public class PhotoService {
         response.setCropCenterY(photo.getCropCenterY());
         response.setCropZoom(photo.getCropZoom());
         response.setModerationStatus(photo.getModerationStatus());
-        // Spec#146: 指摘ダイアログが上限 1km 判定に使う
-        response.setLocationFromExif(photo.getLocationFromExif());
+        response.setHasSuggestionDistanceLimit(CodeConstants.hasSuggestionDistanceLimit(photo.getLocationSource()));
 
         if (photo.getCategories() != null && !photo.getCategories().isEmpty()) {
             response.setCategories(

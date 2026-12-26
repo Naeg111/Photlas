@@ -31,6 +31,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.DisplayName;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -1624,50 +1626,25 @@ public class PhotoServiceTest {
         assertThat(spotRepository.count()).isEqualTo(spotsBefore);
     }
 
-    // ===== Spec#146: 撮影場所が EXIF GPS 由来かどうかの記録 =====
+    // ===== Spec#165: 撮影場所の指摘を 1km までにする写真か（保存の決まりは PhotoControllerLocationSourceTest） =====
 
-    @Test
-    @DisplayName("Spec#146 - 投稿: locationFromExif=true が写真に保存される")
-    void testCreatePhoto_LocationFromExifTrue_Saved() {
-        CreatePhotoRequest request = baseRequest("uploads/" + testUser.getId() + "/exif-gps.jpg");
-        request.setCategories(List.of("風景"));
-        request.setLocationFromExif(true);
-
-        PhotoResponse response = photoService.createPhoto(request, testUser.getEmail());
-
-        Photo saved = photoRepository.findById(response.getPhoto().getPhotoId()).orElseThrow();
-        assertThat(saved.getLocationFromExif()).isTrue();
-    }
-
-    @Test
-    @DisplayName("Spec#146 - 投稿: locationFromExif 未指定なら false で保存される")
-    void testCreatePhoto_LocationFromExifNull_DefaultsFalse() {
-        CreatePhotoRequest request = baseRequest("uploads/" + testUser.getId() + "/no-gps.jpg");
-        request.setCategories(List.of("風景"));
-        // locationFromExif は未設定（null）
-
-        PhotoResponse response = photoService.createPhoto(request, testUser.getEmail());
-
-        Photo saved = photoRepository.findById(response.getPhoto().getPhotoId()).orElseThrow();
-        assertThat(saved.getLocationFromExif()).isFalse();
-    }
-
-    @Test
-    @DisplayName("Spec#146 - 写真詳細: locationFromExif がレスポンスに含まれる")
-    void testGetPhotoDetail_ReturnsLocationFromExif() {
+    @ParameterizedTest(name = "source = {0}")
+    @CsvSource({"1501, true", "1502, true", "1503, false"})
+    @DisplayName("Spec#165 - 写真詳細: GPS と照合の写真は、指摘の距離に上限がある")
+    void testGetPhotoDetail_ReturnsSuggestionDistanceLimit(int locationSource, boolean expected) {
         Spot spot = createSpot("35.658581", "139.745433");
         Photo photo = new Photo();
         photo.setSpotId(spot.getSpotId());
         photo.setUserId(testUser.getId());
-        photo.setS3ObjectKey("uploads/" + testUser.getId() + "/detail-gps.jpg");
+        photo.setS3ObjectKey("uploads/" + testUser.getId() + "/detail-source.jpg");
         photo.setShotAt(java.time.LocalDateTime.of(2026, 1, 15, 10, 0));
         photo.setModerationStatus(CodeConstants.MODERATION_STATUS_PUBLISHED);
         photo.setCategories(new java.util.ArrayList<>(List.of(landscapeCategory)));
-        photo.setLocationFromExif(true);
+        photo.setLocationSource(locationSource);
         Photo saved = photoRepository.save(photo);
 
         PhotoDetailResponse response = photoService.getPhotoDetail(saved.getPhotoId(), testUser.getEmail());
 
-        assertThat(response.getLocationFromExif()).isTrue();
+        assertThat(response.getHasSuggestionDistanceLimit()).isEqualTo(expected);
     }
 }
