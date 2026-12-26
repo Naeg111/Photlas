@@ -142,7 +142,9 @@ jobs:
 
     - name: Deploy frontend to S3
       run: |
-        aws s3 sync ./frontend/dist s3://photlas-frontend-test-${{ secrets.AWS_ACCOUNT_ID }} --delete
+        aws s3 sync ./frontend/dist s3://photlas-frontend-test-${{ secrets.AWS_ACCOUNT_ID }} --delete --exclude '.well-known/*'
+        # Spec#163: OS がアプリとリンクの対応を確かめるファイル。拡張子のないものは種類を自動で決められないので、指定して置く
+        aws s3 cp ./frontend/dist/.well-known s3://photlas-frontend-test-${{ secrets.AWS_ACCOUNT_ID }}/.well-known --recursive --content-type application/json
 
     - name: Invalidate CloudFront cache
       run: |
@@ -423,7 +425,9 @@ jobs:
 
     - name: Deploy frontend to S3
       run: |
-        aws s3 sync ./frontend/dist s3://photlas-frontend-prod-${{ secrets.AWS_ACCOUNT_ID }} --delete
+        aws s3 sync ./frontend/dist s3://photlas-frontend-prod-${{ secrets.AWS_ACCOUNT_ID }} --delete --exclude '.well-known/*'
+        # Spec#163: OS がアプリとリンクの対応を確かめるファイル。拡張子のないものは種類を自動で決められないので、指定して置く
+        aws s3 cp ./frontend/dist/.well-known s3://photlas-frontend-prod-${{ secrets.AWS_ACCOUNT_ID }}/.well-known --recursive --content-type application/json
 
     - name: Invalidate CloudFront cache
       run: |

@@ -52,7 +52,8 @@ resource "aws_s3_bucket_cors_configuration" "uploads_prod" {
   cors_rule {
     allowed_headers = ["*"]
     allowed_methods = ["GET", "PUT", "POST", "DELETE"]
-    allowed_origins = ["https://photlas.jp"]
+    # capacitor://localhost は iOS、https://localhost は Android のアプリの画面のオリジン（Spec#163）
+    allowed_origins = ["https://photlas.jp", "capacitor://localhost", "https://localhost"]
     expose_headers  = ["Content-Length"]
     max_age_seconds = 3600
   }

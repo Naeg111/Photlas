@@ -15,6 +15,36 @@ data "aws_cloudfront_origin_request_policy" "all_viewer" {
   name = "Managed-AllViewer"
 }
 
+# ===== メンテ用 CloudFront Function（コードは運用トグル → ignore_changes）=====
+# すでに AWS にある関数（scripts/setup-maintenance-function.sh で作成）を state に取り込む。
+# 取り込み（apply）が済んだら、この import ブロックは消す（関数がない状態で plan すると失敗するため）。
+import {
+  to = aws_cloudfront_function.frontend
+  id = "photlas-frontend-fn-prod"
+}
+
+resource "aws_cloudfront_function" "frontend" {
+  name    = "photlas-frontend-fn-prod"
+  runtime = "cloudfront-js-2.0"
+  comment = "maintenance"
+  publish = true
+
+  # 実体のコードは maintenance-on/off.sh が差し替えるため ignore_changes で無視する。
+  # ここはリソース再作成時のみ使われる最小 passthrough。
+  code = <<-EOT
+    function handler(event) {
+      return event.request;
+    }
+  EOT
+
+  # publish は import で読み戻されない TF メタ項目（API 属性ではない）。実体は常に publish 済みのため無視する。
+  lifecycle {
+    ignore_changes = [code, comment, publish]
+  }
+}
+
+# ===== frontend ディストリビューション（E3RXKAXCTDAFOI / photlas.jp）=====
+# 全ビヘイビアにメンテ Function を関連付ける。外すと、メンテナンス画面もアプリ向けの応答（Spec#163）も出なくなる。
 resource "aws_cloudfront_distribution" "frontend" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -53,6 +83,11 @@ resource "aws_cloudfront_distribution" "frontend" {
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.cors_s3.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.frontend.arn
+    }
   }
 
   ordered_cache_behavior {
@@ -65,6 +100,11 @@ resource "aws_cloudfront_distribution" "frontend" {
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.frontend.arn
+    }
   }
 
   ordered_cache_behavior {
@@ -77,6 +117,11 @@ resource "aws_cloudfront_distribution" "frontend" {
     cache_policy_id            = aws_cloudfront_cache_policy.tags.id
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.frontend.arn
+    }
   }
 
   ordered_cache_behavior {
@@ -89,6 +134,11 @@ resource "aws_cloudfront_distribution" "frontend" {
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.frontend.arn
+    }
   }
 
   custom_error_response {
