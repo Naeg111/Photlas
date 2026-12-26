@@ -1,13 +1,18 @@
 package com.photlas.backend.security;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Spec#127: ConditionalCacheControlHeaderWriter のテスト
@@ -137,16 +142,51 @@ class ConditionalCacheControlHeaderWriterTest {
     // (i)〜(m) キャッシュしない（no-cache のまま）
     // ============================================================
 
-    @Test
-    @DisplayName("Spec#127 (i) - 対象パスで 4xx エラーになっても Cache-Control は max-age=60（forward direction で status 不明のため設定済み）")
-    void spotsGet400StillCacheable() throws Exception {
-        MockHttpServletResponse res = invokeForGet("/api/v1/spots", 400);
+    @ParameterizedTest
+    @ValueSource(ints = {400, 404, 429, 500, 503})
+    @DisplayName("Spec#182 - 対象パスでも、エラーの応答には no-store を付ける（max-age を付けると、CloudFront がその秒数だけエラーをためる）")
+    void errorStatusShouldNotBeCacheable(int status) throws Exception {
+        MockHttpServletResponse res = invokeForGet("/api/v1/sitemap.xml", status);
 
-        // forward direction で先に設定するため status とは関係なく max-age=60 になる。
-        // CloudFront は 4xx に対して ErrorCachingMinTTL（デフォルト 10s）でキャッシュ
-        // するため、ブラウザ側は 60s だが CDN 側は 10s で短期キャッシュとなる
-        // （実害なし、仕様として許容）。
-        assertThat(res.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("public, max-age=60");
+        assertThat(res.getStatus()).isEqualTo(status);
+        assertThat(res.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
+    }
+
+    @Test
+    @DisplayName("Spec#182 - sendError で返すエラーにも no-store を付ける")
+    void sendErrorShouldNotBeCacheable() throws Exception {
+        MockHttpServletResponse withoutMessage = invokeForGet("/api/v1/spots",
+                (request, response) -> ((HttpServletResponse) response).sendError(503));
+        MockHttpServletResponse withMessage = invokeForGet("/tags/unknown",
+                (request, response) -> ((HttpServletResponse) response).sendError(404, "not found"));
+
+        assertThat(withoutMessage.getStatus()).isEqualTo(503);
+        assertThat(withoutMessage.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
+        assertThat(withMessage.getStatus()).isEqualTo(404);
+        assertThat(withMessage.getErrorMessage()).isEqualTo("not found");
+        assertThat(withMessage.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
+    }
+
+    @Test
+    @DisplayName("Spec#182 - 処理の途中で例外が投げられたら、no-store を付けて、例外はそのまま伝える")
+    void exceptionShouldNotBeCacheable() {
+        MockHttpServletRequest req = buildRequest("GET", "/api/v1/spots");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        ServletException failure = new ServletException("failure");
+
+        assertThatThrownBy(() -> writer.doFilter(req, res, (request, response) -> {
+            throw failure;
+        })).isSameAs(failure);
+
+        assertThat(res.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
+    }
+
+    @Test
+    @DisplayName("Spec#182 - 転送（301）はエラーではないので、キャッシュ可能なまま")
+    void redirectShouldRemainCacheable() throws Exception {
+        MockHttpServletResponse res = invokeForGet("/tags/cherry-blossom", 301);
+
+        assertThat(res.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("public, max-age=300");
     }
 
     @Test
@@ -198,7 +238,7 @@ class ConditionalCacheControlHeaderWriterTest {
         MockHttpServletResponse res = new MockHttpServletResponse();
         // controller が ResponseEntity.cacheControl(...) で no-store を独自設定するケースを想定
         FilterChain chain = (request, response) -> {
-            MockHttpServletResponse r = (MockHttpServletResponse) response;
+            HttpServletResponse r = (HttpServletResponse) response;
             r.setStatus(200);
             r.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         };
@@ -211,6 +251,12 @@ class ConditionalCacheControlHeaderWriterTest {
     // ============================================================
     // ヘルパー
     // ============================================================
+
+    private MockHttpServletResponse invokeForGet(String uri, FilterChain chain) throws Exception {
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        writer.doFilter(buildRequest("GET", uri), res, chain);
+        return res;
+    }
 
     private MockHttpServletResponse invokeForGet(String uri, int status) throws Exception {
         MockHttpServletRequest req = buildRequest("GET", uri);
@@ -228,7 +274,7 @@ class ConditionalCacheControlHeaderWriterTest {
      */
     private void invokeFilter(MockHttpServletRequest req, MockHttpServletResponse res, int status) throws Exception {
         FilterChain chain = (request, response) -> {
-            MockHttpServletResponse r = (MockHttpServletResponse) response;
+            HttpServletResponse r = (HttpServletResponse) response;
             r.setStatus(status);
             // Spring Security デフォルトを模擬: 各ヘッダ独立に「未セットなら付与」
             if (!r.containsHeader(HttpHeaders.CACHE_CONTROL)) {
