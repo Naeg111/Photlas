@@ -126,6 +126,14 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
      表は、アプリが最初に起動したときに作られる。
    - staging の RDS は、冬眠スナップショット（`snapshot_identifier = photlas-db-staging-hibernate-...`）から復元する（データ保持）。
    - EC2 は素のインスタンスを作り、アプリは CI（`deploy.yml`）の SSM 再デプロイで復元。
+   - **Lambda（写真の審査とサムネイル作り）のコードは、`apply` では新しくならない。** 本番は、`prod` を反映したあと、
+     メンテナンス画面を解除する前に、リポジトリの直下で次を行う。最後に `完了` と出ればよい。
+     古いままだと、審査が済んだ写真をコピーしたときに、もう一度審査してしまう（Spec#162）。
+
+     ```bash
+     ./scripts/deploy-lambda.sh prod
+     ```
+
 2. **secrets を同期**（§5.6・下記）。
 3. CloudFront の ALB オリジン・A レコードは apply で live な共有 ALB を指すよう自己修復する
    （冬眠で ALB が再作成され DNS が変わってもドリフトしない）。
@@ -152,6 +160,22 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
    4. すぐに `./scripts/verify-cloudfront-cache.sh prod` を手元で実行する。画面が出ている間は、デプロイの最後の
       自動の確認が動かないため。NG が出たら、Spec#182 の 7 章の表に従う（`./scripts/maintenance-on.sh prod` で戻す）。
       投稿された写真を開けるかも確かめるが、公開中の写真がまだなければ省略と出る。最初の写真が公開されたら、もう一度実行する。
+   5. 自動の見張り（死活監視。Spec#148）が動いているかを確かめる。タグのページと写真の共有ページを 30 分おきに見て、
+      おかしければメールで知らせる仕組み。Terraform の外で作っているので、止まっていても `apply` では動き出さない。
+
+      ```bash
+      aws synthetics get-canary --region ap-northeast-1 --name photlas-seo-canary \
+        --query 'Canary.Status.State' --output text
+      ```
+
+      - `RUNNING` なら、動いている。
+      - `STOPPED` か `READY` なら、止まっているので動かす。
+
+        ```bash
+        aws synthetics start-canary --region ap-northeast-1 --name photlas-seo-canary
+        ```
+
+      - `ERROR` か、見つからない（`ResourceNotFoundException`）なら、作り直す（`scripts/canary/README.md` の「デプロイ」）。
 
    `deploy.yml` は、画面が出ていないときは、最後に `photlas.jp` を開いて動きを確かめ、CloudFront のキャッシュの
    設定も確かめる（4 と同じスクリプト）。
