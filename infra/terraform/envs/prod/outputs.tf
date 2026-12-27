@@ -5,8 +5,8 @@
 # GitHub Secrets との対応:
 #   production_instance_id                 -> PRODUCTION_INSTANCE_ID
 #   production_cloudfront_distribution_id  -> PRODUCTION_CLOUDFRONT_DISTRIBUTION_ID
-#   production_cloudfront_domain           -> PRODUCTION_CLOUDFRONT_DOMAIN
 #   production_uploads_bucket              -> PRODUCTION_S3_BUCKET
+# PRODUCTION_CLOUDFRONT_DOMAIN（写真の配信元）は cdn.photlas.jp。production_cloudfront_domain は画面用なので、入れると写真が表示されなくなる
 
 output "production_instance_id" {
   description = "本番 EC2 のインスタンス ID（SSM デプロイ先）"
