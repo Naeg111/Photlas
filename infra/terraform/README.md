@@ -39,8 +39,10 @@ terraform init -backend-config=backend.hcl
 
 # テスト＝差分ゼロの確認（import 後にこれが No changes になれば正本化 OK）
 terraform validate
-terraform plan   # prod・staging は -var-file=<env>.tfvars を付ける（tfvars も Git 管理外）
+terraform plan
 ```
+
+prod・staging の `plan`・`apply` には、`-var-file=<env>.tfvars` を付ける（tfvars も Git 管理外）。
 
 ## import の進め方（TDD：plan no-op をテストとする）
 
@@ -149,6 +151,7 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
       途中で止まったら、原因を直してもう一度実行する。
    4. すぐに `./scripts/verify-cloudfront-cache.sh prod` を手元で実行する。画面が出ている間は、デプロイの最後の
       自動の確認が動かないため。NG が出たら、Spec#182 の 7 章の表に従う（`./scripts/maintenance-on.sh prod` で戻す）。
+      投稿された写真を開けるかも確かめるが、公開中の写真がまだなければ省略と出る。最初の写真が公開されたら、もう一度実行する。
 
    `deploy.yml` は、画面が出ていないときは、最後に `photlas.jp` を開いて動きを確かめ、CloudFront のキャッシュの
    設定も確かめる（4 と同じスクリプト）。
@@ -159,10 +162,23 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
 
 ## 本番を戻す前の準備（Spec#182）
 
-`terraform apply` に要る設定ファイルは Git に入っていない。手元になければ、次のとおり作り直す。
-先に `aws` と `gh` にログインしておく。
+先に `aws` と `gh` にログインしておく。1 は毎回行う。2 と 3 は、`terraform apply` に要る設定ファイルが手元にないときに行う
+（Git に入れていないため）。
 
-1. `backend.hcl` を、`envs/shared/` と `envs/prod/` に作る（`key` だけが違う。CI の `terraform.yml` と同じ値）。
+1. ALB の証明書の期限を確かめる。ALB がない間は使われていないので、自動では更新されない（AWS の文書による）。
+
+   ```bash
+   aws acm list-certificates --region ap-northeast-1 --output table \
+     --query 'CertificateSummaryList[].{domain:DomainName,status:Status,expires:NotAfter,in_use:InUse}'
+   ```
+
+   - `photlas.jp` の `status` が `ISSUED` で、`expires` が先の日付なら、次へ進む。
+   - **切れていたら（`EXPIRED`）、`apply` せずに、新しい証明書を作る**（`envs/shared/acm.tf` の変更が要る）。
+     切れたまま公開すると、CloudFront が ALB につながらず、API がすべてエラーになる。`healthy` の確認では分からない。
+   - 残りが 45 日より短いときは、使い始めても自動で更新されるか、AWS の文書に書かれていない。
+     反映したあとも、期限が延びたかを見る。
+
+2. `backend.hcl` を、`envs/shared/` と `envs/prod/` に作る（`key` だけが違う。CI の `terraform.yml` と同じ値）。
 
    ```bash
    cd infra/terraform/envs
@@ -178,9 +194,9 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
    done
    ```
 
-2. データベースのパスワードと、審査の Lambda がサーバーを呼ぶときの鍵を新しく作り、`envs/prod/prod.tfvars` と
+3. データベースのパスワードと、審査の Lambda がサーバーを呼ぶときの鍵を新しく作り、`envs/prod/prod.tfvars` と
    GitHub Secrets の両方に入れる。新しいデータベースのパスワードは `prod.tfvars` の値になり、アプリは GitHub Secrets の
-   値でつなぐので、違うとアプリが動かない。1 と同じターミナルで続ける（値は画面に出ない）。
+   値でつなぐので、違うとアプリが動かない。2 と同じターミナルで続ける（値は画面に出ない）。
 
    ```bash
    DB_PASSWORD="$(openssl rand -hex 24)"
@@ -204,20 +220,21 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
 ## 復旧後の secrets 同期（§5.6）
 
 冬眠の destroy/apply で **instance ID・CloudFront dist ID・bucket 名**が変わるため、
-`deploy.yml` が参照する GitHub Secrets を更新する。Terraform output から取得する:
+`deploy.yml` が参照する GitHub Secrets を更新する。Terraform output から取得する
+（staging は `envs/staging` で、`production_*`・`PRODUCTION_*` を `staging_*`・`STAGING_*` に読み替える）:
 
 ```bash
-cd infra/terraform/envs/prod   # または staging
-terraform output   # production_instance_id / production_cloudfront_distribution_id / ...
-
-# 例（gh CLI で Secrets 更新）
+cd infra/terraform/envs/prod
 gh secret set PRODUCTION_INSTANCE_ID -b "$(terraform output -raw production_instance_id)"
 gh secret set PRODUCTION_CLOUDFRONT_DISTRIBUTION_ID -b "$(terraform output -raw production_cloudfront_distribution_id)"
-# 投稿写真の保存先（uploads）。画面用のバケット（frontend）を入れると、写真が画面のファイルと同じ場所に入り、
-# 次のデプロイの `aws s3 sync --delete` で消えてしまう
 gh secret set PRODUCTION_S3_BUCKET -b "$(terraform output -raw production_uploads_bucket)"
-# staging も staging_* を同様に（STAGING_S3_BUCKET は staging_uploads_bucket）
+gh secret set PRODUCTION_CLOUDFRONT_DOMAIN -b cdn.photlas.jp
 ```
+
+- `PRODUCTION_S3_BUCKET` は、投稿写真の保存先（uploads）。画面用のバケット（frontend）を入れると、写真が画面のファイルと
+  同じ場所に入り、次のデプロイの `aws s3 sync --delete` で消えてしまう。
+- `PRODUCTION_CLOUDFRONT_DOMAIN` は、写真の配信元。サーバーが写真の URL を作るときに使う。画面用の配信のドメイン
+  （`production_cloudfront_domain`）を入れると、写真が1枚も表示されなくなる。staging は `test-cdn.photlas.jp`。
 
 `PRODUCTION_DATABASE_URL`・`PRODUCTION_DATABASE_USER` は、データベースを同じ名前（`photlas-db-prod`）・同じ利用者（`postgres`）で
 作り直すので、変えなくてよい見込み（§5.3）。アプリがデータベースにつながらないときは、この2つも確かめる。

@@ -5,8 +5,8 @@
 # GitHub Secrets との対応:
 #   staging_instance_id                 -> STAGING_INSTANCE_ID
 #   staging_cloudfront_distribution_id  -> STAGING_CLOUDFRONT_DISTRIBUTION_ID
-#   staging_cloudfront_domain           -> STAGING_CLOUDFRONT_DOMAIN
 #   staging_uploads_bucket              -> STAGING_S3_BUCKET
+# STAGING_CLOUDFRONT_DOMAIN（写真の配信元）は test-cdn.photlas.jp。staging_cloudfront_domain は画面用なので、入れると写真が表示されなくなる
 
 output "staging_instance_id" {
   description = "staging EC2 のインスタンス ID（冬眠解除 apply 後に確定）"
