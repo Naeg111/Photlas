@@ -533,8 +533,8 @@ export function FilterPanel({ open, onOpenChange, onApply }: Readonly<FilterPane
         </div>
         </div>
 
-        {/* 適用・クリアボタン（スクロール外に固定） */}
-        <div className="flex gap-2 px-6 py-4 border-t bg-background shrink-0">
+        {/* 適用・クリアボタン（スクロール外に固定）。幅の広い画面では、パネルが画面の下端に届かないので余白を足さない */}
+        <div className="flex gap-2 px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4 border-t bg-background shrink-0">
           <Button variant="outline" className="flex-1" onClick={handleClear}>
             {t('common.clear')}
           </Button>

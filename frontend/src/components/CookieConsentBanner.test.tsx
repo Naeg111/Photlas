@@ -86,6 +86,21 @@ describe('CookieConsentBanner - Spec#71 GDPR対応', () => {
     })
   })
 
+  describe('Spec#163: 画面の下端', () => {
+    it('ボタンが端末の下のバーに重ならないよう、下の余白にsafe-area-inset-bottomを足している', () => {
+      renderBanner()
+
+      expect(screen.getByTestId('cookie-consent-banner').className).toContain('safe-area-inset-bottom')
+    })
+
+    it('バナーと画面の下端の間から地図が見えないよう、Safari のツールバー用の部品を白で塗っている', () => {
+      renderBanner()
+
+      // 高さが 10px を超えると、Safari のツールバーが白くなる（h-1.5 は 6px）
+      expect(screen.getByTestId('cookie-consent-spacer')).toHaveClass('h-1.5', 'bg-white')
+    })
+  })
+
   describe('Spec#93 追加対応: 表示言語', () => {
     it.each(['ja', 'en', 'ko', 'zh-CN', 'zh-TW'])(
       '%s の設定では、その言語の説明文とリンクが 1 回だけ表示される',

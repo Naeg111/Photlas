@@ -518,6 +518,22 @@ describe('FilterPanel', () => {
     })
   })
 
+  describe('Spec#163: 画面の下端', () => {
+    it('「クリア」「適用」が端末の下のバーに重ならないよう、下の余白にsafe-area-inset-bottomを足している', () => {
+      render(<FilterPanel open={true} onOpenChange={mockOnOpenChange} />)
+
+      const footer = screen.getByRole('button', { name: '適用' }).parentElement
+      expect(footer?.className).toContain('safe-area-inset-bottom')
+    })
+
+    it('幅の広い画面では、パネルが画面の下端に届かないので、下の余白を足さない', () => {
+      render(<FilterPanel open={true} onOpenChange={mockOnOpenChange} />)
+
+      const footer = screen.getByRole('button', { name: '適用' }).parentElement
+      expect(footer).toHaveClass('md:pb-4')
+    })
+  })
+
   // ============================================================
   // UI改善
   // ============================================================
