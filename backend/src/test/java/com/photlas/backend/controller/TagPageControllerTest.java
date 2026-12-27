@@ -683,4 +683,13 @@ class TagPageControllerTest {
                 .andExpect(content().string(org.hamcrest.Matchers.not(
                         containsString("noindex"))));
     }
+
+    @Test
+    @DisplayName("Spec#182 - 別のサイトの Origin を付けても、403 にせず、同じページを返す")
+    void getTagPage_withForeignOrigin_returnsPage() throws Exception {
+        mockMvc.perform(get("/tags/cherry-blossom").param("lang", "ja").header("Origin", "https://evil.example"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("桜")))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
 }

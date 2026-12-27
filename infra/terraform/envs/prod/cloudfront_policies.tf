@@ -60,6 +60,28 @@ resource "aws_cloudfront_cache_policy" "api" {
   }
 }
 
+# サーバー（ALB）に渡す値の決まり（Spec#182）
+# 見に来た人の値を、X-Forwarded-Prefix だけを除いて、すべて渡す（Host も、これまでどおり渡る）。
+# このヘッダーを渡すと、サーバーがページの URL を作り替えてしまい、細工された応答がためられて、ほかの人にも返る。
+# AWS が用意した、すべてを渡す決まり（AllViewer）には戻さない。
+resource "aws_cloudfront_origin_request_policy" "alb" {
+  name    = "photlas-alb"
+  comment = "Spec#182 ALB: all viewer values except X-Forwarded-Prefix"
+
+  headers_config {
+    header_behavior = "allExcept"
+    headers {
+      items = ["X-Forwarded-Prefix"]
+    }
+  }
+  cookies_config {
+    cookie_behavior = "all"
+  }
+  query_strings_config {
+    query_string_behavior = "all"
+  }
+}
+
 # セキュリティヘッダ（/api/*・/tags/*・/photo-viewer/* と既定に適用）
 resource "aws_cloudfront_response_headers_policy" "security" {
   name    = "photlas-security-headers"

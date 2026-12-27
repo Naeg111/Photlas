@@ -24,10 +24,6 @@ data "aws_cloudfront_cache_policy" "tags" {
   name = "photlas-tags-ssr"
 }
 
-data "aws_cloudfront_origin_request_policy" "all_viewer" {
-  name = "Managed-AllViewer"
-}
-
 data "aws_cloudfront_origin_request_policy" "cors_s3" {
   name = "Managed-CORS-S3Origin"
 }
@@ -71,6 +67,28 @@ resource "aws_cloudfront_cache_policy" "api_test" {
     query_strings_config {
       query_string_behavior = "all"
     }
+  }
+}
+
+# サーバー（ALB）に渡す値の決まり（Spec#182。本番の photlas-alb と同じ中身）
+# 見に来た人の値を、X-Forwarded-Prefix だけを除いて、すべて渡す（Host も、これまでどおり渡る）。
+# このヘッダーを渡すと、サーバーがページの URL を作り替えてしまい、細工された応答がためられて、ほかの人にも返る。
+# AWS が用意した、すべてを渡す決まり（AllViewer）には戻さない。
+resource "aws_cloudfront_origin_request_policy" "alb_test" {
+  name    = "photlas-alb-test"
+  comment = "Spec#182 ALB: all viewer values except X-Forwarded-Prefix"
+
+  headers_config {
+    header_behavior = "allExcept"
+    headers {
+      items = ["X-Forwarded-Prefix"]
+    }
+  }
+  cookies_config {
+    cookie_behavior = "all"
+  }
+  query_strings_config {
+    query_string_behavior = "all"
   }
 }
 
@@ -174,7 +192,7 @@ resource "aws_cloudfront_distribution" "frontend_test" {
       cached_methods             = ["GET", "HEAD"]
       compress                   = true
       cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
-      origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+      origin_request_policy_id   = aws_cloudfront_origin_request_policy.alb_test.id
       response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
 
       function_association {
@@ -192,7 +210,7 @@ resource "aws_cloudfront_distribution" "frontend_test" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = aws_cloudfront_cache_policy.api_test.id
-    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.alb_test.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
 
     function_association {
@@ -209,7 +227,7 @@ resource "aws_cloudfront_distribution" "frontend_test" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.tags.id
-    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.alb_test.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
 
     function_association {
@@ -226,7 +244,7 @@ resource "aws_cloudfront_distribution" "frontend_test" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
-    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.alb_test.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
 
     function_association {

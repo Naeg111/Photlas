@@ -23,6 +23,7 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -138,5 +139,14 @@ class PhotoViewerControllerTest {
         mockMvc.perform(get("/photo-viewer/not-a-number"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<div id=\"root\">")));
+    }
+
+    @Test
+    @DisplayName("Spec#182 - 別のサイトの Origin を付けても、403 にせず、同じページを返す")
+    void photoViewer_withForeignOrigin_returnsPage() throws Exception {
+        mockMvc.perform(get("/photo-viewer/1").header("Origin", "https://evil.example"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<div id=\"root\">")))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 }

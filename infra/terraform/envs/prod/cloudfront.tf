@@ -15,10 +15,6 @@ data "aws_cloudfront_origin_request_policy" "cors_s3" {
   name = "Managed-CORS-S3Origin"
 }
 
-data "aws_cloudfront_origin_request_policy" "all_viewer" {
-  name = "Managed-AllViewer"
-}
-
 # ===== メンテ用 CloudFront Function（コードは運用トグル → ignore_changes）=====
 # すでに AWS にある関数（scripts/setup-maintenance-function.sh で作成）を state に取り込む。
 # 取り込み（apply）が済んだら、この import ブロックは消す（関数がない状態で plan すると失敗するため）。
@@ -118,7 +114,7 @@ resource "aws_cloudfront_distribution" "frontend" {
       cached_methods             = ["GET", "HEAD"]
       compress                   = true
       cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
-      origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+      origin_request_policy_id   = aws_cloudfront_origin_request_policy.alb.id
       response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
 
       function_association {
@@ -136,7 +132,7 @@ resource "aws_cloudfront_distribution" "frontend" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = aws_cloudfront_cache_policy.api.id
-    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.alb.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
 
     function_association {
@@ -153,7 +149,7 @@ resource "aws_cloudfront_distribution" "frontend" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = aws_cloudfront_cache_policy.tags.id
-    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.alb.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
 
     function_association {
@@ -170,7 +166,7 @@ resource "aws_cloudfront_distribution" "frontend" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
-    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.alb.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
 
     function_association {

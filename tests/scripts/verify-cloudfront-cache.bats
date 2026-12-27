@@ -29,12 +29,13 @@ DEFAULT_PHOTO_URL="https://cdn.photlas.jp/assets/blocked-content.png"
 #   lostposts:    投稿された写真が、どれも配信元にない
 #   lostfirst:    投稿された写真のうち、1枚目だけが配信元にない
 #   noposts:      まだ誰も投稿していない
+#   prefix:       細工した X-Forwarded-Prefix で、応答が変わる
 setup() {
   FAKE_DIR="$(mktemp -d)"
   export FAKE_DIR FAKE_FAULT=""
   cat > "$FAKE_DIR/curl" <<'FAKE_CURL'
 #!/bin/bash
-origin="" auth="" url="" wants_body=true
+origin="" auth="" prefix="" url="" wants_body=true
 while [ $# -gt 0 ]; do
   case "$1" in
     -H) header="$2"
@@ -42,6 +43,7 @@ while [ $# -gt 0 ]; do
         case "$header" in
           Origin:*) origin="${header#Origin: }" ;;
           Authorization:*) auth="${header#Authorization: }" ;;
+          X-Forwarded-Prefix:*) prefix="${header#X-Forwarded-Prefix: }" ;;
         esac
         shift 2 ;;
     -D) wants_body=false; shift 2 ;;
@@ -74,6 +76,9 @@ case "$url" in
     respond 400 "cache-control: $mark" "x-cache: Error from cloudfront" "$date" ;;
   */api/v1/auth/oauth2/authorization/*)
     respond 302 "cache-control: no-cache, no-store" "$(hit_if logincache)" ;;
+  */api/v1/categories\?check=*)
+    mark="public, max-age=300"; [ "$FAKE_FAULT" = prefix ] && [ -n "$prefix" ] && mark="no-cache, no-store"
+    respond 200 "cache-control: $mark" "x-cache: Miss from cloudfront" ;;
   */api/v1/geo/my-country)
     respond 200 "cache-control: no-cache, no-store" "$(hit_if countrycache)" ;;
   */api/v1/spots\?north=90*)
@@ -178,7 +183,7 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
 }
 
 @test "verify-cloudfront-cache.sh: 設定の間違いを見つける" {
-  for fault in shared nocache leak dropauth photo evildown errormark errorcache nodate selfcache logincache countrycache nophoto wrongdomain lostposts; do
+  for fault in shared nocache leak dropauth photo evildown errormark errorcache nodate selfcache logincache countrycache nophoto wrongdomain lostposts prefix; do
     rm -f "$FAKE_DIR/seen" "$FAKE_DIR/leaked" "$FAKE_DIR/calls" "$FAKE_DIR/slept"
     FAKE_FAULT="$fault" PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
     [ "$status" -ne 0 ] && shows "NG" || { echo "$fault を見逃した: $output"; return 1; }
@@ -194,6 +199,7 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   shows "NG  ログインの入口 (google)"
   shows "NG  今いる国の応答は"
   shows "NG  投稿された写真を開ける"
+  shows "NG  細工した値"
   hides "OK"
 }
 
@@ -241,6 +247,19 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   last_step="$(awk '/^    - name: /{ step = "" } { step = step $0 "\n" } END { printf "%s", step }' "$DEPLOY_WORKFLOW")"
   grep -qF "./scripts/verify-cloudfront-cache.sh prod" <<< "$last_step" || { echo "最後の手順: $last_step"; return 1; }
   ! grep -qF "PHOTLAS_ACCESS_TOKEN" "$DEPLOY_WORKFLOW"
+}
+
+@test "cloudfront.tf: サーバーに渡す値の決まりは、細工できる値を除いたものだけを使う" {
+  local env tf
+  for env in prod staging; do
+    tf="$REPO_ROOT/infra/terraform/envs/$env/cloudfront.tf"
+    # すべてを渡す決まり (Managed-AllViewer) に戻すと、X-Forwarded-Prefix でページを書き換えられる
+    ! grep -qF "Managed-AllViewer" "$tf" || { echo "$env: Managed-AllViewer を使っている"; return 1; }
+    # サーバーにつなぐ設定の数と、決まりを使う数が同じ
+    [ "$(grep -cE 'target_origin_id += "ALB-' "$tf")" -eq "$(grep -cE 'origin_request_policy_id += aws_cloudfront_origin_request_policy\.' "$tf")" ] \
+      || { echo "$env: 決まりを使っていない設定がある"; return 1; }
+    grep -qF '"X-Forwarded-Prefix"' "$REPO_ROOT/infra/terraform/envs/$env/"cloudfront*.tf || { echo "$env: 除く値がない"; return 1; }
+  done
 }
 
 # cloudfront.tf に書いた、ためない API の一覧。使い方: uncached_paths_of <prod|staging>
