@@ -16,13 +16,6 @@ data "aws_cloudfront_origin_request_policy" "cors_s3" {
 }
 
 # ===== メンテ用 CloudFront Function（コードは運用トグル → ignore_changes）=====
-# すでに AWS にある関数（scripts/setup-maintenance-function.sh で作成）を state に取り込む。
-# 取り込み（apply）が済んだら、この import ブロックは消す（関数がない状態で plan すると失敗するため）。
-import {
-  to = aws_cloudfront_function.frontend
-  id = "photlas-frontend-fn-prod"
-}
-
 resource "aws_cloudfront_function" "frontend" {
   name    = "photlas-frontend-fn-prod"
   runtime = "cloudfront-js-2.0"
