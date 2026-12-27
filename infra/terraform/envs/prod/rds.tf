@@ -1,5 +1,6 @@
 # RDS（本番 PostgreSQL）＋サブネットグループ
-# 冬眠設計(§5.3): destroy 時に final snapshot、復旧は snapshot から。prevent_destroy で誤削除防止。
+# 冬眠設計(§5.3): destroy 時に final snapshot。snapshot_identifier がないので、作り直すと空になる（Spec#191 で、データは戻さないと決定）。
+# prevent_destroy で誤削除防止。
 
 resource "aws_db_subnet_group" "main" {
   name        = "photlas-db-subnet-group"

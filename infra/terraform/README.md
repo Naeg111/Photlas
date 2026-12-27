@@ -39,7 +39,7 @@ terraform init -backend-config=backend.hcl
 
 # テスト＝差分ゼロの確認（import 後にこれが No changes になれば正本化 OK）
 terraform validate
-terraform plan
+terraform plan   # prod・staging は -var-file=<env>.tfvars を付ける（tfvars も Git 管理外）
 ```
 
 ## import の進め方（TDD：plan no-op をテストとする）
@@ -98,8 +98,31 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
   **実際に冬眠する時に count 化＋state mv で導入**する（未実装・runbook のみ）。
 
 **戻す（unfold）= `terraform apply`:**
-1. `terraform apply` で RDS（**冬眠スナップショットから復元**＝データ保持）・EC2・NAT 等を再作成。
-   - staging の初回復元は `snapshot_identifier = photlas-db-staging-hibernate-...` から（空 DB を作らない）。
+
+本番は、先に下の「本番を戻す前の準備」を済ませる。`cd` で始まるコマンドは、リポジトリの直下から行う。
+
+1. `terraform apply` で RDS・EC2・NAT 等を再作成。
+   - **`shared` を先に、そのあと `prod`（または `staging`）を反映する。** `prod` は、`shared` が作り直す ALB の
+     接続先を使うため。PR に出ている `prod` の `plan` は、`shared` を反映する前のものなので、古い ALB を指している。
+   - `apply` は、変更の一覧を出して止まる。**削除（destroy）が 0 件であること**を確かめてから `yes` と入れる。
+     `plan -out=...` でファイルに残すと、パスワードも入るので使わない。
+
+     ```bash
+     cd infra/terraform/envs
+     terraform -chdir=shared init -backend-config=backend.hcl
+     terraform -chdir=shared apply
+     ```
+
+     `shared` が終わってから、`prod` を反映する。
+
+     ```bash
+     terraform -chdir=prod init -backend-config=backend.hcl
+     terraform -chdir=prod apply -var-file=prod.tfvars
+     ```
+
+   - **本番のデータベースは、空で作られる**（前の本番のデータは破棄すると決めたため。Spec#191）。
+     表は、アプリが最初に起動したときに作られる。
+   - staging の RDS は、冬眠スナップショット（`snapshot_identifier = photlas-db-staging-hibernate-...`）から復元する（データ保持）。
    - EC2 は素のインスタンスを作り、アプリは CI（`deploy.yml`）の SSM 再デプロイで復元。
 2. **secrets を同期**（§5.6・下記）。
 3. CloudFront の ALB オリジン・A レコードは apply で live な共有 ALB を指すよう自己修復する
@@ -134,6 +157,50 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
 > ⚠ **prod を畳む前に必ず staging で `apply→destroy→apply→データ保持` を実証する**
 > （本番 RDS をぶっつけ本番で畳まない・§5.3）。
 
+## 本番を戻す前の準備（Spec#182）
+
+`terraform apply` に要る設定ファイルは Git に入っていない。手元になければ、次のとおり作り直す。
+先に `aws` と `gh` にログインしておく。
+
+1. `backend.hcl` を、`envs/shared/` と `envs/prod/` に作る（`key` だけが違う。CI の `terraform.yml` と同じ値）。
+
+   ```bash
+   cd infra/terraform/envs
+   ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+   for ENV_NAME in shared prod; do
+     cat > "$ENV_NAME/backend.hcl" <<EOF
+   bucket       = "photlas-terraform-state-$ACCOUNT_ID"
+   key          = "$ENV_NAME/terraform.tfstate"
+   region       = "ap-northeast-1"
+   encrypt      = true
+   use_lockfile = true
+   EOF
+   done
+   ```
+
+2. データベースのパスワードと、審査の Lambda がサーバーを呼ぶときの鍵を新しく作り、`envs/prod/prod.tfvars` と
+   GitHub Secrets の両方に入れる。新しいデータベースのパスワードは `prod.tfvars` の値になり、アプリは GitHub Secrets の
+   値でつなぐので、違うとアプリが動かない。1 と同じターミナルで続ける（値は画面に出ない）。
+
+   ```bash
+   DB_PASSWORD="$(openssl rand -hex 24)"
+   MODERATION_API_KEY="$(openssl rand -hex 32)"
+   (umask 077 && cat > prod/prod.tfvars <<EOF
+   state_bucket       = "photlas-terraform-state-$ACCOUNT_ID"
+   db_password        = "$DB_PASSWORD"
+   moderation_api_key = "$MODERATION_API_KEY"
+   EOF
+   )
+   printf '%s' "$DB_PASSWORD" | gh secret set PRODUCTION_DATABASE_PASSWORD
+   printf '%s' "$MODERATION_API_KEY" | gh secret set PRODUCTION_MODERATION_API_KEY
+   unset DB_PASSWORD MODERATION_API_KEY
+   ```
+
+   - **本番のデータベースがまだないときだけ行う。** あるときに行うと、データベースのパスワードは変わらず
+     （`ignore_changes`）、GitHub Secrets だけが変わるので、次のデプロイでアプリがつながらなくなる。
+   - 自分で決めるときも、英数字だけにする。`deploy.yml` が文字の置き換え（`sed`）で渡すので、`&` `|` `\` `'` などが入ると壊れる。
+   - `prod.tfvars` は、パスワード管理アプリなどに控えておく。GitHub Secrets の値は、あとから見られない。
+
 ## 復旧後の secrets 同期（§5.6）
 
 冬眠の destroy/apply で **instance ID・CloudFront dist ID・bucket 名**が変わるため、
@@ -151,5 +218,8 @@ gh secret set PRODUCTION_CLOUDFRONT_DISTRIBUTION_ID -b "$(terraform output -raw 
 gh secret set PRODUCTION_S3_BUCKET -b "$(terraform output -raw production_uploads_bucket)"
 # staging も staging_* を同様に（STAGING_S3_BUCKET は staging_uploads_bucket）
 ```
+
+`PRODUCTION_DATABASE_URL`・`PRODUCTION_DATABASE_USER` は、データベースを同じ名前（`photlas-db-prod`）・同じ利用者（`postgres`）で
+作り直すので、変えなくてよい見込み（§5.3）。アプリがデータベースにつながらないときは、この2つも確かめる。
 
 これで restore.sh の「secret 更新の積み残し（旧 instance-id のままデプロイが `InvalidInstanceId` で失敗）」を解消する。
