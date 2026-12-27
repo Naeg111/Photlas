@@ -15,8 +15,10 @@ const CONSENT_KEY = 'cookie_consent'
  * 多言語化の前に入れていた英文の併記（Spec#71）は、英語表示で同じ文が 2 回出るなどのため削除した。
  *
  * Safariツールバーの色検出対策:
- * 全画面transparent overlay（fixed inset-0）の中にバナーを配置。
- * バナーの下に透明スペーサーを置き、ビューポート最下端にbodyの黒が透過する。
+ * 白いバナーが画面の下端に接すると、iOS 26 の Safari のツールバーが白くなる。
+ * 色は下端から 4px の位置で決まり、高さ 10px 以下の部品の色は無視されるので、
+ * 全画面transparent overlay（fixed inset-0）の中にバナーを配置し、その下に高さ 6px のスペーサーを置く。
+ * Spec#163: 透明のままだと隙間から地図が見えるので、スペーサーも白で塗る。高さを 10px より大きくしない。
  */
 
 interface CookieConsentBannerProps {
@@ -58,7 +60,7 @@ export function CookieConsentBanner({ onPrivacyPolicyClick }: Readonly<CookieCon
     <div className="fixed inset-0 z-50 pointer-events-none flex flex-col justify-end">
       <div
         data-testid="cookie-consent-banner"
-        className="bg-white border-t border-gray-200 shadow-lg p-4 pointer-events-auto"
+        className="bg-white border-t border-gray-200 shadow-lg px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pointer-events-auto"
       >
         <div className="max-w-4xl mx-auto flex flex-col items-center gap-3 text-sm text-gray-700">
           <div className="text-center">
@@ -89,8 +91,8 @@ export function CookieConsentBanner({ onPrivacyPolicyClick }: Readonly<CookieCon
           </div>
         </div>
       </div>
-      {/* Safariツールバー色検出用: ビューポート最下端に透明領域を確保 */}
-      <div className="h-1.5 shrink-0" />
+      {/* Safariツールバー色検出用（上の説明を参照） */}
+      <div className="h-1.5 shrink-0 bg-white" />
     </div>
   )
 }
