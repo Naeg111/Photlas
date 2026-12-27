@@ -142,3 +142,74 @@ AWS_EOF
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -q "cloudfront publish-function" "$AWS_MOCK_LOG"
 }
+
+# --- CloudFront に残っている応答を消す (Spec#182) ---------------------------
+
+# 偽の aws の、1つの呼び出しだけを差し替える。使い方: override_aws <呼び出しに含まれる文字> <代わりに行うこと>
+override_aws() {
+  mv "$AWS_MOCK_DIR/aws" "$AWS_MOCK_DIR/aws-default"
+  cat > "$AWS_MOCK_DIR/aws" <<AWS_EOF
+#!/bin/bash
+case "\$*" in
+  *"$1"*) $2 ;;
+  *) exec "$AWS_MOCK_DIR/aws-default" "\$@" ;;
+esac
+AWS_EOF
+  chmod +x "$AWS_MOCK_DIR/aws"
+}
+
+# API もフロントも切り替えていない（メンテナンス画面が出たまま）ことを確かめる
+assert_still_in_maintenance() {
+  ! grep -E "set-rule-priorities|update-function|publish-function" "$AWS_MOCK_LOG"
+}
+
+@test "maintenance-off.sh prod: photlas.jp に残っている応答を、すべて消す" {
+  setup_aws_mock
+  run bash "$SCRIPT" prod
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q "^cloudfront list-distributions .*'photlas.jp'" "$AWS_MOCK_LOG"
+  grep -qF "cloudfront create-invalidation --distribution-id TESTDISTRIBUTION --paths /* " "$AWS_MOCK_LOG"
+}
+
+@test "maintenance-off.sh test: test.photlas.jp に残っている応答を、すべて消す" {
+  setup_aws_mock
+  run bash "$SCRIPT" test
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q "^cloudfront list-distributions .*'test.photlas.jp'" "$AWS_MOCK_LOG"
+  grep -qF "cloudfront create-invalidation --distribution-id TESTDISTRIBUTION --paths /* " "$AWS_MOCK_LOG"
+}
+
+@test "maintenance-off.sh: 消し終わるのを待ってから、API とフロントを戻す" {
+  setup_aws_mock
+  run bash "$SCRIPT" test
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  local wait_call='^cloudfront wait invalidation-completed --distribution-id TESTDISTRIBUTION --id TESTINVALIDATION'
+  assert_aws_call_order '^cloudfront create-invalidation' "$wait_call"
+  assert_aws_call_order "$wait_call" '^elbv2 set-rule-priorities'
+  assert_aws_call_order "$wait_call" '^cloudfront update-function'
+}
+
+@test "maintenance-off.sh: 配信が見つからないときは、メンテナンス画面を出したまま止まる" {
+  setup_aws_mock
+  override_aws "list-distributions" 'echo "None"'
+  run bash "$SCRIPT" prod
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"photlas.jp の CloudFront が見つからない"* ]] || { echo "$output"; return 1; }
+  assert_still_in_maintenance
+}
+
+@test "maintenance-off.sh: 消す依頼に失敗したら、メンテナンス画面を出したまま止まる" {
+  setup_aws_mock
+  override_aws "create-invalidation" 'echo "AccessDenied" >&2; exit 254'
+  run bash "$SCRIPT" prod
+  [ "$status" -ne 0 ]
+  assert_still_in_maintenance
+}
+
+@test "maintenance-off.sh: 消し終わらないときは、メンテナンス画面を出したまま止まる" {
+  setup_aws_mock
+  override_aws "wait invalidation-completed" 'echo "Max attempts exceeded" >&2; exit 255'
+  run bash "$SCRIPT" prod
+  [ "$status" -ne 0 ]
+  assert_still_in_maintenance
+}
