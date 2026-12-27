@@ -104,16 +104,31 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
 2. **secrets を同期**（§5.6・下記）。
 3. CloudFront の ALB オリジン・A レコードは apply で live な共有 ALB を指すよう自己修復する
    （冬眠で ALB が再作成され DNS が変わってもドリフトしない）。
-4. **本番は、`apply` と secrets の同期のあとに、メンテナンス画面を解除してからデプロイする**（Spec#182）。
-   1. `./scripts/maintenance-off.sh prod`（ALB のメンテナンス用の決まりは、`apply` で作られる）。
+4. **本番は、メンテナンス画面を出したままデプロイし、サーバーが動いてから解除する**（Spec#182）。
+   問題を直して、もう一度公開するときも、同じ順番で行う。
+   1. デプロイ。何かの変更を `main` に取り込むと始まる（手動で始めるボタンはない）。取り込む変更がなければ、
+      中身のないコミット（`git commit --allow-empty`）で PR を作ってマージする。
+      画面が出ているので、`Health check` の手順で**必ず「失敗」と表示される**。その前の
+      `Deploy to Production EC2 via SSM` まで成功していればよい。それより前で失敗したら、解除せずに直す。
+   2. サーバーが動いていることを確かめる。`healthy` と出るまで、解除しない。
+      1 の手順は、起動した直後にアプリが落ちても「成功」と表示されるため。
+      状態が変わるまで1分半ほどかかるので、デプロイが終わって2分ほど待ってから見る（直後は、前の状態が出ることがある）。
+
+      ```bash
+      aws elbv2 describe-target-health --region ap-northeast-1 \
+        --target-group-arn "$(aws elbv2 describe-target-groups --region ap-northeast-1 \
+          --names photlas-tg-prod --query 'TargetGroups[0].TargetGroupArn' --output text)" \
+        --query 'TargetHealthDescriptions[].TargetHealth.State' --output text
+      ```
+
+   3. `./scripts/maintenance-off.sh prod`（ALB のメンテナンス用の決まりは、`apply` で作られる）。
       CloudFront に残っている応答も消し、消し終わるのを待ってから解除する（最大 10 分）。
       途中で止まったら、原因を直してもう一度実行する。
-   2. デプロイ。何かの変更を `main` に取り込むと始まる（手動で始めるボタンはない）。取り込む変更がなければ、
-      中身のないコミット（`git commit --allow-empty`）で PR を作ってマージする。
-      終わるまでは、訪れた人にエラーが見える。失敗したら `./scripts/maintenance-on.sh prod` で戻す。
+   4. すぐに `./scripts/verify-cloudfront-cache.sh prod` を手元で実行する。画面が出ている間は、デプロイの最後の
+      自動の確認が動かないため。NG が出たら、Spec#182 の 7 章の表に従う（`./scripts/maintenance-on.sh prod` で戻す）。
 
-   `deploy.yml` は最後に `photlas.jp` を開いて動きを確かめ、CloudFront のキャッシュの設定も確かめる
-   （`scripts/verify-cloudfront-cache.sh`）。`apply` や解除より先にデプロイすると、失敗と表示される。
+   `deploy.yml` は、画面が出ていないときは、最後に `photlas.jp` を開いて動きを確かめ、CloudFront のキャッシュの
+   設定も確かめる（4 と同じスクリプト）。
    キャッシュの確認には、本番の写真のバケットにある `assets/blocked-content.png` を使う（リポジトリにはない）。消すと、毎回 NG になる。
 
 > ⚠ **prod を畳む前に必ず staging で `apply→destroy→apply→データ保持` を実証する**

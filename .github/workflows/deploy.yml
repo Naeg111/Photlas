@@ -213,8 +213,9 @@ jobs:
         echo '=== Installing dependencies ==='
         which git || yum install -y git || dnf install -y git
         which docker || (dnf install -y docker && systemctl start docker && systemctl enable docker)
-        if ! docker compose version &>/dev/null && ! which docker-compose &>/dev/null; then
-          curl -L "https://github.com/docker/compose/releases/download/v2.24.0/docker-compose-linux-x86_64" -o /usr/local/bin/docker-compose
+        # サーバーは ARM (t4g)。CPU に合うものを入れる
+        if ! which docker-compose &>/dev/null; then
+          curl -fL "https://github.com/docker/compose/releases/download/v2.24.0/docker-compose-linux-$(uname -m)" -o /usr/local/bin/docker-compose
           chmod +x /usr/local/bin/docker-compose
         fi
 
@@ -260,6 +261,10 @@ jobs:
           docker-compose -f docker/docker-compose.staging.yml down || true
           sleep 10
         done
+        if [ $RETRY -eq $MAX_RETRY ]; then
+          echo "Containers failed to start after $MAX_RETRY attempts"
+          exit 1
+        fi
 
         echo '=== Debug: Running containers ==='
         docker ps
@@ -496,8 +501,9 @@ jobs:
         echo '=== Installing dependencies ==='
         which git || yum install -y git || dnf install -y git
         which docker || (dnf install -y docker && systemctl start docker && systemctl enable docker)
-        if ! docker compose version &>/dev/null && ! which docker-compose &>/dev/null; then
-          curl -L "https://github.com/docker/compose/releases/download/v2.24.0/docker-compose-linux-x86_64" -o /usr/local/bin/docker-compose
+        # サーバーは ARM (t4g)。CPU に合うものを入れる
+        if ! which docker-compose &>/dev/null; then
+          curl -fL "https://github.com/docker/compose/releases/download/v2.24.0/docker-compose-linux-$(uname -m)" -o /usr/local/bin/docker-compose
           chmod +x /usr/local/bin/docker-compose
         fi
 
@@ -534,6 +540,10 @@ jobs:
           docker-compose -f docker/docker-compose.prod.yml down || true
           sleep 10
         done
+        if [ $RETRY -eq $MAX_RETRY ]; then
+          echo "Containers failed to start after $MAX_RETRY attempts"
+          exit 1
+        fi
 
         echo '=== Cleanup: remove all unused images ==='
         docker image prune -af
