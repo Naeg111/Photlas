@@ -25,12 +25,16 @@ DEFAULT_PHOTO_URL="https://cdn.photlas.jp/assets/blocked-content.png"
 #   logincache:   ログインの入口の応答をためる
 #   countrycache: 今いる国の応答をためる
 #   nophoto:      確かめる写真が、配信元にない
+#   wrongdomain:  投稿された写真の URL が、画面用の配信を指している（ないファイルには、トップページが 200 で返る）
+#   lostposts:    投稿された写真が、どれも配信元にない
+#   lostfirst:    投稿された写真のうち、1枚目だけが配信元にない
+#   noposts:      まだ誰も投稿していない
 setup() {
   FAKE_DIR="$(mktemp -d)"
   export FAKE_DIR FAKE_FAULT=""
   cat > "$FAKE_DIR/curl" <<'FAKE_CURL'
 #!/bin/bash
-origin="" auth="" url=""
+origin="" auth="" url="" wants_body=true
 while [ $# -gt 0 ]; do
   case "$1" in
     -H) header="$2"
@@ -40,7 +44,8 @@ while [ $# -gt 0 ]; do
           Authorization:*) auth="${header#Authorization: }" ;;
         esac
         shift 2 ;;
-    -o|-D|--max-time) shift 2 ;;
+    -D) wants_body=false; shift 2 ;;
+    -o|--max-time) shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
   esac
@@ -71,6 +76,16 @@ case "$url" in
     respond 302 "cache-control: no-cache, no-store" "$(hit_if logincache)" ;;
   */api/v1/geo/my-country)
     respond 200 "cache-control: no-cache, no-store" "$(hit_if countrycache)" ;;
+  */api/v1/spots\?north=90*)
+    [ "$FAKE_FAULT" = noposts ] && { printf '[]'; exit; }
+    cdn="${url%%/api/*}"; cdn="${cdn/photlas.jp/cdn.photlas.jp}"; cdn="${cdn/test.cdn/test-cdn}"
+    "$wants_body" && printf '[{"spotId":1,"thumbnailUrl":"%s/thumbnails/1/a.webp"},{"spotId":2,"thumbnailUrl":"%s/thumbnails/2/b.webp"}]' "$cdn" "$cdn" ;;
+  */thumbnails/*)
+    case "$FAKE_FAULT:$url" in
+      wrongdomain:*) respond 200 "content-type: text/html" ;;
+      lostposts:*|lostfirst:*/1/a.webp) respond 403 "content-type: application/xml" ;;
+      *) respond 200 "content-type: image/webp" ;;
+    esac ;;
   */api/v1/spots*)
     key="$url|$origin"; [ "$FAKE_FAULT" = shared ] && key="spots"
     hit="Miss from cloudfront"; grep -qxF "$key" "$FAKE_DIR/seen" 2>/dev/null && [ "$FAKE_FAULT" != nocache ] && hit="Hit from cloudfront"
@@ -159,11 +174,11 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
 @test "verify-cloudfront-cache.sh: test では、ステージングだけを呼ぶ" {
   run bash "$SCRIPT" test
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(grep -c '^https://test.photlas.jp/' "$FAKE_DIR/calls")" -eq "$(wc -l < "$FAKE_DIR/calls")" ]
+  [ "$(grep -cE '^https://test(-cdn)?\.photlas\.jp/' "$FAKE_DIR/calls")" -eq "$(wc -l < "$FAKE_DIR/calls")" ]
 }
 
 @test "verify-cloudfront-cache.sh: 設定の間違いを見つける" {
-  for fault in shared nocache leak dropauth photo evildown errormark errorcache nodate selfcache logincache countrycache nophoto; do
+  for fault in shared nocache leak dropauth photo evildown errormark errorcache nodate selfcache logincache countrycache nophoto wrongdomain lostposts; do
     rm -f "$FAKE_DIR/seen" "$FAKE_DIR/leaked" "$FAKE_DIR/calls" "$FAKE_DIR/slept"
     FAKE_FAULT="$fault" PHOTLAS_ACCESS_TOKEN=good-token run bash "$SCRIPT" prod "$PHOTO_URL"
     [ "$status" -ne 0 ] && shows "NG" || { echo "$fault を見逃した: $output"; return 1; }
@@ -178,6 +193,7 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   shows "NG  エラーの応答は"
   shows "NG  ログインの入口 (google)"
   shows "NG  今いる国の応答は"
+  shows "NG  投稿された写真を開ける"
   hides "OK"
 }
 
@@ -185,6 +201,32 @@ hides() { ! grep -qF -- "$1" <<< "$output" || { echo "「$1」が出ている: $
   FAKE_FAULT=nophoto run bash "$SCRIPT" prod --photo-only
   [ "$status" -ne 0 ]
   shows "NG  確かめる写真がある ($DEFAULT_PHOTO_URL)"
+}
+
+@test "verify-cloudfront-cache.sh: 投稿された写真の URL を API から読み、画像が返ることを確かめる" {
+  run bash "$SCRIPT" prod
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  shows "OK  投稿された写真を開ける (https://cdn.photlas.jp/thumbnails/1/a.webp)"
+}
+
+@test "verify-cloudfront-cache.sh: 写真の代わりにトップページが返るときも、写真を開けないと伝える" {
+  FAKE_FAULT=wrongdomain run bash "$SCRIPT" prod
+  [ "$status" -ne 0 ]
+  shows "NG  投稿された写真を開ける"
+  shows "200 text"
+}
+
+# 見たいのは、写真が1枚も出ない状態。1枚だけ欠けていても、メンテナンス画面に戻すほどではない
+@test "verify-cloudfront-cache.sh: 1枚だけ開けなくても、ほかの写真を開ければ OK にする" {
+  FAKE_FAULT=lostfirst run bash "$SCRIPT" prod
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  shows "OK  投稿された写真を開ける (https://cdn.photlas.jp/thumbnails/2/b.webp)"
+}
+
+@test "verify-cloudfront-cache.sh: まだ投稿がなければ、その確認を省略したと伝える" {
+  FAKE_FAULT=noposts run bash "$SCRIPT" prod
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  shows "投稿された写真の確認は省略"
 }
 
 @test "verify-cloudfront-cache.sh: 通行証を画面に出さない" {

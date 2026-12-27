@@ -7,6 +7,7 @@
 #   - エラーの応答は、長くためられない
 #   - 人によって違う応答 (個人の情報・ログインの入口・今いる国) はためられず、ほかの人に返らない
 #   - 写真の CORS のヘッダーが、読みに来た相手に合わせて変わる
+#   - 投稿された写真を開ける (まだ投稿がなければ省略)
 #
 # 使用方法:
 #   ./scripts/verify-cloudfront-cache.sh <env> [--photo-only] [写真の URL]
@@ -175,6 +176,26 @@ verify_personal_api() {
   check "そのすぐあとでも、ログインしていない人には返らない" "401" "$(status_of "$headers")"
 }
 
+# API が返す写真の URL を、そのまま開いてみる。写真の配信元の設定 (AWS_CLOUDFRONT_DOMAIN) を間違えると、
+# 配信元に写真があっても、サイトでは1枚も表示されない。上の確認では、配信元の URL を決め打ちしているので分からない
+verify_posted_photo() {
+  local spots url headers urls="" result=""
+  # 前の応答が返らないよう、まだ誰も呼んでいない URL にする
+  spots="$(curl -sS --max-time 15 "${SITE}/api/v1/spots?north=90&south=-89.$RANDOM$RANDOM&east=180&west=-180" || true)"
+  if [ "$spots" = "[]" ]; then
+    echo "--  投稿された写真の確認は省略 (公開中の写真がまだない)"
+    return
+  fi
+  urls="$(grep -o '"thumbnailUrl":"[^"]*"' <<< "$spots" | cut -d'"' -f4 | head -n 3 || true)"
+  # 1枚でも開ければよい。ない写真にも、画面用の配信はトップページを 200 で返すので、画像かどうかも見る
+  for url in $urls; do
+    headers="$(fetch "$url")"
+    result="$(status_of "$headers") $(header_of "$headers" content-type | cut -d/ -f1)"
+    if [ "$result" = "200 image" ]; then break; fi
+  done
+  check "投稿された写真を開ける (${url:-URL を読めない})" "200 image" "$result"
+}
+
 verify_photo() {
   if [ -z "$PHOTO_URL" ]; then
     echo "--  写真の配信の確認は省略 (写真の URL がない)"
@@ -198,6 +219,7 @@ if ! "$PHOTO_ONLY"; then
   verify_error_response
   verify_per_visitor_api
   verify_personal_api
+  verify_posted_photo
 fi
 verify_photo
 exit "$FAILED"
