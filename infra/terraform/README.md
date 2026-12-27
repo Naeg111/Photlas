@@ -131,8 +131,10 @@ terraform output   # production_instance_id / production_cloudfront_distribution
 # 例（gh CLI で Secrets 更新）
 gh secret set PRODUCTION_INSTANCE_ID -b "$(terraform output -raw production_instance_id)"
 gh secret set PRODUCTION_CLOUDFRONT_DISTRIBUTION_ID -b "$(terraform output -raw production_cloudfront_distribution_id)"
-gh secret set PRODUCTION_S3_BUCKET -b "$(terraform output -raw production_frontend_bucket)"
-# staging も staging_* を同様に
+# 投稿写真の保存先（uploads）。画面用のバケット（frontend）を入れると、写真が画面のファイルと同じ場所に入り、
+# 次のデプロイの `aws s3 sync --delete` で消えてしまう
+gh secret set PRODUCTION_S3_BUCKET -b "$(terraform output -raw production_uploads_bucket)"
+# staging も staging_* を同様に（STAGING_S3_BUCKET は staging_uploads_bucket）
 ```
 
 これで restore.sh の「secret 更新の積み残し（旧 instance-id のままデプロイが `InvalidInstanceId` で失敗）」を解消する。

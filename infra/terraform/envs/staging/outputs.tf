@@ -6,7 +6,7 @@
 #   staging_instance_id                 -> STAGING_INSTANCE_ID
 #   staging_cloudfront_distribution_id  -> STAGING_CLOUDFRONT_DISTRIBUTION_ID
 #   staging_cloudfront_domain           -> STAGING_CLOUDFRONT_DOMAIN
-#   staging_frontend_bucket             -> STAGING_S3_BUCKET
+#   staging_uploads_bucket              -> STAGING_S3_BUCKET
 
 output "staging_instance_id" {
   description = "staging EC2 のインスタンス ID（冬眠解除 apply 後に確定）"
