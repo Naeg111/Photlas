@@ -74,6 +74,14 @@ case "$1" in
       list-functions)
         echo '{"FunctionList":{"Items":[]}}'
         ;;
+      list-distributions)
+        # --query/--output text の場合の、配信の ID
+        echo "TESTDISTRIBUTION"
+        ;;
+      create-invalidation)
+        # --query/--output text の場合の、削除の依頼の ID
+        echo "TESTINVALIDATION"
+        ;;
       *)
         echo "{}"
         ;;

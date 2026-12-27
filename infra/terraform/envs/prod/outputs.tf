@@ -6,7 +6,7 @@
 #   production_instance_id                 -> PRODUCTION_INSTANCE_ID
 #   production_cloudfront_distribution_id  -> PRODUCTION_CLOUDFRONT_DISTRIBUTION_ID
 #   production_cloudfront_domain           -> PRODUCTION_CLOUDFRONT_DOMAIN
-#   production_frontend_bucket             -> PRODUCTION_S3_BUCKET
+#   production_uploads_bucket              -> PRODUCTION_S3_BUCKET
 
 output "production_instance_id" {
   description = "本番 EC2 のインスタンス ID（SSM デプロイ先）"

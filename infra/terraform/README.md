@@ -105,8 +105,12 @@ plan を PR にコメントする。`apply` は CI では行わず**手元（ロ
 3. CloudFront の ALB オリジン・A レコードは apply で live な共有 ALB を指すよう自己修復する
    （冬眠で ALB が再作成され DNS が変わってもドリフトしない）。
 4. **本番は、`apply` と secrets の同期のあとに、メンテナンス画面を解除してからデプロイする**（Spec#182）。
-   1. `./scripts/maintenance-off.sh prod`（ALB のメンテナンス用の決まりは、`apply` で作られる）
-   2. デプロイ。終わるまでは、訪れた人にエラーが見える。失敗したら `./scripts/maintenance-on.sh prod` で戻す。
+   1. `./scripts/maintenance-off.sh prod`（ALB のメンテナンス用の決まりは、`apply` で作られる）。
+      CloudFront に残っている応答も消し、消し終わるのを待ってから解除する（最大 10 分）。
+      途中で止まったら、原因を直してもう一度実行する。
+   2. デプロイ。何かの変更を `main` に取り込むと始まる（手動で始めるボタンはない）。取り込む変更がなければ、
+      中身のないコミット（`git commit --allow-empty`）で PR を作ってマージする。
+      終わるまでは、訪れた人にエラーが見える。失敗したら `./scripts/maintenance-on.sh prod` で戻す。
 
    `deploy.yml` は最後に `photlas.jp` を開いて動きを確かめ、CloudFront のキャッシュの設定も確かめる
    （`scripts/verify-cloudfront-cache.sh`）。`apply` や解除より先にデプロイすると、失敗と表示される。
@@ -127,8 +131,10 @@ terraform output   # production_instance_id / production_cloudfront_distribution
 # 例（gh CLI で Secrets 更新）
 gh secret set PRODUCTION_INSTANCE_ID -b "$(terraform output -raw production_instance_id)"
 gh secret set PRODUCTION_CLOUDFRONT_DISTRIBUTION_ID -b "$(terraform output -raw production_cloudfront_distribution_id)"
-gh secret set PRODUCTION_S3_BUCKET -b "$(terraform output -raw production_frontend_bucket)"
-# staging も staging_* を同様に
+# 投稿写真の保存先（uploads）。画面用のバケット（frontend）を入れると、写真が画面のファイルと同じ場所に入り、
+# 次のデプロイの `aws s3 sync --delete` で消えてしまう
+gh secret set PRODUCTION_S3_BUCKET -b "$(terraform output -raw production_uploads_bucket)"
+# staging も staging_* を同様に（STAGING_S3_BUCKET は staging_uploads_bucket）
 ```
 
 これで restore.sh の「secret 更新の積み残し（旧 instance-id のままデプロイが `InvalidInstanceId` で失敗）」を解消する。
