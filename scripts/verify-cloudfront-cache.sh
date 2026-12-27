@@ -6,6 +6,7 @@
 #   - アプリからの呼び出しに、アプリ向けの CORS のヘッダーが付く
 #   - エラーの応答は、長くためられない
 #   - 人によって違う応答 (個人の情報・ログインの入口・今いる国) はためられず、ほかの人に返らない
+#   - 細工した値を付けて読んでも、ためてよい応答が変わらない
 #   - 写真の CORS のヘッダーが、読みに来た相手に合わせて変わる
 #   - 投稿された写真を開ける (まだ投稿がなければ省略)
 #
@@ -143,6 +144,15 @@ verify_error_response() {
   check "エラーの応答は、長くためられない" "400 いいえ" "$(status_of "$headers") $is_kept"
 }
 
+# X-Forwarded-Prefix を読んでしまうと、応答が作り替えられて、ほかの人にも返る。
+# 読んだときは、ためる印が消えるので分かる。ほかの人に影響しないよう、まだ誰も呼んでいない URL で確かめる
+verify_forged_header() {
+  local headers
+  headers="$(fetch "${SITE}/api/v1/categories?check=$RANDOM$RANDOM" -H "X-Forwarded-Prefix: /forged")"
+  check "細工した値 (X-Forwarded-Prefix) を付けても、応答が変わらない" "200 public" \
+    "$(status_of "$headers") $(header_of "$headers" cache-control | cut -d, -f1)"
+}
+
 # ログインしていなくても、人によって違う応答
 verify_per_visitor_api() {
   local provider url
@@ -217,6 +227,7 @@ echo "=== CloudFront のキャッシュの確認 (${SITE}) ==="
 if ! "$PHOTO_ONLY"; then
   verify_public_api
   verify_error_response
+  verify_forged_header
   verify_per_visitor_api
   verify_personal_api
   verify_posted_photo
