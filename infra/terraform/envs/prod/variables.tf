@@ -10,7 +10,7 @@ variable "state_bucket" {
 }
 
 variable "db_password" {
-  description = "RDS マスターパスワード。AWS から読めないため import 時は ignore_changes で無視（プレースホルダで可）。実値は prod.tfvars（Git 管理外）で渡す。"
+  description = "RDS マスターパスワード。RDS を新しく作るときは、この値がそのまま使われる（GitHub Secrets の PRODUCTION_DATABASE_PASSWORD と同じ値にする）。作ったあとは ignore_changes で無視。実値は prod.tfvars（Git 管理外）で渡す。"
   type        = string
   sensitive   = true
 }
