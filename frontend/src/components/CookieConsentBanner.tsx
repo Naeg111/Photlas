@@ -92,7 +92,7 @@ export function CookieConsentBanner({ onPrivacyPolicyClick }: Readonly<CookieCon
         </div>
       </div>
       {/* Safariツールバー色検出用（上の説明を参照） */}
-      <div className="h-1.5 shrink-0 bg-white" />
+      <div data-testid="cookie-consent-spacer" className="h-1.5 shrink-0 bg-white" />
     </div>
   )
 }

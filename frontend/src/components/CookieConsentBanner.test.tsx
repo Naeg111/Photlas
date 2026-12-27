@@ -96,8 +96,8 @@ describe('CookieConsentBanner - Spec#71 GDPR対応', () => {
     it('バナーと画面の下端の間から地図が見えないよう、Safari のツールバー用の部品を白で塗っている', () => {
       renderBanner()
 
-      const spacer = screen.getByTestId('cookie-consent-banner').nextElementSibling
-      expect(spacer).toHaveClass('h-1.5', 'bg-white')
+      // 高さが 10px を超えると、Safari のツールバーが白くなる（h-1.5 は 6px）
+      expect(screen.getByTestId('cookie-consent-spacer')).toHaveClass('h-1.5', 'bg-white')
     })
   })
 
