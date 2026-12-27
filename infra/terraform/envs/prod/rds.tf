@@ -9,9 +9,11 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "aws_db_instance" "prod" {
-  identifier     = "photlas-db-prod"
-  engine         = "postgres"
-  engine_version = "17.9"
+  identifier = "photlas-db-prod"
+  engine     = "postgres"
+  # 細かい版（17.9 など）は書かず、AWS に任せる（Spec#182）。
+  # 書くと、AWS が自動で版を上げたあと（auto_minor_version_upgrade）、次の apply で古い版に戻そうとして、失敗することがある。
+  engine_version = "17"
   instance_class = "db.t4g.micro"
 
   allocated_storage = 20
