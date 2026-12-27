@@ -57,6 +57,7 @@ public class SecurityConfig {
     private static final String PHOTO_STATUSES_ENDPOINT = "/api/v1/photos/statuses";
     private static final String USER_PROFILE_PATTERN = "/api/v1/users/\\d+";
     private static final String USER_PHOTOS_PATTERN = "/api/v1/users/\\d+/photos.*";
+    private static final String API_PATTERN = "/api/**";
     private static final String GEO_ENDPOINT_PATTERN = "/api/v1/geo/**"; // Spec#106: IP国判定（認証不要）
     // Spec#163: アプリの最低バージョン。ログインの前に確かめるため認証不要
     private static final String APP_VERSION_ENDPOINT = "/api/v1/app/version-requirements";
@@ -109,7 +110,10 @@ public class SecurityConfig {
         configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
+        // Spec#182: ページ（/tags/**・/photo-viewer/**）では Origin を確かめない。CloudFront は、ページの応答を
+        // Origin で見分けずにためるので、知らないサイトの Origin で返した 403 が、ほかの人にも返ってしまう。
+        // 許可のヘッダーは付かないので、ほかのサイトのスクリプトからページの中身を読めないのは変わらない
+        source.registerCorsConfiguration(API_PATTERN, configuration);
         return source;
     }
 

@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -280,5 +282,31 @@ public class SecurityHardeningTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().is4xxClientError());  // リクエストボディが不正だが、CORSは通過
+    }
+
+    @Test
+    @DisplayName("Spec#182 - CORS: API は、許可していないサイトからの呼び出しを 403 で断る")
+    void testCors_ApiFromForeignOrigin_Returns403() throws Exception {
+        mockMvc.perform(get("/api/v1/categories").header("Origin", "https://evil.example"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    @Test
+    @DisplayName("Spec#182 - CORS: API は、許可したサイトからの呼び出しに、許可のヘッダーを付ける")
+    void testCors_ApiFromAllowedOrigin_ReturnsCorsHeaders() throws Exception {
+        mockMvc.perform(get("/api/v1/categories").header("Origin", "http://localhost:5173"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+                .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+    }
+
+    @Test
+    @DisplayName("Spec#182 - CORS: API は、許可していないサイトからの事前の確認（プリフライト）も断る")
+    void testCors_ApiPreflightFromForeignOrigin_Returns403() throws Exception {
+        mockMvc.perform(options("/api/v1/photos")
+                        .header("Origin", "https://evil.example")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
     }
 }
